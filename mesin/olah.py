@@ -1870,9 +1870,16 @@ def _angka_cetak(ctx):
     for k, sifat in DATA.items():
         if sifat.teks and k in meta:
             meta[k] = ubah(meta[k])
-    for r in [r for b in blok + catatan if b.get("k") != "L" for r in b["runs"]] + hadits_idx:
-        if "t" in r and not r.get("q"):
-            r["t"] = ubah(r["t"]).translate(HORMAT_CETAK)
+    # angka dinilai dari huruf terdekat di seluruh paragraf/catatan kaki, bukan di run-nya saja: «]», tebal, {N:}, dan
+    # tanda lain memecah run di tengah kalimat («Maḥāsin [Cairo] 1957»: 1957 tetap 0-9, tidak memotong rentang Latin)
+    for runs in [b["runs"] for b in blok + catatan if b.get("k") != "L"] + [[h] for h in hadits_idx]:
+        teks = [r for r in runs if "t" in r]
+        utuh, awal = ubah("".join(r["t"] for r in teks)), 0  # ubah tidak mengubah panjang: angka ganti angka
+        for r in teks:
+            akhir = awal + len(r["t"])
+            if not r.get("q"):
+                r["t"] = utuh[awal:akhir].translate(HORMAT_CETAK)
+            awal = akhir
     if angka_ayat != angka:  # rujukan ayat [^سورة …، آية: n.] saja; "al" = rakit.ps1 mencetak angkanya kiri-ke-kanan,
         for c in catatan:      # karena Word (angka konteks) mencetak 0-9 di tengah teks Arab sebagai ٠-٩
             if norma.HARAKAT.sub("", "".join(r.get("t", "") for r in c["runs"])).startswith("سورة"):
