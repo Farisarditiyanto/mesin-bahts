@@ -1472,12 +1472,17 @@ def _cek_bentuk(ctx):
         galat.append(di("@berkas") + f"@berkas: «{meta['berkas']}»: nama perangkat Windows tidak bisa dipakai sebagai nama hasil")
 
 
+def latin_dasar(s):
+    """Huruf Latin tanpa diakritik («Ḥ» → «H», «ā» → «a»): urutan dan kembar-tidaknya rujukan Latin di المصادر."""
+    return "".join(c for c in unicodedata.normalize("NFKD", s) if not unicodedata.combining(c))
+
+
 def kunci_urut(s, pengarang=False):
     """Kunci urutan abjad Arab untuk المصادر dan فهرس: buang harakat, tanda tebal/miring, «ال» (selain «الله»),
     dan «ابن/أبو» di depan nama pengarang («ابن القيم» di ق؛ أبو سليمان ص204)."""
     s = norma.HARAKAT.sub("", s.replace("**", "").replace("__", ""))  # tanda tebal/miring @pustaka_gaya: muallif
     if pustaka_asing(s):  # Latin: tanpa huruf besar-kecil, diakritik, ʿain/hamzah, dan «al-» di depan (Chicago 8.13, ALA-LC)
-        s = "".join(c for c in unicodedata.normalize("NFKD", s) if not unicodedata.combining(c) and c not in "ʿʾ‘’'")
+        s = "".join(c for c in latin_dasar(s) if c not in "ʿʾ‘’'")
         return re.sub("[,.:;]", "\x01", re.sub(r"^(?:al|el)[-‐]", "", s.casefold()))
     if pengarang:  # baris diawali nama pengarang: «ابن/أبو» tidak dihitung, «ابن القيم» di ق (أبو سليمان ص204)
         s = re.sub(r"^(?:(?:ابن|أبو|أبي|أبا|ابو|ابي|ابا)\s+)+", "", s)
@@ -1569,8 +1574,9 @@ def _cek_jumlah_kitab(ctx, quran):
         if p in quran:
             continue
         polos = p.replace("**", "").replace("__", "")
-        # norma.norm hanya menyisakan huruf Arab: huruf Latin dan angka ikut kunci, supaya dua rujukan Latin tidak kembar
-        kunci = (norma.norm(polos), " ".join(re.findall(r"[a-z0-9]+", polos.casefold())))
+        # norma.norm hanya menyisakan huruf Arab: huruf Latin (tanpa diakritik: «Ḥasan» ≠ «Ṣasan») dan angka ikut kunci,
+        # supaya dua rujukan Latin tidak kembar
+        kunci = (norma.norm(polos), " ".join(re.findall(r"[a-z0-9]+", latin_dasar(polos).casefold())))
         if kunci in unik:
             kembar.append(p)
         unik.add(kunci)
