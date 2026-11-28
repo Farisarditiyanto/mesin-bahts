@@ -87,7 +87,11 @@ class Sisipan(unittest.TestCase):
         self.assertEqual(len(png), jumlah)
         self.assertGreaterEqual(jumlah, 6)
         for p in png:  # cetak: ber-DPI, paling lebar = lebar teks, dipotong ke tinta + 3pt, hitam-putih tanpa latar abu-abu
-            g = pymupdf.Pixmap(pymupdf.csGRAY, pymupdf.Pixmap(str(p)))
+            warna = pymupdf.Pixmap(str(p))  # tanpa warna: tepi huruf tanpa anti-alias subpiksel (ClearType) berwarna
+            s, n = warna.samples, warna.n
+            sebar = max((max(s[i:i + 3]) - min(s[i:i + 3]) for i in range(0, len(s), n)), default=0) if n >= 3 else 0
+            self.assertLessEqual(sebar, 2, f"{p.name}: piksel berwarna (selisih kanal {sebar})")
+            g = pymupdf.Pixmap(pymupdf.csGRAY, warna)
             self.assertEqual(round(pymupdf.Pixmap(str(p)).xres), DPI, p.name)
             self.assertLessEqual(g.width / DPI * 2.54, 15, p.name)
             px = g.samples
@@ -147,6 +151,26 @@ class Sisipan(unittest.TestCase):
                                and all(gelap(x, y) for y in range(y0, y1 + 1)) for x in range(a, b))]
         self.assertEqual(serpih, [], "serpih arsir (x, y) di sela huruf label")
 
+    def test_jadwal_bingkai_ganda_terpisah_dari_batang(self):
+        """Tabel جدول زمني berbingkai ganda seperti tabel #D lain: batang di kolom paling kiri tidak menempel ke garis
+        dalam bingkai, jadi di baris batang itu tetap terbaca dua garis lalu batangnya (tiga ruas gelap)."""
+        if not (diagram.npx() and diagram.browser()):
+            self.skipTest("perlu Node.js (npx) + Chrome/Edge")
+        self.assertIn("GAGAL: 0", self.cek("#D جدول زمني | ج\n#D مرحلة: الجمع | 1-2\n#D مرحلة: المناقشة | 2-3\nفقرة.\n"))
+        g = pymupdf.Pixmap(pymupdf.csGRAY, pymupdf.Pixmap(str(next((self.folder / ".sisipan").glob("*.png")))))
+        W, px = g.width, g.samples
+        ruas = []  # tiap baris: jumlah ruas gelap di 40 px pertama dari tepi kiri tinta
+        for y in range(g.height):
+            baris = [px[y * W + x] < 128 for x in range(W)]
+            if True not in baris:
+                continue
+            kiri = baris.index(True)
+            potong = baris[kiri:kiri + 40]
+            if all(potong[25:40]) and not all(potong):  # baris batang di kolom paling kiri (bukan garis mendatar)
+                ruas.append(sum(1 for a, b in zip([False] + potong, potong) if b and not a))
+        self.assertTrue(ruas, "batang kolom paling kiri tidak ditemukan")
+        self.assertEqual(sorted(ruas)[len(ruas) // 2], 3, f"ruas gelap di baris batang: {ruas}")  # tepi batang = abu-abu
+
     def test_lughah_data_salah_gagal_di_barisnya(self):
         """Jenis lughah yang dihitung mesin: data yang tidak bisa dihitung benar (akar mu'tal, ibdal افتعل, fi'il tanpa
         harakat 'ain, bait tanpa bahr) = GAGAL di barisnya, bukan gambar yang salah; pustaka belum terpasang = GAGAL
@@ -179,6 +203,40 @@ class Sisipan(unittest.TestCase):
         for n, kata in harus.items():
             self.assertIn(kata, dapat[n0 + n])
         self.assertIn("periksa", dapat[n0 + 32])
+
+
+class IsiGambar(unittest.TestCase):
+    """Isi yang dihitung mesin untuk gambar #D (HTML sebelum dipotret), dari baris naskah seperti yang ditulis pemakai."""
+
+    @staticmethod
+    def gambar(jenis, *baris):
+        from sisipan import JENIS
+        m = JENIS[jenis]
+        return m.html(m.urai(1, [(n + 2, *(x.strip() for x in b.split(":", 1))) for n, b in enumerate(baris)]), str)
+
+    def test_hajb_yang_cukup_seorang_di_bentuk_tunggal(self):
+        """ولد الأم terhalang oleh seorang بنت: tidak dicabangkan di bawah «البنتان» (seolah butuh dua), tetapi di
+        bawah «البنت», yang ditambahkan sebelum «البنتان» kalau belum ditulis."""
+        h = self.gambar("حجب", "حاجب: الابن، الأب، الأم، البنتان")
+        tunggal, ganda = h.split("<b>البنت</b>")[1].split("<b>البنتان</b>")
+        self.assertIn("الأخ لأم", tunggal)
+        self.assertNotIn("لأم", ganda)
+        self.assertIn("بنت الابن", ganda)
+        self.assertEqual(self.gambar("حجب", "حاجب: البنت، البنتان").count("<b>البنت</b>"), 1)
+
+    def test_mawarith_tanpa_kolom_saham_wahid_yang_kosong(self):
+        """سهام الواحد hanya ada kalau ada waris berbilang yang mendapat bagian; tanpa itu kolomnya hanya «—»."""
+        self.assertNotIn("سهام الواحد", self.gambar("مواريث", "وارث: زوجة", "وارث: بنت", "وارث: أم", "وارث: عم شقيق",
+                                                     "تركة: 240000"))
+        self.assertIn("سهام الواحد", self.gambar("مواريث", "وارث: بنت | 3", "وارث: عم شقيق"))
+
+    def test_isytiqaq_masdar_mazid_dihitung(self):
+        """Masdar qiyasi fi'il mazid tercetak sebaris fi'ilnya walau tidak ditulis di «مصادر:»."""
+        h = self.gambar("اشتقاق", "جذر: ك ت ب", "أفعال: فَعَلَ | فَاعَلَ | تَفَاعَلَ | اسْتَفْعَلَ",
+                        "مصادر: فِعَالَة = مصدر فَعَلَ | مُفَاعَلَة = مصدر فَاعَلَ")
+        baris = re.findall(r"<tr>(.*?)</tr>", h)[1:]
+        self.assertEqual([re.findall(r"<b>(.*?)</b>", b) for b in baris],
+                         [["كَتَبَ", "كِتَابَة"], ["كَاتَبَ", "مُكَاتَبَة"], ["تَكَاتَبَ", "تَكَاتُب"], ["اسْتَكْتَبَ", "اسْتِكْتَاب"]])
 
 
 if __name__ == "__main__":

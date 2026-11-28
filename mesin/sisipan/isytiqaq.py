@@ -9,7 +9,8 @@ from sisipan import E, Salah, pisah, satu
 
 NAMA = "اشتقاق"
 URAIAN = ("akar tsulatsi shahih salim «جذر: ك ت ب»; «أفعال:», «مشتقات:», «مصادر:» = «wazan = keterangan | wazan …» "
-          "(keterangan pilihan), paling sedikit satu; kata jadinya dihitung mesin")
+          "(keterangan pilihan), paling sedikit satu; kata jadinya dihitung mesin. المصادر sebaris fi'ilnya: masdar "
+          "fi'il mazid dihitung sendiri, masdar fi'il mujarrad ditulis «مصادر: فِعَالَة = مصدر فَعَلَ»")
 KUNCI = {"جذر": "tiga huruf (ك ت ب)", "أفعال": "wazan = keterangan | …", "مشتقات": "wazan = keterangan | …",
          "مصادر": "wazan = keterangan | …"}
 CONTOH = """#D اشتقاق | الشكل (11): ما يشتق من الجذر (ك ت ب)
@@ -21,6 +22,9 @@ KELOMPOK = {"أفعال": "الأفعال", "مشتقات": "المشتقات", 
 HARAKAT = "ً-ْ"
 LEMAH = set("اويىءأإآؤئ")
 IBDAL = set("تثدذزصضطظ")  # fa' افتعل yang ta'-nya diganti/diidghamkan
+# مصدر قياسي tiap wazan fi'il mazid (kunci = wazan tanpa harakat selain syaddah); mujarrad (فَعَلَ) sama'i: dari «مصادر:»
+MASDAR = {"فاعل": "مُفَاعَلَة", "أفعل": "إِفْعَال", "فعّل": "تَفْعِيل", "تفاعل": "تَفَاعُل", "تفعّل": "تَفَعُّل",
+          "انفعل": "انْفِعَال", "افتعل": "افْتِعَال", "استفعل": "اسْتِفْعَال"}
 
 
 def isi(n, wazan, akar):
@@ -38,6 +42,11 @@ def isi(n, wazan, akar):
     return kata
 
 
+def _kerangka(wazan):
+    """Wazan tanpa harakat selain syaddah: «فَعَّلَ» -> «فعّل», pembeda فَعَلَ dan فَعَّلَ."""
+    return re.sub("[ً-ِْ]", "", wazan)
+
+
 def urai(n_kepala, baris):
     n, v = satu(n_kepala, baris, "جذر")
     akar = re.sub(f"[{HARAKAT}\\s]", "", v)
@@ -48,7 +57,7 @@ def urai(n_kepala, baris):
                        "shahih salim); tulis tabelnya dengan #J")
     if akar[1] == akar[2]:
         raise Salah(n, f"akar «{' '.join(akar)}» mudha'af (butuh idgham): belum dihitung mesin; tulis tabelnya dengan #J")
-    kelompok = []
+    kelompok = {}
     for k, judul in KELOMPOK.items():
         x = satu(n_kepala, baris, k, wajib=False)
         if not x:
@@ -59,10 +68,27 @@ def urai(n_kepala, baris):
             if not wazan.strip():
                 raise Salah(x[0], f"«{k}:» harus berbentuk «{KUNCI[k]}»")
             butir.append((isi(x[0], wazan.strip(), akar), wazan.strip(), ket.strip()))
-        kelompok.append((judul, butir))
+        kelompok[judul] = (x[0], butir)
     if not kelompok:
         raise Salah(n_kepala, "tulis paling sedikit satu baris «#D أفعال: …», «#D مشتقات: …», atau «#D مصادر: …»")
-    return {"akar": akar, "kelompok": kelompok}
+    if "الأفعال" in kelompok:  # المصادر sebaris dengan fi'ilnya: yang ditulis («= مصدر فَاعَلَ»), atau qiyasi dihitung
+        n, af = kelompok["الأفعال"]
+        ditulis = kelompok.get("المصادر", (n, []))[1]
+        milik = {_kerangka(ket.removeprefix("مصدر").strip()): b for b in ditulis if (ket := b[2]).startswith("مصدر ")}
+        urut = []
+        for _, wazan, _ in af:
+            if b := milik.pop(_kerangka(wazan), None):
+                urut.append(b)
+            elif m := MASDAR.get(_kerangka(wazan)):
+                urut.append((isi(n, m, akar), m, f"مصدر {wazan}"))
+            else:  # mujarrad tanpa masdar tertulis: sel kosong di baris fi'ilnya
+                urut.append(None)
+        urut += [b for b in ditulis if b not in urut]
+        while urut and urut[-1] is None:
+            urut.pop()
+        if urut:
+            kelompok["المصادر"] = (n, urut)
+    return {"akar": akar, "kelompok": [(j, kelompok[j][1]) for j in KELOMPOK.values() if j in kelompok]}
 
 
 def html(d, angka):
@@ -70,7 +96,7 @@ def html(d, angka):
     kepala = "<tr>" + "".join(f"<th>{j}</th>" for j, _ in d["kelompok"]) + "</tr>"
 
     def sel(b, i):
-        if i >= len(b):
+        if i >= len(b) or b[i] is None:
             return "<td></td>"
         kata, wazan, ket = b[i]
         return f'<td><b>{E(kata)}</b> <span class="n">({E(wazan)}{"، " + E(ket) if ket else ""})</span></td>'

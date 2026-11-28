@@ -165,6 +165,8 @@ b,.k{font-weight:bold}
 .gantt th.sat{font-weight:normal}
 .gantt td{padding-top:1.5pt;padding-bottom:1.5pt}
 .gantt td.isi{background:linear-gradient(#000,#000) center/100% 5pt no-repeat}
+/* batang kolom paling kiri berhenti sebelum bingkai ganda: tidak menyatu dengan garis dalamnya */
+.gantt td.isi:last-child{background-position:right center;background-size:calc(100% - 3pt) 5pt}
 
 /* رحلة: peta bergaya ukiran: laut berarsir mendatar (tajam, tanpa abu-abu), daratan putih, bingkai ganda */
 .peta{display:block;border:var(--ganda)}

@@ -414,8 +414,11 @@ class Pengurai:
             raise TandaRusak(f"{tok}: hanya di catatan kaki; kode QR di tengah halaman: baris «#U alamat | keterangan»")
         if not QR.fullmatch(url):
             raise TandaRusak(f"{tok}: alamatnya diawali http:// atau https://, tanpa spasi")
-        self.runs += [{"t": url, "b": False}, {"t": " ", "b": False}, {"qr": url}]
-        self.polos += url
+        # tanda baca tepat sesudah {U:} («{U:…}.») ikut alamatnya, sebelum kode QR: sesudah QR ia jatuh sendirian di baris baru
+        tanda = re.match(r"[.,،;؛:)]*", self.teks[self.i:])[0]
+        self.i += len(tanda)
+        self.runs += [{"t": url + tanda, "b": False}, {"t": " ", "b": False}, {"qr": url}]
+        self.polos += url + tanda
 
     def _kurung_nyasar(self, tok):  # "]" tanpa [^
         self.runs.append({"t": "]", "b": self.tebal}); self.polos += "]"
