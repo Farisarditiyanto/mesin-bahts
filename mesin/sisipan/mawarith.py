@@ -307,8 +307,9 @@ def html(d, angka):
         kolom = [f"{angka(h.asl)} وردّت إلى {angka(h.akhir)}"]
     if h.tashih > 1:
         kolom.append(f"التصحيح {angka(h.pokok)}")
+    wahid = any(b.jumlah > 1 and b.bagian for b in h.baris)  # سهام الواحد hanya kalau ada waris berbilang yang mendapat
     kepala = ("<tr><th>الوارث</th><th>الفرض</th>" + "".join(f"<th>{k}</th>" for k in kolom)
-              + "<th>سهام الواحد</th>" + ("<th>النصيب من التركة</th>" if tirkah else "") + "</tr>")
+              + ("<th>سهام الواحد</th>" if wahid else "") + ("<th>النصيب من التركة</th>" if tirkah else "") + "</tr>")
     baris, potong = [], []
     for b in h.baris:
         nama = WARATHA[b.kunci][0] + (f" ({angka(b.jumlah)})" if b.jumlah > 1 else "")
@@ -321,7 +322,8 @@ def html(d, angka):
             sel.append(angka(b.bagian * h.akhir) if b.bagian else "—")
         if h.tashih > 1:
             sel.append(angka(h.saham(b)) if b.bagian else "—")
-        sel.append(angka(h.saham(b) / b.jumlah) if b.jumlah > 1 and b.bagian else "—")
+        if wahid:
+            sel.append(angka(h.saham(b) / b.jumlah) if b.jumlah > 1 and b.bagian else "—")
         if tirkah:
             sel.append(_uang(b.bagian * tirkah, angka) if b.bagian else "—")
         gabung = {h.kelompok[0]: " atas", h.kelompok[-1]: " sambung"}.get(b.kunci, "") if h.kelompok else ""
@@ -332,7 +334,7 @@ def html(d, angka):
     if tirkah:
         baris.append(f'<tr class="jumlah"><td>المجموع</td><td class="tengah">—</td><td class="tengah">{angka(h.akhir)}</td>'
                      + (f'<td class="tengah">{angka(h.pokok)}</td>' if h.tashih > 1 else "")
-                     + f'<td class="tengah">—</td><td class="tengah">{_uang(tirkah, angka)}</td></tr>')
+                     + ('<td class="tengah">—</td>' if wahid else "") + f'<td class="tengah">{_uang(tirkah, angka)}</td></tr>')
     # batang sebanding: tiap waris sebidang selebar bagiannya, namanya di bawah (gambar.js menyusun lajurnya)
     batang, tanda, kiri = "", "", F(0)
     for b, i in potong:

@@ -908,7 +908,8 @@ def _baris_kotak(ctx, n, k, t):
 
 
 # «#- jenis teks» butir daftar bernomor; «#--»/«#---» = tingkat 2/3 di bawah butir sebelumnya. Label tiap jenis menurut
-# nomornya; tartib = kata urutan tebal di awal butir (tanpa jorok gantung), yang lain «label-» di jorok gantung
+# nomornya; tartib = kata urutan tebal di awal butir (tanpa jorok gantung), yang lain «label-» di jorok gantung, diapit
+# tab (sisipan.ps1 Tulis-Butir menaruh ujung label tepat sebelum awal teks)
 _ABJAD = ("أ", "ب", "ج", "د", "هـ", "و", "ز", "ح", "ط", "ي", "ك", "ل", "م", "ن", "س", "ع", "ف", "ص", "ق", "ر", "ش", "ت",
           "ث", "خ", "ذ", "ض", "ظ", "غ")
 _ALIF = ("ا", "ب", "ت", "ث", "ج", "ح", "خ", "د", "ذ", "ر", "ز", "س", "ش", "ص", "ض", "ط", "ظ", "ع", "غ", "ف", "ق", "ك",
@@ -956,7 +957,7 @@ def _baris_daftar(ctx, n, k, t):
     runs = _urai_aman(ctx, sisa.strip())
     if runs is not None:
         gantung = jenis != "tartib"
-        ctx.blok.append({"k": "P", "runs": [{"t": label + ("\t" if gantung else " "), "b": not gantung}, *runs], "n": n,
+        ctx.blok.append({"k": "P", "runs": [{"t": f"\t{label}\t" if gantung else label + " ", "b": not gantung}, *runs], "n": n,
                          "daftar": {"tingkat": tingkat, "jenis": jenis, "gantung": gantung}})
 
 

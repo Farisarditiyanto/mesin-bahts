@@ -10,8 +10,10 @@ const puppeteer = require(require.resolve('puppeteer-core', { paths: cari }));
 
 (async () => {
   const kerja = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
-  // --no-sandbox: Ubuntu 23.10+ menolak sandbox Chrome tanpa profil AppArmor; yang dibuka hanya HTML buatan mesin
-  const browser = await puppeteer.launch({ executablePath: kerja.chrome, headless: true, args: ['--no-sandbox'] });
+  // --no-sandbox: Ubuntu 23.10+ menolak sandbox Chrome tanpa profil AppArmor; yang dibuka hanya HTML buatan mesin.
+  // --disable-lcd-text: anti-alias huruf abu-abu; anti-alias subpiksel (ClearType) mewarnai tepi huruf di gambar cetak
+  const browser = await puppeteer.launch({ executablePath: kerja.chrome, headless: true,
+    args: ['--no-sandbox', '--disable-lcd-text'] });
   try {
     const page = await browser.newPage();
     await page.setViewport({ width: 1600, height: 1200, deviceScaleFactor: kerja.skala });

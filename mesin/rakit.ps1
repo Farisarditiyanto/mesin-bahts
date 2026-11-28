@@ -79,6 +79,7 @@ $PUSTAKA_MUALLIF = $M.pustaka_gaya -eq 'muallif'   # القرآن الكريم b
 # @() di luar if: hasil if dibuka PowerShell, jadi satu butir saja jadi teks dan [0] = huruf pertamanya
 $PUSTAKA_TEBAL = @(if ($RENCANA.pustaka_tebal) { $RENCANA.pustaka_tebal })
 $PUSTAKA_BUTIR = $M.pustaka_gaya -eq 'butir'      # «•» di kolom nomor, tanpa nomor
+$GANTUNG_PUSTAKA = 0.75                             # cm jorok baris lanjutan satu rujukan المصادر (semua @pustaka_gaya)
 $JUDUL_KOTAK = $RENCANA.judul_fasl -eq 'kotak'   # judul #F di kotak bergaris ganda tebal-tipis
 $KANAN = @($RENCANA.judul_kanan)         # judul #B/#M rata kanan
 $TJ = [string]$FMT.huruf_judul           # huruf judul (#K/#F/#B/#M/#S dan judul فهرس)
@@ -1212,6 +1213,7 @@ try {
         if ($tebal) { SelGaya $tb $r 2 $PUSTAKA_TEBAL[$r - 1] $U_PUSTAKA }
         elseif ($PUSTAKA_MUALLIF) { SelGaya $tb $r 2 $DATA.pustaka[$r - 1] $U_PUSTAKA } else { Sel $tb $r 2 $DATA.pustaka[$r - 1] 3 0 $U_PUSTAKA }
     }
+    $gantung = $word.CentimetersToPoints($GANTUNG_PUSTAKA)
     for ($r = 1; $r -le $n; $r++) {
         $rg = $tb.Cell($r, 2).Range
         $polos = if ($tebal) { $PUSTAKA_TEBAL[$r - 1] -replace '\*\*|__', '' } elseif ($PUSTAKA_MUALLIF) { $DATA.pustaka[$r - 1] -replace '\*\*|__', '' } else { $DATA.pustaka[$r - 1] }
@@ -1227,6 +1229,9 @@ try {
             $rg.ParagraphFormat.SpaceAfter = 6; $no.ParagraphFormat.SpaceAfter = 6
             $l = $rg.Duplicate; $l.SetRange($rg.Start, $rg.Start + $polos.Length); $l.Select(); $word.Selection.LtrRun()
         } else { LatinLtr $rg $rg.Start $polos }
+        # baris kedua dst. rujukan yang panjang menjorok ke dalam (jorok gantung), Arab maupun asing kiri-ke-kanan;
+        # sesudah ReadingOrder dipasang: LeftIndent COM = sisi awal paragraf menurut arahnya
+        $rg.ParagraphFormat.LeftIndent = $gantung; $rg.ParagraphFormat.FirstLineIndent = -$gantung
     }
     }
 

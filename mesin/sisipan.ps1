@@ -48,23 +48,41 @@ function Tulis-Kotak($i, $pb) {
     Bingkai $doc.Range($awal, $sel.Start - 1).ParagraphFormat $blk.kotak.jenis
 }
 
-# butir daftar: tingkat n menjorok (n-1) langkah dari kanan; label «أ-»/«١-» di jorok gantung selebar satu langkah
-# (tab sesudah label = jorok gantung), «أولًا:» tebal mengawali teks tanpa jorok gantung. Sisi awal paragraf
-# kanan-ke-kiri = LeftIndent COM: RightIndent tercetak di sisi kiri halaman (diukur di PDF)
+# butir daftar: tingkat n menjorok (n-1) langkah dari kanan; label «أ-»/«١-» di jorok gantung selebar satu langkah,
+# «أولًا:» tebal mengawali teks tanpa jorok gantung. Label gantung = tab, «أ-», tab: tab pertama ke penanda rata-akhir
+# $SELA_DAFTAR sebelum teks (label menempel ke teks, jaraknya sama untuk «أ» yang sempit dan «ب» yang lebar), tab kedua
+# ke awal teks. Sisi awal paragraf kanan-ke-kiri = LeftIndent COM: RightIndent tercetak di sisi kiri halaman (diukur
+# di PDF); posisi tab diukur dari sisi awal itu, dan rata kanan (2) di paragraf kanan-ke-kiri = ujung label di penanda
+$SELA_DAFTAR = 0.15                                    # cm antara ujung label «أ-» dan awal teks butir
 function Tulis-Butir($i, $pb) {
     $blk = $DATA.blok[$i]; $d = $blk.daftar
     $w = $word.CentimetersToPoints($JOROK_DAFTAR)
     Para 3 0 0; HalamanBaru $pb
     $pf = $sel.ParagraphFormat
-    if ($d.gantung) { $pf.LeftIndent = [single]($w * $d.tingkat); $pf.FirstLineIndent = [single](-$w) }
+    $pf.TabStops.ClearAll()                             # paragraf baru mewarisi penanda tab butir sebelumnya
+    if ($d.gantung) {
+        $teks = [single]($w * $d.tingkat)
+        $pf.LeftIndent = $teks; $pf.FirstLineIndent = [single](-$w)
+        [void]$pf.TabStops.Add([single]($teks - $word.CentimetersToPoints($SELA_DAFTAR)), 2)
+        [void]$pf.TabStops.Add($teks, 0)
+    }
     else { $pf.LeftIndent = [single]($w * ($d.tingkat - 1)) }
     Runs $blk.runs $uMatan $false
     if ((Pengantar $blk) -and (Menempel $i)) { $sel.ParagraphFormat.KeepWithNext = -1 }
     $sel.TypeParagraph()
 }
 
+# Tabel #P/#N seperti tabel #D (sisipan/tema.css): bingkai luar garis ganda, garis dalam tunggal, semuanya 0,75 pt
+# (-1 atas, -2 kiri, -3 bawah, -4 kanan, -5 mendatar dalam, -6 tegak dalam). Tabel satu baris tanpa garis mendatar
+# dalam: tebal garis -5 di situ ditolak Word (di luar rentang)
+function Garis-Tabel($tbl) {
+    foreach ($s in @(-1, -2, -3, -4, -6) + @(if ($tbl.Rows.Count -gt 1) { -5 })) {
+        $g = $tbl.Borders.Item($s); $g.LineStyle = $(if ($s -ge -4) { 7 } else { 1 }); $g.LineWidth = 6; $g.Color = 0
+    }
+}
+
 # baris #P berturut-turut = satu tabel dua kolom: Arab di kanan (kolom pertama tabel kanan-ke-kiri), terjemah Latin
-# kiri-ke-kanan di kiri (Times New Roman seperti #L). Garis tipis di atas, di bawah, dan tegak di tengah saja.
+# kiri-ke-kanan di kiri (Times New Roman seperti #L). Bergaris seperti tabel #D (Garis-Tabel).
 # Dikembalikan: indeks blok #P terakhir
 function Tulis-Paralel($i, $pb) {
     $baris = @($DATA.blok[$i])
@@ -73,7 +91,7 @@ function Tulis-Paralel($i, $pb) {
     $tbl = $doc.Tables.Add($sel.Range, [int]$baris.Count, 2)
     $tbl.TableDirection = 0; $tbl.Borders.Enable = 0; $tbl.Rows.Alignment = 1
     $tbl.PreferredWidthType = 2; $tbl.PreferredWidth = 100; $tbl.Rows.AllowBreakAcrossPages = -1
-    foreach ($s in -1, -3, -6) { $g = $tbl.Borders.Item($s); $g.LineStyle = 1; $g.LineWidth = 6; $g.Color = 0 }   # -6 = garis tegak dalam
+    Garis-Tabel $tbl
     $tbl.TopPadding = 2; $tbl.BottomPadding = 2; $tbl.LeftPadding = 5; $tbl.RightPadding = 5
     $rf = $tbl.Range.ParagraphFormat
     $rf.ReadingOrder = 0; $rf.FirstLineIndent = 0; $rf.LeftIndent = 0; $rf.RightIndent = 0; $rf.Alignment = 0
@@ -87,7 +105,7 @@ function Tulis-Paralel($i, $pb) {
         $doc.Range($awal, $sel.Start).Select(); $word.Selection.LtrRun()
     }
     $doc.Range($tbl.Range.End, $tbl.Range.End).Select()
-    if ($i + 1 -lt $DATA.blok.Count -and $DATA.blok[$i + 1].k -eq 'J') {   # tabel #J tepat sesudahnya tidak digabung Word
+    if ($i + 1 -lt $DATA.blok.Count -and $DATA.blok[$i + 1].k -in 'J', 'N') {   # tabel #J/#N tepat sesudahnya tidak digabung Word
         Para 1 0 0; $sel.ParagraphFormat.LineSpacingRule = 4; $sel.ParagraphFormat.LineSpacing = 2; $sel.TypeParagraph()
     }
     return $i
@@ -101,15 +119,14 @@ function Tulis-Pemisah($pb) {
     $sel.TypeParagraph()
 }
 
-# #N: tabel الرمز | النسخة dari @nuskhah, bergaris seperti #P (atas, bawah kepala, bawah; tegak di tengah), tanpa latar
+# #N: tabel الرمز | النسخة dari @nuskhah, bergaris seperti #P (Garis-Tabel), kepala tebal, tanpa latar
 function Tulis-Nuskhah($blk, $pb) {
     $baris = @($blk.nuskhah)
     Para 1 4 0; HalamanBaru $pb
     $tbl = $doc.Tables.Add($sel.Range, [int]$baris.Count + 1, 2)
     $tbl.TableDirection = 0; $tbl.Borders.Enable = 0; $tbl.Rows.Alignment = 1
     $tbl.PreferredWidthType = 2; $tbl.PreferredWidth = 100; $tbl.Rows.AllowBreakAcrossPages = -1
-    foreach ($s in -1, -3, -6) { $g = $tbl.Borders.Item($s); $g.LineStyle = 1; $g.LineWidth = 6; $g.Color = 0 }
-    $g = $tbl.Rows(1).Borders.Item(-3); $g.LineStyle = 1; $g.LineWidth = 6; $g.Color = 0
+    Garis-Tabel $tbl
     $tbl.TopPadding = 2; $tbl.BottomPadding = 2; $tbl.LeftPadding = 5; $tbl.RightPadding = 5
     $rf = $tbl.Range.ParagraphFormat
     $rf.ReadingOrder = 0; $rf.FirstLineIndent = 0; $rf.LeftIndent = 0; $rf.RightIndent = 0; $rf.Alignment = 3

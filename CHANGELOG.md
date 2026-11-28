@@ -6,6 +6,9 @@ Rincian rilis lama yang diringkas ada di [rilis GitHub](https://github.com/Faris
 
 ## Belum dirilis
 
+- Perbaikan: gambar `#D` kini benar-benar hitam-putih (tepi huruf tanpa bayang warna ClearType); tabel `#P` dan `#N` berbingkai luar garis ganda dan bergaris dalam seperti tabel `#D`, dan batang `#D جدول زمني` tidak lagi menempel ke bingkai gandanya.
+- Perbaikan: label butir `#-` («أ-»، «ب-»، «١-») kini berjarak sama ke teksnya di semua tingkat; tanda baca sesudah `{U:…}` tercetak di baris alamatnya, bukan sendirian sesudah kode QR; baris lanjutan rujukan المصادر (Arab dan Latin) menjorok gantung.
+- Perbaikan: `#D حجب` mencabangkan yang terhalang oleh seorang saja (ولد الأم oleh البنت) di bawah bentuk tunggalnya, bukan di bawah «البنتان»; `#D مواريث` tanpa kolom «سهام الواحد» yang hanya berisi «—»; `#D اشتقاق` menghitung sendiri masdar qiyasi fi'il mazid (تَكَاتُب، اسْتِكْتَاب، …) sebaris fi'ilnya.
 - Perbaikan: label tempat di peta `#D رحلة` kini berlatar putih seluas teksnya, jadi arsir laut, garis pantai, dan jalur tidak lagi menembus sela hurufnya; letaknya didahulukan di daratan.
 - Perbaikan: nomor catatan kaki di ujung lafaz `#T متن` kini tercetak sesudah kurung penutup «(…بالوضع)(١)», bukan di dalamnya.
 - Perbaikan: rujukan Latin di المصادر kini terurut tanpa membedakan huruf besar-kecil, diakritik, dan ʿain/hamzah, dengan «al-» di depan tidak dihitung (al-Ṯurayyā di huruf T).

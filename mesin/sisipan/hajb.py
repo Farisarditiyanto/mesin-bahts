@@ -6,7 +6,8 @@ from sisipan.mawarith import JUMHUR, WARATHA, BelumDidukung, hitung, nama_waris
 
 NAMA = "حجب"
 URAIAN = ("dihitung penghitung faraid: «حاجب: waris، waris» = pohon حجب الحرمان tiap waris itu (bentuk ganda seperti "
-          "«البنتان» boleh); «نقصان: waris، waris» = tabel حجب النقصان. Paling sedikit salah satunya; pendapat jumhur ditandai *")
+          "«البنتان» boleh: memuat yang terhalang karena bilangannya saja, yang cukup terhalang seorang di bentuk tunggalnya); "
+          "«نقصان: waris، waris» = tabel حجب النقصان. Paling sedikit salah satunya; pendapat jumhur ditandai *")
 KUNCI = {"حاجب": "waris، waris", "نقصان": "waris، waris"}
 CONTOH = """#D حجب | الشكل (8): الحجب في المواريث
 #D حاجب: الابن، الأب، الأم، البنتان
@@ -26,6 +27,22 @@ def _label(w, k):
     return next(b.label for b in hitung(w).baris if b.kunci == k)
 
 
+def _halang(k, jumlah):
+    """([(waris, jumhur?)], [waris khilaf]) yang dihalangi `jumlah` orang `k` di masalah yang hanya berisi mereka."""
+    terhalang, khilaf = [], []
+    for y in WARATHA:
+        if y == k or {k, y} == {"زوج", "زوجة"}:
+            continue
+        try:
+            b = next(b for b in hitung({k: jumlah, y: 1}).baris if b.kunci == y)
+        except BelumDidukung:
+            khilaf.append(y)
+            continue
+        if b.hajib == k:
+            terhalang.append((y, (y, k) in JUMHUR))
+    return terhalang, khilaf
+
+
 def urai(n_kepala, baris):
     hajib, nuqsan = [], []
     for kunci, simpan in (("حاجب", hajib), ("نقصان", nuqsan)):
@@ -39,19 +56,19 @@ def urai(n_kepala, baris):
                 simpan.append((teks, k, jumlah))
     if not (hajib or nuqsan):
         raise Salah(n_kepala, "baris «#D حاجب: …» atau «#D نقصان: …» belum ada")
+    # bentuk ganda («البنتان») hanya memuat yang terhalang karena bilangannya; yang sudah terhalang oleh seorang saja
+    # (ولد الأم oleh بنت) dicabangkan di bentuk tunggalnya, ditambahkan tepat sebelumnya kalau belum ditulis
+    tunggal = {k for _, k, jumlah in hajib if jumlah == 1}
     pohon = []
     for teks, k, jumlah in hajib:
-        terhalang, khilaf = [], []
-        for y in WARATHA:
-            if y == k or {k, y} == {"زوج", "زوجة"}:
-                continue
-            try:
-                b = next(b for b in hitung({k: jumlah, y: 1}).baris if b.kunci == y)
-            except BelumDidukung:
-                khilaf.append(y)
-                continue
-            if b.hajib == k:
-                terhalang.append((y, (y, k) in JUMHUR))
+        satu_saja = _halang(k, 1)
+        if jumlah > 1 and k not in tunggal and satu_saja[0]:
+            pohon.append((WARATHA[k][0], *satu_saja))
+            tunggal.add(k)
+        terhalang, khilaf = _halang(k, jumlah)
+        if jumlah > 1:
+            terhalang = [t for t in terhalang if t not in satu_saja[0]]
+            khilaf = [y for y in khilaf if y not in satu_saja[1]]
         pohon.append((teks, terhalang, khilaf))
     tabel = [(k, _label({k: 1, PEMBANDING: 1}, k), _label({k: 1, NUQSAN[k][0]: 1, PEMBANDING: 1}, k), NUQSAN[k][1])
              for _, k, _ in nuqsan]
