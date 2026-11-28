@@ -88,7 +88,7 @@ class Hasil:
     akhir: int  # sesudah عول/رد (= asl kalau tidak ada)
     hal: str  # "" | "عول" | "رد"
     tashih: int  # pengali التصحيح (1 = tidak perlu)
-    kelompok: tuple = ()  # عصبة laki-laki dan perempuan yang berbagi sisa (2:1); sahamnya di أصل المسألة satu
+    kelompok: tuple = ()  # (kunci, …) tiap kelompok yang sahamnya satu di أصل المسألة: ولد الأم، الجدتان، عصبة 2:1
 
     @property
     def pokok(self):
@@ -145,11 +145,12 @@ def hitung(w):
         ghair = "أخت شقيقة"
     elif hidup("أخت لأب") and not ada("أخ لأب") and ada_bint:
         ghair = "أخت لأب"
-    if ghair:  # menghalangi seperti saudara laki-laki setingkatnya
-        setara = "أخ شقيق" if ghair == "أخت شقيقة" else "أخ لأب"
+    if ghair:  # menghalangi seperti saudara laki-laki setingkatnya, juga yang tadi dihalangi waris di bawahnya
+        setara = "أخ شقيق" if ghair == "أخت شقيقة" else "أخ لأب"  # (المحجوب لا يحجب: penghalang lama ikut terhalang)
         for bawah in ASABAH[ASABAH.index(setara) + 1:]:
-            halangi(bawah, ghair)
-            halangi(PASANGAN.get(bawah, ""), ghair)
+            for k in (bawah, PASANGAN.get(bawah, "")):
+                if w.get(k):
+                    hajb[k] = ghair
 
     far = [k for k in FAR if hidup(k)]
     far_l = any(k in far for k in ("ابن", "ابن ابن"))
@@ -209,9 +210,9 @@ def hitung(w):
     sisa = 1 - jumlah
     hal = ""
     bagian = dict(fard)
+    kepala = {k: w[k] * (2 if WARATHA[k][1] and len(kelompok) > 1 else 1) for k in kelompok}  # للذكر مثل حظ الأنثيين
     if kelompok:
         if sisa > 0:
-            kepala = {k: w[k] * (2 if WARATHA[k][1] and len(kelompok) > 1 else 1) for k in kelompok}
             for k in kelompok:
                 bagian[k] = bagian.get(k, 0) + sisa * kepala[k] / sum(kepala.values())
         elif umm and "أخ شقيق" in kelompok and ada("زوج"):
@@ -235,18 +236,23 @@ def hitung(w):
             label[k], bagian[k] = "محجوب", F(0)
         elif k not in bagian:
             label[k], bagian[k] = "لم يبق له شيء", F(0)  # عاصب yang tidak kebagian sisa
-    asl = lcm(*(v.denominator for v in (list(fard.values()) + ([sisa] if kelompok and sisa > 0 else []))))
+    # yang berbagi satu saham di أصل المسألة: ولد الأم، الجدتان (satu فرض), عصبة laki-laki dan perempuan (satu sisa)
+    urut = [k for k in WARATHA if k in w]
+    bersama = tuple(g for g in (umm, jaddat, kelompok) if len(g) > 1)
+    satu = lambda nilai: [sum(nilai[k] for k in g) for g in bersama if g[0] in nilai] + [
+        v for k, v in nilai.items() if v and not any(k in g for g in bersama)]
+    # أصل المسألة: penyebut bersama فروض (dan sisa); semuanya عصبة = jumlah kepala, laki-laki dua kepala
+    asl = lcm(*(F(v).denominator for v in satu(fard) + ([sisa] if kelompok and sisa > 0 else []))) if fard \
+        else sum(kepala.values())
     akhir = asl
-    if hal == "رد":  # tanpa suami/istri: jumlah saham ashab al-furudh; bersamanya: penyebut bagian akhir
-        akhir = (lcm(*(v.denominator for v in bagian.values() if v)) if ada("زوج", "زوجة")
-                 else sum(int(v * asl) for v in fard.values()))
-    if hal == "عول":
-        akhir = sum(int(v * asl) for v in fard.values())
+    if hal == "عول" or hal == "رد" and not ada("زوج", "زوجة"):  # jumlah saham ashab al-furudh
+        akhir = int(jumlah * asl)
+    elif hal == "رد":  # bersama suami/istri: جامعة = penyebut bersama bagian akhir
+        akhir = lcm(*(F(v).denominator for v in satu(bagian)))
     # التصحيح: pengali terkecil yang membuat saham tiap orang utuh
     tashih = lcm(*((v * akhir / w[k]).denominator for k, v in bagian.items() if v))
-    urut = [k for k in WARATHA if k in w]
     return Hasil(tuple(Baris(k, w[k], label[k], bagian[k], hajb.get(k, "")) for k in urut), asl, akhir, hal, tashih,
-                 tuple(k for k in urut if k in kelompok) if len(kelompok) > 1 else ())
+                 tuple(tuple(k for k in urut if k in g) for g in bersama))
 
 
 def _pecahan(f):
@@ -315,9 +321,9 @@ def html(d, angka):
         nama = WARATHA[b.kunci][0] + (f" ({angka(b.jumlah)})" if b.jumlah > 1 else "")
         catatan = f'<br><span class="n">ب{WARATHA[b.hajib][0]}{"*" if (b.kunci, b.hajib) in JUMHUR else ""}</span>' if b.hajib else ""
         sel = [f"{E(nama)}", f'{E(angka(b.label))}{catatan}']
-        if b.kunci in h.kelompok:  # satu saham bersama di أصل المسألة, sel kedua menyambung sel pertama
-            sel.append(angka(sum(x.bagian for x in h.baris if x.kunci in h.kelompok) * h.akhir)
-                       if b.kunci == h.kelompok[0] else "")
+        g = next((g for g in h.kelompok if b.kunci in g), ())
+        if g:  # satu saham bersama di أصل المسألة, sel kedua menyambung sel pertama
+            sel.append(angka(sum(x.bagian for x in h.baris if x.kunci in g) * h.akhir) if b.kunci == g[0] else "")
         else:
             sel.append(angka(b.bagian * h.akhir) if b.bagian else "—")
         if h.tashih > 1:
@@ -326,7 +332,7 @@ def html(d, angka):
             sel.append(angka(h.saham(b) / b.jumlah) if b.jumlah > 1 and b.bagian else "—")
         if tirkah:
             sel.append(_uang(b.bagian * tirkah, angka) if b.bagian else "—")
-        gabung = {h.kelompok[0]: " atas", h.kelompok[-1]: " sambung"}.get(b.kunci, "") if h.kelompok else ""
+        gabung = {g[0]: " atas", g[-1]: " sambung"}.get(b.kunci, "") if g else ""
         baris.append(f'<tr><td>{sel[0]}</td>' + "".join(f'<td class="tengah{gabung if j == 1 else ""}">{s}</td>'
                                                        for j, s in enumerate(sel[1:])) + "</tr>")
         if b.bagian:
