@@ -6,6 +6,9 @@ Rincian rilis lama yang diringkas ada di [rilis GitHub](https://github.com/Faris
 
 ## Belum dirilis
 
+- Perbaikan: `#D مواريث` kini menulis أصل المسألة yang ada di kitab faraid: semuanya عصبة = jumlah kepala (الابن والبنت: ٣, bukan ١ lalu التصحيح ٣), ولد الأم dan الجدتان satu saham bersama yang dipecah lewat التصحيح (mis. ٦ وعالت إلى ٧ lalu التصحيح ١٤, bukan ١٢ وعالت إلى ١٤); waris yang terhalang عصبة مع الغير kini tercatat terhalang olehnya, bukan oleh waris yang ikut terhalang.
+- Perbaikan: kutipan yang hanya beda bentuk huruf ى/ي atau ٱ/ا dari kitab di kalimat hormat dan «شيء» («سبحانه وتعالي»، «رحمه ٱلله»، «كل شى») kini cocok di `cek`; teks kitab yang sudah diunduh disiapkan ulang sekali secara otomatis.
+- Perbaikan: angka superskrip seperti «²» di nomor juz/halaman (`halaman`, `edisi`, `takhrij`, …) kini dijawab seperti nomor yang tidak ada, bukan pesan galat Python «invalid literal for int()».
 - Perbaikan: `cek` (gambar `#D`) dan `diagram` yang kehabisan waktu, galat, atau dihentikan paksa kini ikut mematikan Node.js dan Chrome perendernya, jadi tidak ada lagi Chrome yatim yang terus memakan RAM sampai komputer dinyalakan ulang.
 - Perbaikan: butir `#- alif` kini mulai «أ-» (أ ب ت ث), bukan «ا-»; `#D اشتقاق` dengan «أفعال:» kini satu baris per fi'il berkolom المصادر، اسم الفاعل، اسم المفعول (milik fi'il mazid dihitung, mis. مُسْتَكْتِب/مُسْتَكْتَب), jadi baris اسْتَفْعَلَ tidak lagi kosong; contoh `#D تعارض` di `tanda` memakai urutan الجمهور الجمع ثم النسخ ثم الترجيح ثم التوقف; draf `pustaka` menulis «د.م» kalau kartu tidak menyebut kota penerbit.
 - Perbaikan: gambar `#D` kini benar-benar hitam-putih (tepi huruf tanpa bayang warna ClearType); tabel `#P` dan `#N` berbingkai luar garis ganda dan bergaris dalam seperti tabel `#D`, dan batang `#D جدول زمني` tidak lagi menempel ke bingkai gandanya.

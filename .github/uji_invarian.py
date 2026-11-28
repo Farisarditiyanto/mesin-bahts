@@ -9,7 +9,7 @@ atau jadi putusan, dan jumlah masukannya (jutaan) tidak terjangkau lewat proses 
 
 `python .github/uji_invarian.py --penuh` = domain faraid besar (52.907.903 masalah, satu proses per inti CPU):
 bukan bagian CI, angka dan lamanya ditulis di PR."""
-import dataclasses, itertools, os, re, sys, tempfile, unittest
+import dataclasses, itertools, multiprocessing, os, re, sys, tempfile, unittest
 from unittest import mock
 from pathlib import Path
 
@@ -48,7 +48,7 @@ def domain(jumlah, ekor, pasangan, r=0, n=1):
 
 
 PASANGAN = ({}, {"زوج": 1}, {"زوجة": 1}, {"زوجة": 2})
-DOMAIN_CI = dict(jumlah=1, ekor=(), pasangan=PASANGAN[:3])
+DOMAIN_CI = dict(jumlah=1, ekor=("عم شقيق",), pasangan=PASANGAN[:3])
 DOMAIN_PENUH = dict(jumlah=2, ekor=EKOR, pasangan=PASANGAN)
 
 
@@ -143,18 +143,13 @@ def periksa(args):
 
 class Faraid(unittest.TestCase):
     def test_domain(self):
-        """TERBUKTI untuk DOMAIN_CI (tiap waris 0/1, tanpa ekor عصبة, tanpa suami/istri, زوج, atau satu زوجة; 98.303
-        masalah) dan, lewat `--penuh`, DOMAIN_PENUH (tiap waris BERBILANG 0..2, TUNGGAL 0/1, paling banyak satu ekor
+        """TERBUKTI untuk DOMAIN_CI (tiap waris 0/1, ekor عصبة hanya عم شقيق 0/1, tanpa suami/istri, زوج, atau satu
+        زوجة; 196.607 masalah) dan, lewat `--penuh`, DOMAIN_PENUH (tiap waris BERBILANG 0..2, TUNGGAL 0/1, paling banyak satu ekor
         عصبة, tanpa/زوج/زوجة 1/زوجة 2): tiap masalah ditolak BelumDidukung hanya kalau khilaf, selain itu memenuhi
         seluruh invarian di `pelanggaran`."""
-        dom = DOMAIN_PENUH if PENUH else DOMAIN_CI
-        n = (os.cpu_count() or 1) if PENUH else 1
-        if PENUH:
-            from multiprocessing import Pool
-            with Pool(n) as pool:
-                potong = pool.map(periksa, [(r, n, dom) for r in range(n)])
-        else:
-            potong = [periksa((0, 1, dom))]
+        dom, n = DOMAIN_PENUH if PENUH else DOMAIN_CI, os.cpu_count() or 1
+        with multiprocessing.Pool(n) as pool:  # satu potongan domain per inti CPU
+            potong = pool.map(periksa, [(r, n, dom) for r in range(n)])
         hasil = {}
         for d in potong:
             for s, (c, w) in d.items():
@@ -186,6 +181,8 @@ TEKS = st.text(alphabet=HURUF, max_size=40)
 FRASA = st.sampled_from(["سبحانه وتعالى", "سبحانه وتعالي", "رحمه الله", "رحمه ٱلله", "عليه ٱلسلام", "شى", "شئ",
                          "كل شى", "بالشى", "ابن", "إبن", "رضى الله عنه", "صلى الله عليه وسلم"])
 TEKS_FRASA = st.lists(st.one_of(TEKS, FRASA), max_size=5).map(" ".join)
+TAUTAN = st.sampled_from(["https://a.org/x/2020", "www.b.com/5", "doi.org/10.1016/j.x.2019", "10.1234/ab.12"])
+TEKS_TAUTAN = st.lists(st.one_of(TEKS, TAUTAN), max_size=5).map(" ".join)
 
 
 KATA = ("الكتاب", "علم", "قال", "الشافعي", "في", "من", "والسنة", "فقه", "بلا", "شك", "عبد", "الله", "محمد", "بن",
@@ -210,7 +207,7 @@ class Teks(unittest.TestCase):
 
     @seed(BENIH)
     @ACAK
-    @given(TEKS)
+    @given(TEKS_TAUTAN)
     def test_hindi(self, s):
         """DIUJI: `hindi` hanya mengganti angka 0-9 dengan ٠-٩ di tempatnya, satu deret angka seluruhnya atau tidak sama
         sekali, dan angka di tautan tetap 0-9."""
