@@ -139,8 +139,13 @@ def _ekstrak_kartu(m):
 
 MAJHUL = "المؤلف مجهول"
 # data cetak yang tidak ada ditulis terang-terangan, «حتى يتضح أن الكاتب لم يسهَ عن عدم ذكرها» (أبو سليمان، كتابة
-# البحث العلمي، ص85-86، 136): tanpa penerbit, cetakan, tahun. Kota (د.م) tidak bisa dipisah dari nama penerbit kartu
-TANPA = {"penerbit": "د.ن", "cetakan": "د.ط", "tahun": "د.ت"}
+# البحث العلمي، ص85-86، 136): tanpa penerbit, kota, cetakan, tahun. Kota kartu ditempel sesudah nama penerbitnya
+# dengan pemisah («دار الكتب العلمية - بيروت»، «…، الرياض») atau «بـ/في» («المطبعة الرحمانية بمصر»، «… بالمدينة
+# المنورة»; nama kota dari kartu katalog yang tanpa pemisah); penerbit tanpa keduanya = kotanya tidak ada
+TANPA = {"penerbit": "د.ن", "kota": "د.م", "cetakan": "د.ط", "tahun": "د.ت"}
+_KOTA_NAMA = ("مدينة|مصر|قاهرة|إسكندرية|طنطا|بولاق|دمشق|حلب|بيروت|بغداد|مكة|رياض|كويت|دوحة|مملكة|دولة|مغرب|تونس|هند"
+              "|بومباي|حيدر")
+_KOTA = re.compile(rf"[-–،,/(]|\s(?:ب|في\s+)(?:ال)?(?:{_KOTA_NAMA})(?![ء-ي])|\s(?:ال)?(?:{_KOTA_NAMA})$")
 
 
 def _kosong(nilai):
@@ -151,7 +156,7 @@ def _kosong(nilai):
 
 def format_baris(info_kartu, gaya="judul"):
     """Susun satu baris `#R` siap tempel dari kamus `_ekstrak_kartu` sesuai `@pustaka_gaya` (`judul` atau `muallif`).
-    Penerbit/cetakan/tahun kosong = «د.ن/د.ط/د.ت» (TANPA); None = belum terbaca, tidak ditulis."""
+    Penerbit/kota/cetakan/tahun kosong = «د.ن/د.م/د.ط/د.ت» (TANPA); None = belum terbaca, tidak ditulis."""
     rinci = []
     if info_kartu.get("jami"):
         rinci.append(info_kartu["jami"])
@@ -159,6 +164,8 @@ def format_baris(info_kartu, gaya="judul"):
         rinci.append(f"تحقيق: {info_kartu['muhaqqiq']}")
     if info_kartu["penerbit"] is not None:  # None = belum dibaca (Waqfeya: dari scan), bukan «tidak ada»
         rinci.append(info_kartu["penerbit"] or TANPA["penerbit"])
+        if not _KOTA.search(info_kartu["penerbit"]):
+            rinci.append(TANPA["kota"])
     c = info_kartu["cetakan"] or ""
     if c:
         butuh_prefix = not c.startswith(("ط", "الطبعة", "بدون", "دون")) and not re.match(r"^[\d٠-٩(]", c)
