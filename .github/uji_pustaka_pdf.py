@@ -165,7 +165,7 @@ def utama():
         assert "data cetak cocok" in status_11223(r_baru.replace("ضبطه وصححه جماعة من العلماء", "تحقيق: عبد الله التركي"))
         assert "beda muhaqqiq" in status_11223(r_baru.replace("ضبطه وصححه جماعة من العلماء", "تحقيق: أحمد شاكر"))
 
-        # 1h. Draf dari kartu tanpa penerbit/cetakan/tahun menulis «د.ن، د.ط، د.ت», kartu tanpa pengarang «المؤلف مجهول»,
+        # 1h. Draf dari kartu tanpa penerbit/kota/cetakan/tahun menulis «د.ن، د.م، د.ط، د.ت», kartu tanpa pengarang «المؤلف مجهول»,
         #     dan kitab berpengumpul «جمع وترتيب: …» (أبو سليمان ص85-86، 136، 175)
         def draf_11223(betaka, pengarang):
             meta.update(betaka_text=betaka, main_author_name_ar=pengarang, death_year_hijri=None)
@@ -175,9 +175,12 @@ def utama():
             assert kode == 0, out
             return next(s for s in out.splitlines() if s.startswith("رسالة في القضاء والقدر"))
         assert draf_11223("الكتاب: رسالة في القضاء والقدر\rالمؤلف: محمد بن صالح العثيمين\rالناشر: -", "") == \
-            "رسالة في القضاء والقدر، محمد بن صالح العثيمين، د.ن، د.ط، د.ت."
+            "رسالة في القضاء والقدر، محمد بن صالح العثيمين، د.ن، د.م، د.ط، د.ت."
         assert draf_11223("الكتاب: رسالة في القضاء والقدر\rالناشر: دار الوطن\rالطبعة: الأولى، ١٤٢٣هـ", "") == \
-            "رسالة في القضاء والقدر، المؤلف مجهول، دار الوطن، الطبعة الأولى، ١٤٢٣هـ."
+            "رسالة في القضاء والقدر، المؤلف مجهول، دار الوطن، د.م، الطبعة الأولى، ١٤٢٣هـ."
+        for penerbit in ("دار الوطن - الرياض", "دار الوطن، الرياض", "المطبعة الرحمانية بمصر"):  # kota tertulis di kartu
+            assert draf_11223(f"الكتاب: رسالة في القضاء والقدر\rالناشر: {penerbit}\rالطبعة: الأولى، ١٤٢٣هـ", "") == \
+                f"رسالة في القضاء والقدر، المؤلف مجهول، {penerbit}، الطبعة الأولى، ١٤٢٣هـ.", penerbit
         assert draf_11223("الكتاب: رسالة في القضاء والقدر\rالمؤلف: محمد بن صالح العثيمين\rجمع وترتيب: فهد السليمان\r"
                           "طبع ونشر: دار الوطن", "") == \
             "رسالة في القضاء والقدر، محمد بن صالح العثيمين، جمع وترتيب: فهد السليمان، د.ط، د.ت."

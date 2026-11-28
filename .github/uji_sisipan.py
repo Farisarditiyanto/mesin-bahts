@@ -2,7 +2,7 @@
 """Sisipan #D lewat pintu pemakai (`bahts.py cek`): data yang salah = GAGAL di barisnya; contoh tiap jenis di `tanda`
 tergambar jadi PNG ber-DPI di <folder>/.sisipan (kalau Node.js + Chrome/Edge ada); PNG yang sudah ada cukup untuk `cek`
 tanpa Node.js; tanpa Node.js dan tanpa PNG = GAGAL yang menyebut syaratnya."""
-import os, re, sys, tempfile, unittest
+import json, os, re, sys, tempfile, unittest
 from pathlib import Path
 
 from bantu import REPO, SAMPUL_UJI, bahts, salin_mesin
@@ -204,6 +204,19 @@ class Sisipan(unittest.TestCase):
             self.assertIn(kata, dapat[n0 + n])
         self.assertIn("periksa", dapat[n0 + 32])
 
+    def test_label_huruf_tiap_jenis_dan_tingkat(self):
+        """Butir #- berlabel urutan bakunya: abjad أ ب ج د هـ (أبجد هوز), alif أ ب ت ث (hija'i, hamzah di awal, bukan
+        «ا»), tartib أولًا ثانيًا; nomor mulai lagi di tiap induk dan tingkat."""
+        isi = ("#- tartib مسائل:\n#-- alif أولى.\n#-- ثانية.\n#-- ثالثة.\n#-- رابعة.\n"
+               "#- مسائل أخرى:\n#-- abjad أولى.\n#-- ثانية.\n#-- ثالثة.\n#-- رابعة.\n#-- خامسة.\n"
+               "#--- alif فرع.\n#--- فرع ثان.\nفقرة.\n")
+        self.assertIn("GAGAL: 0", self.cek(isi))
+        from olah import alamat_bahan
+        bahan = self.akar / "mesin" / "_tmp" / alamat_bahan(self.folder).name  # bahan milik salinan mesin
+        blok = json.loads(bahan.read_text(encoding="utf8"))["blok"]
+        label = [b["runs"][0]["t"].strip() for b in blok if b.get("daftar")]
+        self.assertEqual(label, ["أولًا:", "أ-", "ب-", "ت-", "ث-", "ثانيًا:", "أ-", "ب-", "ج-", "د-", "هـ-", "أ-", "ب-"])
+
 
 class IsiGambar(unittest.TestCase):
     """Isi yang dihitung mesin untuk gambar #D (HTML sebelum dipotret), dari baris naskah seperti yang ditulis pemakai."""
@@ -230,13 +243,38 @@ class IsiGambar(unittest.TestCase):
                                                      "تركة: 240000"))
         self.assertIn("سهام الواحد", self.gambar("مواريث", "وارث: بنت | 3", "وارث: عم شقيق"))
 
-    def test_isytiqaq_masdar_mazid_dihitung(self):
-        """Masdar qiyasi fi'il mazid tercetak sebaris fi'ilnya walau tidak ditulis di «مصادر:»."""
-        h = self.gambar("اشتقاق", "جذر: ك ت ب", "أفعال: فَعَلَ | فَاعَلَ | تَفَاعَلَ | اسْتَفْعَلَ",
-                        "مصادر: فِعَالَة = مصدر فَعَلَ | مُفَاعَلَة = مصدر فَاعَلَ")
-        baris = re.findall(r"<tr>(.*?)</tr>", h)[1:]
-        self.assertEqual([re.findall(r"<b>(.*?)</b>", b) for b in baris],
-                         [["كَتَبَ", "كِتَابَة"], ["كَاتَبَ", "مُكَاتَبَة"], ["تَكَاتَبَ", "تَكَاتُب"], ["اسْتَكْتَبَ", "اسْتِكْتَاب"]])
+    def test_isytiqaq_tiap_fiil_sebaris_masdar_dan_isimnya(self):
+        """Dengan «أفعال:» tiap fi'il satu baris: مصدر، اسم الفاعل، اسم المفعول fi'il mazid dihitung walau tidak ditulis
+        (tidak ada sel kosong di baris اسْتَفْعَلَ), milik mujarrad dari yang ditulis; مشتقات lain di kolom sendiri."""
+        harus = {  # akar: baris اسْتَفْعَلَ، فَاعَلَ، أَفْعَلَ، فَعَّلَ، تَفَعَّلَ، افْتَعَلَ (الفعل، المصدر، اسم الفاعل، اسم المفعول)
+            "ك ت ب": [["اسْتَكْتَبَ", "اسْتِكْتَاب", "مُسْتَكْتِب", "مُسْتَكْتَب"], ["كَاتَبَ", "مُكَاتَبَة", "مُكَاتِب", "مُكَاتَب"]],
+            "ع ل م": [["اسْتَعْلَمَ", "اسْتِعْلَام", "مُسْتَعْلِم", "مُسْتَعْلَم"], ["أَعْلَمَ", "إِعْلَام", "مُعْلِم", "مُعْلَم"],
+                      ["عَلَّمَ", "تَعْلِيم", "مُعَلِّم", "مُعَلَّم"], ["تَعَلَّمَ", "تَعَلُّم", "مُتَعَلِّم", "مُتَعَلَّم"]],
+            "خ ر ج": [["اسْتَخْرَجَ", "اسْتِخْرَاج", "مُسْتَخْرِج", "مُسْتَخْرَج"], ["أَخْرَجَ", "إِخْرَاج", "مُخْرِج", "مُخْرَج"],
+                      ["تَخَرَّجَ", "تَخَرُّج", "مُتَخَرِّج", "مُتَخَرَّج"], ["انْخَرَجَ", "انْخِرَاج", "مُنْخَرِج", "مُنْخَرَج"]],
+        }
+        wazan = {"اسْتَفْعَلَ", "فَاعَلَ", "أَفْعَلَ", "فَعَّلَ", "تَفَعَّلَ", "تَفَاعَلَ", "انْفَعَلَ", "افْتَعَلَ"}
+        for akar, baris_harus in harus.items():
+            h = self.gambar("اشتقاق", f"جذر: {akar}", "أفعال: فَعَلَ | " + " | ".join(sorted(wazan)),
+                            "مشتقات: فَاعِل = اسم الفاعل | مَفْعُول = اسم المفعول | مَفْعَل = اسم المكان",
+                            "مصادر: فِعَالَة = مصدر فَعَلَ")
+            tr = re.findall(r"<tr>(.*?)</tr>", h)
+            self.assertEqual(re.findall(r"<th>(.*?)</th>", tr[0]),
+                             ["الأفعال", "المصادر", "اسم الفاعل", "اسم المفعول", "المشتقات"], akar)
+            sel = [[re.findall(r"<b>(.*?)</b>", td) for td in re.findall(r"<td>(.*?)</td>", b)] for b in tr[1:]]
+            dapat = {r[0][0]: [x[0] for x in r[:4] if x] for r in sel if r[0]}
+            for b in baris_harus:
+                self.assertEqual(dapat[b[0]], b, akar)
+            self.assertEqual(len(dapat), 9, akar)
+            self.assertTrue(all(len(v) == 4 for v in dapat.values()), (akar, dapat))  # tanpa sel kosong
+            self.assertEqual(sel[0][4], ["مَ" + akar[0] + "ْ" + akar[2] + "َ" + akar[4]], akar)  # اسم المكان tetap
+
+    def test_taarud_contoh_urutan_manhaj(self):
+        """Contoh `tanda` #D تعارض: الجمهور الجمع ثم النسخ ثم الترجيح ثم التوقف; الحنفية النسخ ثم الترجيح ثم الجمع ثم التساقط."""
+        tanda = bahts(REPO, "tanda").stdout
+        manhaj = dict(re.findall(r"#D منهج: (\S+) \| (.*)", tanda))
+        self.assertEqual(manhaj["الجمهور"], "الجمع | النسخ | الترجيح | التوقف")
+        self.assertEqual(manhaj["الحنفية"], "النسخ | الترجيح | الجمع | التساقط")
 
 
 if __name__ == "__main__":

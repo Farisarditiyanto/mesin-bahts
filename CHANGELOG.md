@@ -6,6 +6,7 @@ Rincian rilis lama yang diringkas ada di [rilis GitHub](https://github.com/Faris
 
 ## Belum dirilis
 
+- Perbaikan: butir `#- alif` kini mulai «أ-» (أ ب ت ث), bukan «ا-»; `#D اشتقاق` dengan «أفعال:» kini satu baris per fi'il berkolom المصادر، اسم الفاعل، اسم المفعول (milik fi'il mazid dihitung, mis. مُسْتَكْتِب/مُسْتَكْتَب), jadi baris اسْتَفْعَلَ tidak lagi kosong; contoh `#D تعارض` di `tanda` memakai urutan الجمهور الجمع ثم النسخ ثم الترجيح ثم التوقف; draf `pustaka` menulis «د.م» kalau kartu tidak menyebut kota penerbit.
 - Perbaikan: gambar `#D` kini benar-benar hitam-putih (tepi huruf tanpa bayang warna ClearType); tabel `#P` dan `#N` berbingkai luar garis ganda dan bergaris dalam seperti tabel `#D`, dan batang `#D جدول زمني` tidak lagi menempel ke bingkai gandanya.
 - Perbaikan: label butir `#-` («أ-»، «ب-»، «١-») kini berjarak sama ke teksnya di semua tingkat; tanda baca sesudah `{U:…}` tercetak di baris alamatnya, bukan sendirian sesudah kode QR; baris lanjutan rujukan المصادر (Arab dan Latin) menjorok gantung.
 - Perbaikan: `#D حجب` mencabangkan yang terhalang oleh seorang saja (ولد الأم oleh البنت) di bawah bentuk tunggalnya, bukan di bawah «البنتان»; `#D مواريث` tanpa kolom «سهام الواحد» yang hanya berisi «—»; `#D اشتقاق` menghitung sendiri masdar qiyasi fi'il mazid (تَكَاتُب، اسْتِكْتَاب، …) sebaris fi'ilnya.

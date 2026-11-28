@@ -168,7 +168,7 @@ TANDA_NASKAH = """Tanda di naskah.txt (dicetak oleh: python mesin/bahts.py tanda
                       sesudahnya: «قوله: {MT:…} …»); «jenis:» tebal (mis. «فائدة:») mengawali teksnya kecuali متن. «#T تعريف | judul | teks» = judul tebal di tengah atas
                       kotak (tanpa «jenis:»). Teksnya paragraf biasa: boleh bercatatan kaki dan kutipan berbukti (dicek
                       seperti paragraf); kotak panjang ikut terpotong pindah halaman. Judul kotak tanpa [^, <<, {…}, **
-  #- jenis teks       butir daftar bernomor; jenis abjad (أ- ب- ج- د- هـ-) | alif (ا- ب- ت- ث-) | tartib (أولًا: ثانيًا:
+  #- jenis teks       butir daftar bernomor; jenis abjad (أ- ب- ج- د- هـ-) | alif (أ- ب- ت- ث-) | tartib (أولًا: ثانيًا:
                       tebal, sampai عشرون) | raqm (١- ٢- ٣-, angka menurut @angka). «#--»/«#---» = tingkat 2/3 di bawah
                       butir sebelumnya, menjorok. Baris #- berturut-turut = satu daftar; jenis wajib di butir pertama tiap
                       tingkat, butir sesudahnya boleh tanpa jenis; nomor mulai lagi tiap induk baru. Teks dicek seperti paragraf
@@ -912,7 +912,7 @@ def _baris_kotak(ctx, n, k, t):
 # tab (sisipan.ps1 Tulis-Butir menaruh ujung label tepat sebelum awal teks)
 _ABJAD = ("أ", "ب", "ج", "د", "هـ", "و", "ز", "ح", "ط", "ي", "ك", "ل", "م", "ن", "س", "ع", "ف", "ص", "ق", "ر", "ش", "ت",
           "ث", "خ", "ذ", "ض", "ظ", "غ")
-_ALIF = ("ا", "ب", "ت", "ث", "ج", "ح", "خ", "د", "ذ", "ر", "ز", "س", "ش", "ص", "ض", "ط", "ظ", "ع", "غ", "ف", "ق", "ك",
+_ALIF = ("أ", "ب", "ت", "ث", "ج", "ح", "خ", "د", "ذ", "ر", "ز", "س", "ش", "ص", "ض", "ط", "ظ", "ع", "غ", "ف", "ق", "ك",
          "ل", "م", "ن", "هـ", "و", "ي")
 _TARTIB = ("أولًا", "ثانيًا", "ثالثًا", "رابعًا", "خامسًا", "سادسًا", "سابعًا", "ثامنًا", "تاسعًا", "عاشرًا", "حادي عشر",
            "ثاني عشر", "ثالث عشر", "رابع عشر", "خامس عشر", "سادس عشر", "سابع عشر", "ثامن عشر", "تاسع عشر", "عشرون")
