@@ -39,13 +39,13 @@ class DiagramCLI(unittest.TestCase):
     def cli(self, renderer):
         with patch.object(diagram.shutil, 'which', return_value='npx-tiruan'), \
                 patch.object(diagram, 'browser', return_value='chromium-tiruan'), \
-                patch.object(diagram.subprocess, 'run', side_effect=renderer):
+                patch.object(diagram.proses, 'jalankan', side_effect=renderer):
             kode, out, err = cli_dalam_proses(self.root, 'diagram', self.folder)
         return kode, out + err
 
     def test_renderer_gagal_menjaga_png_lama_dan_melanjutkan(self):
         self.sumber('b')
-        def renderer(argumen, **kw):
+        def renderer(argumen, batas, **kw):
             sumber = Path(argumen[argumen.index('-i') + 1])
             tujuan = Path(argumen[argumen.index('-o') + 1])
             if sumber.stem == 'a':
@@ -63,12 +63,12 @@ class DiagramCLI(unittest.TestCase):
 
     def test_renderer_timeout_menjaga_png_lama_dan_melanjutkan(self):
         self.sumber('b')
-        def renderer(argumen, **kw):
+        def renderer(argumen, batas, **kw):
             sumber = Path(argumen[argumen.index('-i') + 1])
             tujuan = Path(argumen[argumen.index('-o') + 1])
             if sumber.stem == 'a':
                 tujuan.write_bytes(b'PNG-separuh')
-                raise subprocess.TimeoutExpired(argumen, kw['timeout'])
+                raise subprocess.TimeoutExpired(argumen, batas)
             tujuan.write_bytes(self.png_asli)
             return subprocess.CompletedProcess(argumen, 0, '', '')
         kode, pesan = self.cli(renderer)
@@ -79,7 +79,7 @@ class DiagramCLI(unittest.TestCase):
         self.assertEqual(list(self.folder.glob('*.part')), [])
 
     def test_hasil_kosong_tidak_menggantikan_png_lama(self):
-        def renderer(argumen, **kw):
+        def renderer(argumen, batas, **kw):
             Path(argumen[argumen.index('-o') + 1]).write_bytes(b'')
             return subprocess.CompletedProcess(argumen, 0, '', '')
         kode, pesan = self.cli(renderer)
@@ -89,7 +89,7 @@ class DiagramCLI(unittest.TestCase):
 
     def test_hasil_berhasil_diterbitkan_sekali_dan_tidak_dirender_ulang(self):
         baru = self.png_asli + b'baru'
-        def renderer(argumen, **kw):
+        def renderer(argumen, batas, **kw):
             Path(argumen[argumen.index('-o') + 1]).write_bytes(baru)
             return subprocess.CompletedProcess(argumen, 0, '', '')
         kode, pesan = self.cli(renderer)

@@ -9,6 +9,7 @@ tulis kolomnya dengan nama teknis Latin, nama entitas Arab di dalam tanda petik.
 """
 import json, os, shutil, subprocess, tempfile
 from pathlib import Path
+import proses
 from berkas import sementara
 
 MERMAID_CLI = "@mermaid-js/mermaid-cli@11.4.2"  # versi dikunci: hasil sama di komputer lain
@@ -71,9 +72,9 @@ def render(folder):
             try:
                 with sementara(png) as part:
                     hasil = Path(t) / png.name
-                    r = subprocess.run([node, "-y", MERMAID_CLI, "-i", str(m), "-o", str(hasil), "-b", "white",
-                                        "-s", str(SKALA), "-c", str(konfig), "-p", str(pup), "-q"],
-                                       capture_output=True, text=True, encoding="utf8", errors="replace", timeout=600)
+                    r = proses.jalankan([node, "-y", MERMAID_CLI, "-i", str(m), "-o", str(hasil), "-b", "white",
+                                         "-s", str(SKALA), "-c", str(konfig), "-p", str(pup), "-q"], 600,
+                                        text=True, encoding="utf8", errors="replace")
                     if r.returncode or not hasil.exists() or not hasil.stat().st_size:
                         pesan = (r.stderr or r.stdout).strip().splitlines()
                         raise OSError(next((x for x in pesan if "Error" in x or "error" in x),
