@@ -44,7 +44,7 @@ def _tanya(query, maks):
 
 def _nomor(s):
     """Nomor hadits riwayat layanan s (angka saja)."""
-    return [int(n) for n in s.get("number") or [] if str(n).isdigit()]
+    return [int(n) for n in s.get("number") or [] if str(n).isdecimal()]
 
 
 def _kata(teks):

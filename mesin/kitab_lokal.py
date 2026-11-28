@@ -86,7 +86,7 @@ def salah_juz(sid, juz, hal):
     # kitab satu jilid = satu nilai juz saja, atau bagiannya hanya bernama (mis. المقدمة + الكتاب) tanpa juz berangka
     if juz == "-" and len(juz_ada) > 1 and any(str(j).isdigit() for j in juz_ada):
         rentang = shamela.rentang_juz(sid)
-        p1 = int(hal.partition("-")[0]) if hal.partition("-")[0].isdigit() else 0
+        p1 = int(hal.partition("-")[0]) if hal.partition("-")[0].isdecimal() else 0
         # halaman bersambung antarjilid («متسلسلة الترقيم»): juz yang rentangnya memuat halaman itu
         contoh = next((j for j, (a, z) in rentang.items() if a <= p1 <= z), sorted(juz_ada, key=urut_juz)[0])
         return (f"kitab {sid} berjilid: tulis juz-nya, mis. <<{sid}|{contoh}|{hal}>>; yang ada: {shamela.daftar_juz(sid)} "

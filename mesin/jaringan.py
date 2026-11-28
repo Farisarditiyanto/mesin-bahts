@@ -81,7 +81,7 @@ def tunggu_jatah(e, ulang, habis):
     if e.code != 429:
         raise e
     tunggu = e.headers.get("retry-after") or ""
-    tunggu = int(tunggu) if tunggu.isdigit() else 11  # layanan membatasi permintaan beruntun dan jumlah pencarian
+    tunggu = int(tunggu) if tunggu.isdecimal() else 11  # layanan membatasi permintaan beruntun dan jumlah pencarian
     if tunggu > SABAR_JATAH or not ulang:
         raise SystemExit(habis.format(menit=tunggu // 60 + 1))
     time.sleep(tunggu + 1)

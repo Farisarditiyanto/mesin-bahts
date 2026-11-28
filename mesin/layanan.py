@@ -592,8 +592,8 @@ def _sanad(p):
     hasil = []
     for x in _json(p.get("services_raw"), "esnad"):
         b = str(x).split()
-        if len(b) > 2 and b[0].isdigit() and b[1].isalpha():
-            hasil.append((int(b[0]), [int(n) if n.isdigit() else 0 for n in reversed(b[2:])]))
+        if len(b) > 2 and b[0].isdecimal() and b[1].isalpha():
+            hasil.append((int(b[0]), [int(n) if n.isdecimal() else 0 for n in reversed(b[2:])]))
     return hasil
 
 
@@ -648,7 +648,7 @@ def rawi(*a):
         print("Penunjuk saja: rutbah dan ucapan ulama dikutip dari kitab rijal yang dibaca sendiri, bukan dari baris ini.")
         return len(nomor + lain)
     x = a[0].strip().lstrip("#")
-    if x.isdigit():
+    if x.isdecimal():
         r = _rawi_semua().get(int(x))
         if r is None:
             raise SystemExit(f"Rawi #{x} tidak ada di tabel rawi Shamela; cari nomornya: " + perintah('rawi "<nama>"'))

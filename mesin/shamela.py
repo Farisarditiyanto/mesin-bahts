@@ -510,7 +510,7 @@ def punya():
     try:
         with os.scandir(ROOT) as it:
             for e in it:
-                if e.name.isdigit() and os.path.isfile(os.path.join(e.path, "pages.jsonl.gz")):
+                if e.name.isdecimal() and os.path.isfile(os.path.join(e.path, "pages.jsonl.gz")):
                     out.append(int(e.name))
     except (FileNotFoundError, NotADirectoryError):
         return []
@@ -520,7 +520,7 @@ def punya():
 
 def nomor_kitab(sid):
     """Nomor kitab sid sebagai angka; sid yang bukan angka ditolak dengan pesan, bukan disuruh `ambil`."""
-    if not str(sid).isdigit():
+    if not str(sid).isdecimal():
         raise SystemExit(f"«{sid}» bukan nomor kitab. Nomornya dari `kitab`, `katalog`, atau `temukan`.")
     return int(sid)
 
@@ -590,7 +590,7 @@ def ambil(*sid):
 
 
 def ambil_satu(sid):
-    if not str(sid).isdigit():
+    if not str(sid).isdecimal():
         raise LookupError("bukan nomor kitab (nomornya dari `katalog` atau `temukan`)")
     sid = int(sid)
     dst = ROOT / str(sid)
@@ -895,7 +895,7 @@ def _bangun_indeks(sid, sumber=None):
             isi.append((r.get("part"), r.get("page_num"), max([r.get("page_num") or 0] + nomor), letak))
             awal.append(min([n for n in [r.get("page_num")] + nomor if n is not None], default=None))
             s = r.get("shamela_page_id")
-            sp.append(int(s) if str(s).isdigit() else None)
+            sp.append(int(s) if str(s).isdecimal() else None)
         letak += len(baris)
     if not _BACA_SAJA:
         try:
