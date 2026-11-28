@@ -14,7 +14,7 @@ komputer yang sudah punya PNG-nya tidak butuh Node/Chrome."""
 import hashlib, html, importlib, json, math, os, pkgutil, re, subprocess, tempfile, zlib
 from pathlib import Path
 
-import diagram
+import diagram, proses
 from berkas import sementara
 
 PUPPETEER = "puppeteer-core@24.39.1"  # versi dikunci: hasil sama di komputer lain
@@ -167,9 +167,9 @@ def gambar(kerja):
             tugas.append({"html": (t / f"{i}.html").as_uri(), "png": str(t / f"{i}.png")})
         (t / "tugas.json").write_text(json.dumps({"chrome": diagram.browser(), "skala": SKALA, "tugas": tugas}), encoding="utf8")
         try:
-            r = subprocess.run([diagram.npx(), "-y", "-p", PUPPETEER, "node", str(POTRET), str(t / "tugas.json")],
-                               capture_output=True, text=True, encoding="utf8", errors="replace", timeout=600,
-                               env={**os.environ, "npm_config_update_notifier": "false"})
+            r = proses.jalankan([diagram.npx(), "-y", "-p", PUPPETEER, "node", str(POTRET), str(t / "tugas.json")], 600,
+                                text=True, encoding="utf8", errors="replace",
+                                env={**os.environ, "npm_config_update_notifier": "false"})
             pesan = (r.stderr or r.stdout).strip().splitlines()
             umum = next((x for x in pesan if "rror" in x), pesan[-1] if pesan else "perender tidak menghasilkan PNG")
         except (OSError, subprocess.TimeoutExpired) as e:

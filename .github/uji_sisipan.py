@@ -5,7 +5,7 @@ tanpa Node.js; tanpa Node.js dan tanpa PNG = GAGAL yang menyebut syaratnya."""
 import json, os, re, sys, tempfile, unittest
 from pathlib import Path
 
-from bantu import REPO, SAMPUL_UJI, bahts, salin_mesin
+from bantu import REPO, SAMPUL_UJI, bahts, bunuh_saat_browser, salin_mesin
 
 sys.path.insert(0, str(REPO / "mesin"))
 import diagram
@@ -50,6 +50,22 @@ class Sisipan(unittest.TestCase):
         self.assertNotIn("GALAT MESIN", r.stdout)
         return r.stdout
 
+    def contoh(self):
+        """Contoh tiap jenis #D di `tanda`; paragraf di antaranya."""
+        tanda = bahts(self.akar, "tanda").stdout
+        bagian = tanda[tanda.index("\nSisipan #D") + 1:].split("\n\n")[0]
+        return "\n".join(b.strip() if b.strip().startswith("#D ") else "فقرة." for b in bagian.splitlines()[1:])
+
+    def test_cek_dibunuh_tanpa_proses_yatim(self):
+        """`cek` yang dibunuh paksa saat halaman sisipan macet (Python tidak sempat membereskan apa pun) tidak
+        meninggalkan npx/node/Chrome yang tetap hidup memakan RAM."""
+        if not (diagram.npx() and diagram.browser()):
+            self.skipTest("perlu Node.js (npx) + Chrome/Edge")
+        (self.akar / "mesin" / "sisipan" / "gambar.js").write_text("window.GAMBAR = () => { for (;;) {} };\n")
+        (self.folder / "naskah.txt").write_text(KEPALA + "#D قياس | ق\n#D أصل: الخمر\n#D فرع: النبيذ\n#D علة: الإسكار\n"
+                                                "#D حكم: التحريم\nفقرة.\n", encoding="utf8")
+        self.assertEqual(bunuh_saat_browser(self.akar, "cek", "bahts/uji"), {})
+
     def test_data_salah_gagal_di_barisnya(self):
         n0 = KEPALA.count("\n")
         isi = ["#D خلاف | ش", "#D قول: أ | الحنفية", "فقرة.",
@@ -77,9 +93,7 @@ class Sisipan(unittest.TestCase):
     def test_contoh_tanda_tergambar_lalu_cukup_tanpa_node(self):
         if not (diagram.npx() and diagram.browser()):
             self.skipTest("perlu Node.js (npx) + Chrome/Edge")
-        tanda = bahts(self.akar, "tanda").stdout
-        bagian = tanda[tanda.index("\nSisipan #D") + 1:].split("\n\n")[0]  # contoh tiap jenis; paragraf di antaranya
-        contoh = "\n".join(b.strip() if b.strip().startswith("#D ") else "فقرة." for b in bagian.splitlines()[1:])
+        contoh = self.contoh()
         jumlah = len(re.findall(r"^#D [^:|]+\|", contoh, re.M))
         keluar = self.cek(contoh + "\n")
         self.assertIn("GAGAL: 0", keluar)
