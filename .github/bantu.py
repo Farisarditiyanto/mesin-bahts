@@ -46,14 +46,17 @@ def _proses():
 
 
 def bunuh_saat_browser(akar, *argumen, batas=300):
-    """Jalankan `bahts.py …` di `akar`, tunggu sampai browser turunannya hidup, lalu bunuh paksa bahts.py (Windows
+    """Jalankan `bahts.py …` di `akar`, tunggu sampai browser turunannya selesai menyala (proses browser sudah punya
+    anak browser: membunuhnya selagi menyala meninggalkan mutex awal Chrome Windows yang membuat Chrome berikutnya
+    gagal sekali «already running»), lalu bunuh paksa bahts.py (Windows
     TerminateProcess, POSIX SIGKILL: tanpa finally). Kembalikan turunan yang masih hidup 15 detik sesudahnya
     ({pid: nama}); yang tersisa dibunuh di sini, hanya PID turunan proses ini."""
     p = subprocess.Popen([sys.executable, str(akar / "mesin" / "bahts.py"), *map(str, argumen)], cwd=akar,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=dict(os.environ, PYTHONIOENCODING="utf8"))
-    turunan, akhir = {}, time.monotonic() + batas
+    turunan, induk, akhir = {}, {}, time.monotonic() + batas
+    browser = lambda q: re.search(r"chrom|msedge|headless_shell", turunan.get(q, ""))
     try:
-        while not any(re.search(r"chrom|msedge|headless_shell", n) for n in turunan.values()):
+        while not any(browser(q) and browser(induk[q]) for q in turunan):
             if p.poll() is not None or time.monotonic() > akhir:
                 raise AssertionError(f"browser turunan `{' '.join(map(str, argumen))}` tidak terlihat (kode {p.returncode})")
             semua = _proses()
@@ -61,6 +64,7 @@ def bunuh_saat_browser(akar, *argumen, batas=300):
             while baru:  # turunan bertingkat dari bahts.py
                 baru = {q for q, (induk, _) in semua.items() if induk in baru | turunan.keys() and q not in turunan} - {p.pid}
                 turunan.update({q: semua[q][1] for q in baru})
+                induk.update({q: semua[q][0] for q in baru})
     finally:
         p.kill()
         p.wait()
