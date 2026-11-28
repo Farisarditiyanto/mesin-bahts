@@ -13,7 +13,7 @@ TAGS = re.compile(r"<[^>]+>")
 HORMAT = re.compile(
     r"صل[يى] الله عليه(?: وعل[يى] [آا]له| و[آا]له)?(?: وصحبه)? وسلم|رض[يى] الله(?: تعال[يى])? عنه(?:ما|م|ا|ن)?"
     r"|علي(?:هما|هم|ها|ه) (?:الصلا[ةه] و)?السلام|رحمه(?:ما|م|ا)? الله(?: تعال[يى])?|عز وجل|جل جلاله"
-    r"|سبحانه وتعالى|تبارك وتعالى|صلعم|قدس الله روحه")
+    r"|سبحانه وتعال[يى]|تبارك وتعال[يى]|صلعم|قدس الله روحه")
 # ligatur kalimat hormat tanpa pecahan NFKC (﵀-﵏ dari Unicode 14, ﷾ ﷿): dibuang, bentuk panjangnya dibuang HORMAT
 LIGATUR_HORMAT = re.compile(r"[﵀-﵏﷾﷿]")
 # bentuk huruf yang disamakan; huruf Persia (ی ک ە ھ) sering terbawa dari PDF/situs
@@ -42,7 +42,6 @@ PEMBENTUK_HARAKAT = str.maketrans({
     if unicodedata.normalize("NFKC", chr(cp)).startswith((" ", "\u0640"))
 })
 SAMA_TABEL = str.maketrans(dict(SAMA))
-SYAI = re.compile(r"شئ(?![ء-ي])")
 SYAI_TANPA_HAMZAH = re.compile(r"(?<![ء-ي])([وفبلك]{0,2}(?:ال)?)شي(?![ء-ي])")  # «شي» = «شيء»; «يمشي», «شيئا» tidak
 IBNU = re.compile(r"(?<![ء-ي])ابن(?![ء-ي])")
 
@@ -60,12 +59,10 @@ def norm(s):
         s = s.replace("﷽", " بسم الله الرحمن الرحيم ")
     if PRESENTASI.search(s):
         s = unicodedata.normalize("NFKC", s.translate(PEMBENTUK_HARAKAT))
-    s = HORMAT.sub(" ", HARAKAT.sub("", TAGS.sub("", s)))
-    if "شئ" in s:  # ejaan lama «شئ» = «شيء»; «شئت» (kehendak) tidak ikut
-        s = SYAI.sub("شيء", s)
-    if "شي" in s:  # ketikan Shamela tanpa hamzah: «كل شي» = «كل شيء»
+    # SAMA sebelum aturan kata: «سبحانه وتعالي»، «رحمه ٱلله»، «كل شى» harus sama hasilnya dengan bentuk SAMA-nya
+    s = HORMAT.sub(" ", HARAKAT.sub("", TAGS.sub("", s)).translate(SAMA_TABEL))
+    if "شي" in s:  # ketikan tanpa hamzah «كل شي» dan ejaan lama «شئ» (sesudah SAMA: «شي») = «كل شيء»; «شئت» tidak ikut
         s = SYAI_TANPA_HAMZAH.sub(r"\1شيء", s)
-    s = s.translate(SAMA_TABEL)
     for dari, ke in EJAAN:
         if dari in s:
             s = s.replace(dari, ke)
