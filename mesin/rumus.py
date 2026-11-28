@@ -115,10 +115,12 @@ def _token(latex):
                 j += 1
             out.append(("sp", " "))
             i = j
-        elif c < " " or c == "\x7f":
-            # huruf kendali tidak sah di XML: Word menolak seluruh OMML-nya («XML markup cannot be inserted»)
+        elif c < " " or c in "\x7f\ufffe\uffff":
+            # huruf kendali dan bukan-huruf U+FFFE/U+FFFF tidak sah di XML: Word menolak seluruh OMML-nya
+            # («XML markup cannot be inserted»)
             asal = KENDALI_ESCAPE.get(c)
-            raise TandaRusak(f"rumus memuat huruf kendali U+{ord(c):04X}" + (
+            jenis = "bukan-huruf" if c > "\x7f" else "kendali"
+            raise TandaRusak(f"rumus memuat huruf {jenis} U+{ord(c):04X}" + (
                 f": «\\{asal}…» LaTeX termakan escape skrip/shell (mis. \\{asal} di string Python); "
                 "tulis naskah.txt dengan alat sunting (Edit/Write)" if asal else ""))
         elif c == "\\":
