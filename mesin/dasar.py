@@ -181,7 +181,7 @@ def judul_baris(baris, tanda):
 
 def angka(x):
     """Juz atau halaman yang diketik pemakai: «05» dan «٥» = 5 (int() membaca angka Arab ٠-٩ juga); bukan angka = apa adanya."""
-    return int(x) if str(x).isdigit() else x
+    return int(x) if str(x).isdecimal() else x
 
 
 def perintah(argumen):

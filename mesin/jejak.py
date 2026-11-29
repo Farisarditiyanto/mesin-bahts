@@ -113,7 +113,7 @@ def jejak(tertolak):
     for e in cari.values():  # tiap potongan benih kena salah ketik: cari tanpa benih, hanya di kitab yang dirujuk
         if e["dapat"] or e["mirip"] or len(e["bagian"]) != 1 or not MIRIP_KUTIPAN <= len(e["bagian"][0]) <= MIRIP_PANJANG:
             continue
-        for sid in sorted(int(x) for x in e["tertuju"] if x.isdigit() and int(x) in semua):
+        for sid in sorted(int(x) for x in e["tertuju"] if x.isdecimal() and int(x) in semua):
             try:
                 if t := _rapid(rangkaian_kitab(sid), e["bagian"][0]):
                     e["mirip"].append((t[0], sid, *t[1:]))

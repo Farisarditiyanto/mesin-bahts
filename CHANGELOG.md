@@ -6,6 +6,9 @@ Rincian rilis lama yang diringkas ada di [rilis GitHub](https://github.com/Faris
 
 ## Belum dirilis
 
+- Perbaikan: `#D مواريث` kini menulis أصل المسألة yang ada di kitab faraid: semuanya عصبة = jumlah kepala (الابن والبنت: ٣, bukan ١ lalu التصحيح ٣), ولد الأم dan الجدتان satu saham bersama yang dipecah lewat التصحيح (mis. ٦ وعالت إلى ٧ lalu التصحيح ١٤, bukan ١٢ وعالت إلى ١٤); waris yang terhalang عصبة مع الغير kini tercatat terhalang olehnya, bukan oleh waris yang ikut terhalang.
+- Perbaikan: kalimat hormat yang ditulis «سبحانه وتعالي» atau dengan alif wasla («رحمه ٱلله»، «عليه ٱلسلام») kini dibuang `cek` seperti bentuk bakunya, jadi kutipan yang beda tulisan di situ tetap cocok dengan kitab; teks kitab yang sudah diunduh disiapkan ulang sekali secara otomatis.
+- Perbaikan: angka superskrip seperti «²» di nomor juz/halaman (`halaman`, `edisi`, `takhrij`, …) kini dijawab seperti nomor yang tidak ada, bukan pesan galat Python «invalid literal for int()».
 - Perbaikan: angka di rujukan Latin sesudah «]», teks tebal, atau tanda lain di tengah paragraf dan catatan kaki kini tetap 0-9 seperti angka Latin di sekitarnya, bukan ٠-٩ yang memotong rentang Latin-nya.
 - Perbaikan: baris `#R` Latin yang hanya berbeda di huruf transliterasi («Ḥasan» dan «Ṣasan») tidak lagi dianggap kembar dan GAGAL di `cek`.
 - Perbaikan: rumus `#E`/`{E:…}` yang memuat U+FFFE atau U+FFFF kini GAGAL di `cek`, bukan lolos lalu ditolak Word di `rakit`.

@@ -281,7 +281,7 @@ def ambil(nomor):
     for x in nomor:
         if wq(x):
             ww.append(x); continue
-        if not x.isdigit():
+        if not x.isdecimal():
             try:
                 f = folder_bahts(x)
             except SystemExit as e:

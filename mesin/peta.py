@@ -106,7 +106,7 @@ def _sijil_sumber(ctx):
                 pdfs[nama] = pdfs.get(nama, 0) + 1
             else:
                 p0 = b.split("|", 1)[0].strip()
-                if p0.isdigit():
+                if p0.isdecimal():
                     sids[int(p0)] = sids.get(int(p0), 0) + 1
     mt = mutamad()
     semua_mt = set().union(*mt.values()) if mt else set()

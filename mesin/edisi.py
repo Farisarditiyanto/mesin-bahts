@@ -404,7 +404,7 @@ def cetak(kueri, pengarang="", maks=15, wq=None):
     q = kueri.strip()
 
     # 1. Input nomor Shamela
-    if q.isdigit():
+    if q.isdecimal():
         sid = int(q)
         r = by_id.get(sid)
         if not r:

@@ -37,6 +37,19 @@ KASUS = [
     ({"ابن": 1, "جد": 1, "أخ لأم": 1}, {"جد": "1/6", "ابن": "5/6", "أخ لأم": "0"}, None),
     ({"زوج": 1, "بنت": 1, "بنت ابن": 1, "أب": 1, "أم": 1},
      {"زوج": "3/15", "بنت": "6/15", "بنت ابن": "2/15", "أب": "2/15", "أم": "2/15"}, (12, 15, "عول", 1)),
+    # عصبة semua: أصل المسألة = jumlah kepala (laki-laki dua kepala), bukan 1 lalu التصحيح
+    ({"ابن": 1, "بنت": 1}, {"ابن": "2/3", "بنت": "1/3"}, (3, 3, "", 1)),
+    ({"عم شقيق": 3}, {"عم شقيق": "1"}, (3, 3, "", 1)),
+    # فرض bersama (ولد الأم، الجدتان) satu saham di أصل المسألة; pecahnya per kepala lewat التصحيح
+    ({"أخ لأم": 2, "أخت لأم": 1, "عم شقيق": 1}, {"أخ لأم": "2/9", "أخت لأم": "1/9", "عم شقيق": "2/3"}, (3, 3, "", 3)),
+    ({"زوج": 1, "جدة لأب": 1, "جدة لأم": 1, "أخت لأب": 1},
+     {"زوج": "3/7", "جدة لأب": "1/14", "جدة لأم": "1/14", "أخت لأب": "3/7"}, (6, 7, "عول", 2)),
+    ({"زوج": 1, "جدة لأب": 1, "جدة لأم": 1}, {"زوج": "1/2", "جدة لأب": "1/4", "جدة لأم": "1/4"}, (6, 2, "رد", 2)),
+]
+# (waris, {waris terhalang: penghalangnya}): المحجوب لا يحجب; yang terhalang dicatat pada penghalang yang mewarisi
+HAJIB = [
+    ({"بنت ابن": 1, "أخت شقيقة": 1, "أخ لأب": 1, "عم شقيق": 1}, {"أخ لأب": "أخت شقيقة", "عم شقيق": "أخت شقيقة"}),
+    ({"بنت": 1, "أخت لأب": 1, "ابن أخ شقيق": 1, "عم لأب": 1}, {"ابن أخ شقيق": "أخت لأب", "عم لأب": "أخت لأب"}),
 ]
 KHILAF = [{"جد": 1, "أخ شقيق": 1}, {"جد": 1, "أخت لأب": 2, "زوجة": 1},
           {"زوج": 1, "أم": 1, "أخ لأم": 2, "أخ شقيق": 1}, {"زوج": 1}, {"زوجة": 2}]
@@ -54,6 +67,11 @@ class Mawarith(unittest.TestCase):
                     self.assertEqual((h.asl, h.akhir, h.hal, h.tashih), pokok)
                 for b in h.baris:  # التصحيح: saham tiap orang utuh
                     self.assertEqual((h.saham(b) / b.jumlah).denominator, 1, b)
+
+    def test_penghalang_mewarisi(self):
+        for waris, harap in HAJIB:
+            with self.subTest(waris=waris):
+                self.assertEqual({b.kunci: b.hajib for b in hitung(waris).baris if b.hajib}, harap)
 
     def test_khilaf_ditolak(self):
         for waris in KHILAF:

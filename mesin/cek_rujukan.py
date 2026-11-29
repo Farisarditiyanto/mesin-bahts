@@ -334,7 +334,7 @@ def judul_kitab(k, sid_bukti):
         return False
     if not persis:  # awal judul katalog («شرح العقيدة الواسطية»): hanya kalau sisanya pengarang, bukan kalimat lain
         kata = sisa[0].split()
-        if len(judul.split()) < 2 or kata and not PENGARANG_SESUDAH.match(kata[0]) and not (len(kata) <= 4 and set(mirip) & {int(x) for x in sid_bukti if x.isdigit()}):
+        if len(judul.split()) < 2 or kata and not PENGARANG_SESUDAH.match(kata[0]) and not (len(kata) <= 4 and set(mirip) & {int(x) for x in sid_bukti if x.isdecimal()}):
             return False
     return len(sisa) < 2 or len(sisa[1].split()) < 4
 
