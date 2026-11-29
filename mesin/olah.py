@@ -7,6 +7,7 @@ from pathlib import Path
 
 import norma
 import produk
+import rujukan_ulang
 import rumus
 import sisipan
 from berkas import sementara
@@ -86,6 +87,10 @@ TANDA_NASKAH = """Tanda di naskah.txt (dicetak oleh: python mesin/bahts.py tanda
                       «لا يقل عن عشرين مرجعا» → «@minimal_kitab: 20»; kitab di المصادر (selain القرآن الكريم) kurang = perhatian
                       halaman_baru (B, M, atau keduanya): judul itu juga mulai halaman baru, mis. dosen minta
                       مبحث dan مطلب beda halaman, مبحث = #F dan مطلب = #B → «@halaman_baru: B»
+                      rujukan_ulang (halaman): rujukan kitab ditulis lengkap (data cetak) di rujukan pertamanya pada
+                      tiap halaman, ringkas kalau kitab itu sudah dirujuk di halaman yang sama («إذا تكرر المرجع في
+                      صفحة واحدة فيكتب الأول كاملا والثاني يختصر»); data cetaknya dari rujukan lengkap pertama di naskah.
+                      Bawaan (tanpa baris): rujukan dicetak seperti ditulis di naskah
                       Tata letak per bagian, bisa dicampur (nilai pertama = bawaan):
                       kepala (klasik = judul kanan, garis memanjang ke nomor halaman di pojok kiri atas, tanpa nomor
                       di kaki | - = tanpa kepala, nomor di tengah kaki | kotak = judul kanan, nomor halaman berbingkai
@@ -599,6 +604,8 @@ def periksa(folder):
     _render_rumus(ctx, profil)
     _gambar_sisipan(ctx, profil)
     _angka_cetak(ctx)
+    if _pilih(ctx, "rujukan_ulang") == "halaman":
+        rujukan_ulang.susun(ctx.catatan)
     sidik_naskah = hashlib.sha256(naskah).hexdigest()
     d = _bahan(ctx, _bait_syair(ctx.blok), profil, quran, sumber, sidik_naskah)
     _cek_jumlah_halaman(ctx, d)
@@ -1211,6 +1218,7 @@ DATA = {
     "angka": Data(sah=ANGKA, bawaan="hindi", pisah="، "), "angka_ayat": Data(sah=ANGKA, pisah="، "),  # bawaan = @angka
     "tanpa": Data(sah=TANPA), "anzhur": Data(sah=ANZHUR, pisah="، ", baca=baca_anzhur), "pustaka": Data(sah=("akhir",)), "malahiq": Data(sah=("akhir",)), "templat": Data(),
     "halaman_baru": Data(sah=HALAMAN_BARU), "nomor": Data(sah=("abjad", "mukadimah")),
+    "rujukan_ulang": Data(sah=("halaman",)),  # rujukan_ulang.py: lengkap di rujukan pertama tiap halaman
     "model": Data(sah=tuple(MODEL), pisah="، "), "kepala_judul": TEKS, "sifat": TEKS, "qism": TEKS, "judul_sampul": TEKS,
     **{f"minimal_{k}": Data(hanya_cek=True) for k in MINIMAL},
     **{k: Data(sah=tuple(nilai)) for k, (_, nilai) in TIMPA.items()},

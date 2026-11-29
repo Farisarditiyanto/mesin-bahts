@@ -6,6 +6,8 @@ Rincian rilis lama yang diringkas ada di [rilis GitHub](https://github.com/Faris
 
 ## Belum dirilis
 
+- Baru: `@rujukan_ulang: halaman` mencetak rujukan kitab lengkap (data cetak) di rujukan pertamanya pada tiap halaman PDF dan ringkas kalau kitab itu sudah dirujuk di halaman yang sama («إذا تكرر المرجع في صفحة واحدة فيكتب الأول كاملا والثاني يختصر»); naskah cukup menulis rujukan lengkap sekali.
+
 ## 14.2.0 — 2026-11-29
 
 - Perbaikan: `#D مواريث` kini menulis أصل المسألة yang ada di kitab faraid: semuanya عصبة = jumlah kepala (الابن والبنت: ٣, bukan ١ lalu التصحيح ٣), ولد الأم dan الجدتان satu saham bersama yang dipecah lewat التصحيح (mis. ٦ وعالت إلى ٧ lalu التصحيح ١٤, bukan ١٢ وعالت إلى ١٤); waris yang terhalang عصبة مع الغير kini tercatat terhalang olehnya, bukan oleh waris yang ikut terhalang.
