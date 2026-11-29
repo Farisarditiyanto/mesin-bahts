@@ -187,6 +187,13 @@ def angka(x):
 def perintah(argumen):
     """Perintah mesin yang bisa ditempel apa adanya: jalur lengkap kalau dijalankan dari folder lain, Python yang sedang dipakai.
     Semua pesan yang menyuruh menjalankan perintah memakai ini (bahts, shamela, olah, dirasat)."""
+    return f"{_awal_perintah()} {argumen}".rstrip()
+
+
+@functools.cache
+def _awal_perintah():
+    """Python dan jalur bahts.py `perintah`: tetap selama satu proses (mesin tidak pindah folder), padahal mencarinya
+    menyisir seluruh PATH (`shutil.which`) dan satu `cek` mencetak puluhan perintah."""
     py = "python"
     w = shutil.which("python")
     try:
@@ -199,4 +206,4 @@ def perintah(argumen):
     except OSError:
         disini = False
     skrip = "mesin/bahts.py" if disini else f'"{HERE / "bahts.py"}"'
-    return f"{py} {skrip} {argumen}".rstrip()
+    return f"{py} {skrip}"

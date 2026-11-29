@@ -34,9 +34,9 @@ RAWAN_KATEGORI = re.compile(r"المعاجم|القواميس")
 RAWAN_JUDUL = re.compile(r"بهامش|^(?:ال)?(?:معجم|قاموس|مفردات|مختار الصحاح|لسان العرب|تاج العروس|الصحاح|العين|جمهرة اللغة|تهذيب اللغة|مقاييس)")
 
 
-def nomor(baris):
+def nomor(folder):
     """Nomor kitab: «w» + 8 huruf sidik folder PDF-nya di dataset (tetap selama REVISI sama)."""
-    return "w" + hashlib.sha1(baris["folder"].encode()).hexdigest()[:8]
+    return "w" + hashlib.sha1(folder.encode()).hexdigest()[:8]
 
 
 def _siapkan_katalog():
@@ -72,14 +72,13 @@ def _baca_katalog(ringkas=False):
     i_pages = hdr.index(b"pages")
     i_pdf = hdr.index(b"pdf_paths")
     i_txt = hdr.index(b"txt_paths")
-    sha1 = hashlib.sha1
     out = {}
 
     def _tambah(judul, pengarang, kategori, halaman, pdf, txt):
         if not pdf or len(pdf) != len(txt):
             return
         folder = pdf[0].rsplit("/", 1)[0]
-        w = "w" + sha1(folder.encode()).hexdigest()[:8]
+        w = nomor(folder)
         if ringkas:
             out[w] = {"judul": judul, "pengarang": pengarang, "kategori": kategori,
                       "halaman": halaman, "folder": folder, "jumlah_berkas": len(pdf)}
@@ -125,14 +124,13 @@ def _baca_katalog(ringkas=False):
                 if ringkas:
                     sep = sp.find(b"', '")
                     first_pdf = sp[2:sep] if sep != -1 else sp[2:-2]
-                    folder_b = first_pdf.rsplit(b"/", 1)[0]
-                    w = "w" + sha1(folder_b).hexdigest()[:8]
-                    out[w] = {"judul": r[i_title].decode("utf-8").strip(),
-                              "pengarang": r[i_author].decode("utf-8").strip(),
-                              "kategori": r[i_cat].decode("utf-8").strip(),
-                              "halaman": int(r[i_pages] or b"0"),
-                              "folder": folder_b.decode("utf-8"),
-                              "jumlah_berkas": n_pdf}
+                    folder = first_pdf.rsplit(b"/", 1)[0].decode("utf-8")
+                    out[nomor(folder)] = {"judul": r[i_title].decode("utf-8").strip(),
+                                          "pengarang": r[i_author].decode("utf-8").strip(),
+                                          "kategori": r[i_cat].decode("utf-8").strip(),
+                                          "halaman": int(r[i_pages] or b"0"),
+                                          "folder": folder,
+                                          "jumlah_berkas": n_pdf}
                 else:
                     pdf = sp[2:-2].decode("utf-8").split("', '")
                     txt = st[2:-2].decode("utf-8").split("', '")

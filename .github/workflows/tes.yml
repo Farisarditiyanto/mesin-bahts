@@ -107,8 +107,10 @@ jobs:
       - run: python .github/uji_sisipan.py
       # #D مواريث: penghitung faraid vs masalah baku (عول، رد، العمريتان، تصحيح، حجب); khilaf ditolak, bukan ditebak
       - run: python .github/uji_mawarith.py
-      # invarian tersirat: faraid seluruh domain terbatas, tahap dan folder kerja seluruh keadaan, teks Arab (hypothesis berbenih)
+      # tiap bug yang pernah diperbaiki = tes properti: masukan acak berbenih tetap dari bentuk yang melahirkan bug itu
       - run: pip install hypothesis==6.170.23
+      - run: python .github/uji_properti.py
+      # invarian tersirat: faraid seluruh domain terbatas, tahap dan folder kerja seluruh keadaan, teks Arab (hypothesis berbenih)
       - run: python .github/uji_invarian.py
       # kitab Waqfeya tiruan (tanpa internet): `cek` tidak menilai lafaz OCR, GAGAL hanya yang pasti salah; nomor cetak dari baris nomor saja
       - run: python .github/uji_waqfeya.py
