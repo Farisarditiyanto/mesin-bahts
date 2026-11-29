@@ -352,7 +352,10 @@ def kata_rujukan(teks):
 def termuat(bagian, baris):
     """Deret kata `bagian` (judul, pengarang) ada utuh dan berurutan di `baris` (keduanya hasil `kata_rujukan`)."""
     n = len(bagian)
-    return bool(n) and any(baris[i:i + n] == bagian for i in range(len(baris) - n + 1))
+    if not n:
+        return False
+    awal = bagian[0]  # potongan hanya dibandingkan di kata yang sama dengan kata pertama `bagian`
+    return any(k == awal and baris[i:i + n] == bagian for i, k in enumerate(baris[:len(baris) - n + 1]))
 
 
 RUJUK_ULANG = re.compile(r"السابق|نفسه|المرجع|المصدر")  # «المرجع السابق»، «المصدر نفسه»: bukan judul
