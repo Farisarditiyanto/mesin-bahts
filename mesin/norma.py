@@ -10,10 +10,13 @@ from berkas import sementara
 
 HARAKAT = re.compile(r"[\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed\u0640]")  # harakat, tanda mushaf, tatwil (ditulis sebagai kode: penyunting teks bisa menukar urutan harakat)
 TAGS = re.compile(r"<[^>]+>")
+# kalimat hormat dicari sebelum SAMA (ة/ه dibedakan: «رحمة الله» bukan «رحمه الله»), jadi bentuk SAMA lain yang memang
+# sama ditulis di polanya: ى/ي dan alif wasla «ٱلله»
+_A = "[اٱ]"
 HORMAT = re.compile(
-    r"صل[يى] الله عليه(?: وعل[يى] [آا]له| و[آا]له)?(?: وصحبه)? وسلم|رض[يى] الله(?: تعال[يى])? عنه(?:ما|م|ا|ن)?"
-    r"|علي(?:هما|هم|ها|ه) (?:الصلا[ةه] و)?السلام|رحمه(?:ما|م|ا)? الله(?: تعال[يى])?|عز وجل|جل جلاله"
-    r"|سبحانه وتعال[يى]|تبارك وتعال[يى]|صلعم|قدس الله روحه")
+    rf"صل[يى] {_A}لله عليه(?: وعل[يى] [آا]له| و[آا]له)?(?: وصحبه)? وسلم|رض[يى] {_A}لله(?: تعال[يى])? عنه(?:ما|م|ا|ن)?"
+    rf"|علي(?:هما|هم|ها|ه) (?:{_A}لصلا[ةه] و)?{_A}لسلام|رحمه(?:ما|م|ا)? {_A}لله(?: تعال[يى])?|عز وجل|جل جلاله"
+    rf"|سبحانه وتعال[يى]|تبارك وتعال[يى]|صلعم|قدس {_A}لله روحه")
 # ligatur kalimat hormat tanpa pecahan NFKC (﵀-﵏ dari Unicode 14, ﷾ ﷿): dibuang, bentuk panjangnya dibuang HORMAT
 LIGATUR_HORMAT = re.compile(r"[﵀-﵏﷾﷿]")
 # bentuk huruf yang disamakan; huruf Persia (ی ک ە ھ) sering terbawa dari PDF/situs
@@ -42,6 +45,7 @@ PEMBENTUK_HARAKAT = str.maketrans({
     if unicodedata.normalize("NFKC", chr(cp)).startswith((" ", "\u0640"))
 })
 SAMA_TABEL = str.maketrans(dict(SAMA))
+SYAI = re.compile(r"شئ(?![ء-ي])")
 SYAI_TANPA_HAMZAH = re.compile(r"(?<![ء-ي])([وفبلك]{0,2}(?:ال)?)شي(?![ء-ي])")  # «شي» = «شيء»; «يمشي», «شيئا» tidak
 IBNU = re.compile(r"(?<![ء-ي])ابن(?![ء-ي])")
 
@@ -59,10 +63,12 @@ def norm(s):
         s = s.replace("﷽", " بسم الله الرحمن الرحيم ")
     if PRESENTASI.search(s):
         s = unicodedata.normalize("NFKC", s.translate(PEMBENTUK_HARAKAT))
-    # SAMA sebelum aturan kata: «سبحانه وتعالي»، «رحمه ٱلله»، «كل شى» harus sama hasilnya dengan bentuk SAMA-nya
-    s = HORMAT.sub(" ", HARAKAT.sub("", TAGS.sub("", s)).translate(SAMA_TABEL))
-    if "شي" in s:  # ketikan tanpa hamzah «كل شي» dan ejaan lama «شئ» (sesudah SAMA: «شي») = «كل شيء»; «شئت» tidak ikut
+    s = HORMAT.sub(" ", HARAKAT.sub("", TAGS.sub("", s)))
+    if "شئ" in s:  # ejaan lama «شئ» = «شيء»; «شئت» (kehendak) tidak ikut
+        s = SYAI.sub("شيء", s)
+    if "شي" in s:  # ketikan Shamela tanpa hamzah: «كل شي» = «كل شيء»; «شى» tidak: hampir selalu fi'il «وشى به»
         s = SYAI_TANPA_HAMZAH.sub(r"\1شيء", s)
+    s = s.translate(SAMA_TABEL)
     for dari, ke in EJAAN:
         if dari in s:
             s = s.replace(dari, ke)

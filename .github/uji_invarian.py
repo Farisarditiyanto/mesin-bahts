@@ -180,7 +180,7 @@ TEKS = st.text(alphabet=HURUF, max_size=40)
 # kalimat hormat yang dibuang `norm`, ditulis dengan bentuk huruf SAMA yang lain, supaya hypothesis menyusunnya
 FRASA = st.sampled_from(["سبحانه وتعالى", "سبحانه وتعالي", "رحمه الله", "رحمه ٱلله", "عليه ٱلسلام", "شى", "شئ",
                          "كل شى", "بالشى", "ورحمة الله", "ناشئ", "ناشىء", "منشئ", "ينشئ", "شئت", "يمشي", "ابن", "إبن", "رضى الله عنه", "صلى الله عليه وسلم"])
-SAMA_TANPA_YA_HAMZAH = str.maketrans({a: b for a, b in norma.SAMA if a not in "ئة"})
+SAMA_TANPA_TA_MARBUTHAH = str.maketrans({a: b for a, b in norma.SAMA if a != "ة"})
 TEKS_FRASA = st.lists(st.one_of(TEKS, FRASA), max_size=5).map(" ".join)
 TAUTAN = st.sampled_from(["https://a.org/x/2020", "www.b.com/5", "doi.org/10.1016/j.x.2019", "10.1234/ab.12"])
 TEKS_TAUTAN = st.lists(st.one_of(TEKS, TAUTAN), max_size=5).map(" ".join)
@@ -195,22 +195,22 @@ class Teks(unittest.TestCase):
     @ACAK
     @given(TEKS_FRASA)
     def test_norm_sama(self, s):
-        """DIUJI: huruf yang disamakan SAMA (ى/ي، ة/ه، ٱ/أ/ا …) tidak mengubah hasil `norm`, juga di kalimat hormat dan
-        «شيء»: kutipan dan kitab yang hanya beda bentuk huruf itu tetap cocok. ئ→ي dikecualikan di akhir kata sesudah
-        ش (BUKAN invarian): «ناشئ» = «ناشيء», jadi tidak bisa juga = «ناشي» tanpa membuat «يمشي» = «يمشيء». ة→ه juga
-        dikecualikan: «رحمة الله» bukan kalimat hormat «رحمه الله» (test_norm_hormat_ta_marbuthah)."""
-        self.assertEqual(norma.norm(s), norma.norm(s.translate(SAMA_TANPA_YA_HAMZAH)))
-        if not re.search(r"شئ(?![ء-ي])", norma.HARAKAT.sub("", norma.TAGS.sub("", s))):
-            self.assertEqual(norma.norm(s), norma.norm(s.replace("ئ", "ي")))
+        """DIUJI: huruf yang disamakan SAMA (ى/ي، ٱ/أ/ا، ک/ك …) tidak mengubah hasil `norm`, juga di kalimat hormat
+        («سبحانه وتعالي»، «رحمه ٱلله»): kutipan dan kitab yang hanya beda bentuk huruf itu tetap cocok.
+        BUKAN invarian (dikecualikan, masing-masing dengan tesnya): ة/ه (test_norm_hormat_ta_marbuthah), dan ئ/ى/ي di
+        akhir kata sesudah ش (test_norm_syai): «ناشئ» = «ناشيء», «وشى» (fi'il) ≠ «وشيء», «يمشي» ≠ «يمشيء»."""
+        if re.search(r"ش[ئى](?![ء-ي])", norma.HARAKAT.sub("", norma.TAGS.sub("", s))):
+            return
+        self.assertEqual(norma.norm(s), norma.norm(s.translate(SAMA_TANPA_TA_MARBUTHAH)))
 
     def test_norm_syai(self):
-        """TERBUKTI untuk daftar ini: «شئ» di akhir kata (di mana pun letaknya dalam kata) = «شىء» = «شيء»; «شئت» dan
-        «يمشي» tidak jadi «…شيء»."""
+        """TERBUKTI untuk daftar ini: «شئ» di akhir kata (di mana pun dalam kata) = «شىء» = «شيء», «كل شي» = «كل شيء»;
+        «شئت», «يمشي», «شيئا», dan fi'il «وشى» tidak jadi «…شيء»."""
         for sama in (("ناشئ عن", "ناشىء عن", "ناشيء عن"), ("منشئ", "منشىء", "منشيء"), ("ينشئ", "ينشىء"),
-                     ("كل شئ", "كل شىء", "كل شيء", "كل شي", "كل شى"), ("بالشئ", "بالشيء")):
+                     ("كل شئ", "كل شىء", "كل شيء", "كل شي"), ("بالشئ", "بالشيء", "بالشي")):
             with self.subTest(sama=sama):
                 self.assertEqual(len({norma.norm(x) for x in sama}), 1)
-        for teks, harap in (("شئت", "شيت"), ("يمشي", "يمشي"), ("شيئا", "شييا")):
+        for teks, harap in (("شئت", "شيت"), ("يمشي", "يمشي"), ("شيئا", "شييا"), ("فوشى به", "فوشي به")):
             self.assertEqual(norma.norm(teks), harap)
 
     def test_norm_hormat_ta_marbuthah(self):
