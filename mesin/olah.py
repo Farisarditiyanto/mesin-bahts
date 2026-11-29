@@ -740,6 +740,7 @@ DATA = {
     "tanpa": Data(sah=TANPA), "pustaka": Data(sah=("akhir",)), "malahiq": Data(sah=("akhir",)), "templat": Data(),
     "halaman_baru": Data(sah=HALAMAN_BARU), "nomor": Data(sah=("abjad", "mukadimah")),
     "rujukan_ulang": Data(sah=("halaman",)),  # rujukan_ulang.py: lengkap di rujukan pertama tiap halaman
+    "kepala_letak": Data(sah=("semua",)),  # mesin ini sudah mencetak kepala di halaman depan/belakang: tanpa efek
     "model": Data(sah=tuple(MODEL), pisah="، "), "kepala_judul": TEKS, "sifat": TEKS, "qism": TEKS, "judul_sampul": TEKS,
     **{f"minimal_{k}": Data(hanya_cek=True) for k in MINIMAL},
     **{k: Data(sah=tuple(nilai)) for k, (_, nilai) in TIMPA.items()},
