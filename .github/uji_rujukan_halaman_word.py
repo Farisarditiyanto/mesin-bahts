@@ -31,7 +31,7 @@ def utama():
         for i in range(N):
             a = f"فلان، كتاب الأول، {DATA_A}، ج1، ص{i + 1}" if i == 0 else f"فلان، كتاب الأول، ج1، ص{i + 1}"
             b = f"علان، كتاب الثاني، {DATA_B}، ص{i + 1}" if i == 0 else f"علان، كتاب الثاني، ص{i + 1}"
-            fn = f"{a}؛ {b} REF{i}." if i % 3 else f"{a} REF{i}."
+            fn = f"{a}؛ {b} REF{i}." if i % 3 or i == 0 else f"{a} REF{i}."
             teks += "هذا كلام في المسألة يشرح القول فيها ويبين وجهه بتفصيل يسير. " * 4 + f"[^{fn}]\n"
         (folder / "naskah.txt").write_text(teks, encoding="utf8")
         r = subprocess.run([sys.executable, str(akar / "mesin" / "bahts.py"), "rakit", "uji"], cwd=akar,
@@ -46,7 +46,7 @@ def utama():
                 continue
             halaman += 1
             semua |= ref
-            ada_b = any(int(x) % 3 for x in ref)
+            ada_b = any(int(x) % 3 or x == "0" for x in ref)
             assert isi.count("AAFULL") == 1, (sorted(ref, key=int), isi.count("AAFULL"))
             assert isi.count("BBFULL") == (1 if ada_b else 0), (sorted(ref, key=int), isi.count("BBFULL"))
         assert semua == {str(i) for i in range(N)} and halaman >= 5, (halaman, len(semua))
