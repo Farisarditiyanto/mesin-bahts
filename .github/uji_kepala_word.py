@@ -152,9 +152,14 @@ def utama():
         isi = range(2, 6)   # halaman PDF المقدمة (2), مبحث, الخاتمة; nomor tercetak = indeks halaman PDF
         kepala = {k: {i: tepi(doc[i]) for i in isi} for k, doc in pdf.items()}
         nomor = dict(zip(range(1, 7), "١٢٣٤٥٦"))
-        # bawaan (klasik): judul bahts + nomor di kepala, kaki kosong. Judulnya berhuruf Arabic Typesetting, yang menggambar
-        # «أ» sebagai alif biasa + tanda hamzah terpisah; Word memetakan tandanya ke spasi, jadi lapisan teks PDF-nya
-        # «رأس» = «را س»: dicocokkan `padat` (tanpa spasi, alif disatukan)
+        # bawaan (klasik): judul bahts + nomor di kepala, kaki kosong. Lapisan teks PDF bisa memisah
+        # tanda hamzah «أ» dari alifnya («رأس» = «را س»): dicocokkan `padat` (tanpa spasi, alif disatukan)
+        # semua tulisan kepala = huruf kepala kotak (Sakkal Majalla), juga nomor halamannya
+        for k in ("", "bagian", "bagian_hias", "bintang", "bergantian"):
+            for i in isi:
+                huruf = {sp["font"] for b in pdf[k][i].get_text("dict")["blocks"] for ln in b.get("lines", ())
+                         for sp in ln["spans"] if sp["bbox"][3] < TEPI and sp["text"].strip()}
+                assert huruf and all("SakkalMajalla" in h.replace(" ", "") for h in huruf), (k or "klasik", i + 1, huruf)
         for i, (atas, bawah) in kepala[""].items():
             assert padat(j) in padat(atas) and nomor[i] in atas and not bawah, ("bawaan", i + 1, atas, bawah)
         # garis klasik: satu garis utuh, pusat tingginya di pusat gambar angka nomor, kedua ujungnya ±0,35 cm dari judul

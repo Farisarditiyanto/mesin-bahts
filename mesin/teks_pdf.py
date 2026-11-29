@@ -337,7 +337,9 @@ def betulkan(pdf):
                 continue
             sudah.add(tu.idnum)
             lama = _peta(tu.get_object().get_data().decode("latin1"))
-            asli = _isi_glyph(str(f["/BaseFont"])[1:], daftar) if any(ARAB.search(s) for s in lama.values()) else {}
+            # huruf berangka juga: Word memetakan glyph angka Arab ٠-٩ sebagian huruf (Sakkal Majalla, kepala halaman) ke 0-9
+            asli = (_isi_glyph(str(f["/BaseFont"])[1:], daftar)
+                    if any(ARAB.search(s) or s.isdigit() for s in lama.values()) else {})
             gid = _gid(f)
             baru = {}
             for g, s in lama.items():
