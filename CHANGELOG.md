@@ -6,6 +6,9 @@ Rincian rilis lama yang diringkas ada di [rilis GitHub](https://github.com/Faris
 
 ## Belum dirilis
 
+- Perbaikan: angka di rujukan Latin sesudah «]», teks tebal, atau tanda lain di tengah paragraf dan catatan kaki kini tetap 0-9 seperti angka Latin di sekitarnya, bukan ٠-٩ yang memotong rentang Latin-nya.
+- Perbaikan: baris `#R` Latin yang hanya berbeda di huruf transliterasi («Ḥasan» dan «Ṣasan») tidak lagi dianggap kembar dan GAGAL di `cek`.
+- Perbaikan: rumus `#E`/`{E:…}` yang memuat U+FFFE atau U+FFFF kini GAGAL di `cek`, bukan lolos lalu ditolak Word di `rakit`.
 - `cek` lebih cepat pada naskah yang banyak menyuruh menjalankan perintah lain (bahts besar dengan banyak perhatian).
 - Perbaikan: `cek` (gambar `#D`) dan `diagram` yang kehabisan waktu, galat, atau dihentikan paksa kini ikut mematikan Node.js dan Chrome perendernya, jadi tidak ada lagi Chrome yatim yang terus memakan RAM sampai komputer dinyalakan ulang.
 - Perbaikan: butir `#- alif` kini mulai «أ-» (أ ب ت ث), bukan «ا-»; `#D اشتقاق` dengan «أفعال:» kini satu baris per fi'il berkolom المصادر، اسم الفاعل، اسم المفعول (milik fi'il mazid dihitung, mis. مُسْتَكْتِب/مُسْتَكْتَب), jadi baris اسْتَفْعَلَ tidak lagi kosong; contoh `#D تعارض` di `tanda` memakai urutan الجمهور الجمع ثم النسخ ثم الترجيح ثم التوقف; draf `pustaka` menulis «د.م» kalau kartu tidak menyebut kota penerbit.
