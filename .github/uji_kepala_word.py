@@ -154,12 +154,19 @@ def utama():
         nomor = dict(zip(range(1, 7), "١٢٣٤٥٦"))
         # bawaan (klasik): judul bahts + nomor di kepala, kaki kosong. Lapisan teks PDF bisa memisah
         # tanda hamzah «أ» dari alifnya («رأس» = «را س»): dicocokkan `padat` (tanpa spasi, alif disatukan)
-        # semua tulisan kepala = huruf kepala kotak (Sakkal Majalla), juga nomor halamannya
+        # nomor di kaki halaman tetap huruf profil (bukan huruf kepala)
+        for k in ("-", "kaki", "bergantian"):
+            for i in isi:
+                hal = pdf[k][i]
+                kaki = {sp["font"] for b in hal.get_text("dict")["blocks"] for ln in b.get("lines", ())
+                        for sp in ln["spans"] if sp["bbox"][1] > hal.rect.height - TEPI and sp["text"].strip()}
+                assert kaki and not any("Sakkal" in h for h in kaki), (k, i + 1, "nomor kaki", kaki)
+        # semua tulisan kepala = huruf kepala kotak (Sakkal Majalla tebal), juga nomor halamannya
         for k in ("", "bagian", "bagian_hias", "bintang", "bergantian"):
             for i in isi:
                 huruf = {sp["font"] for b in pdf[k][i].get_text("dict")["blocks"] for ln in b.get("lines", ())
                          for sp in ln["spans"] if sp["bbox"][3] < TEPI and sp["text"].strip()}
-                assert huruf and all("SakkalMajalla" in h.replace(" ", "") for h in huruf), (k or "klasik", i + 1, huruf)
+                assert huruf and all(h.replace(" ", "").startswith("SakkalMajalla-Bold") for h in huruf), (k or "klasik", i + 1, huruf)
         for i, (atas, bawah) in kepala[""].items():
             assert padat(j) in padat(atas) and nomor[i] in atas and not bawah, ("bawaan", i + 1, atas, bawah)
         # garis klasik: satu garis utuh, pusat tingginya di pusat gambar angka nomor, kedua ujungnya ±0,35 cm dari judul

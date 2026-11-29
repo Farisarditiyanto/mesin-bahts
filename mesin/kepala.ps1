@@ -13,7 +13,8 @@
 $HURUF_KEPALA = 'Sakkal Majalla'
 # seperti kepala_kotak.docx: Sakkal Majalla hanya huruf teks kanan-ke-kiri (NameBi); huruf Latin tetap huruf profil. Nama
 # Latin Sakkal Majalla membuat nomor halaman (field PAGE) tercetak 0123 walau run-nya kanan-ke-kiri (diuji di Word)
-function Huruf-Kepala($font, $ukuran, $tebal) { Huruf $font $TA $ukuran $tebal; $font.NameBi = $HURUF_KEPALA }
+# Tebal juga seperti kotak (semua tulisannya tebal); $tebal diabaikan, tetap ditulis pemanggil supaya bentuk tiap kepala terbaca
+function Huruf-Kepala($font, $ukuran, $tebal) { Huruf $font $TA $ukuran 1; $font.NameBi = $HURUF_KEPALA }
 $KLASIK = @{ judul = $HURUF_KEPALA; nomor = $HURUF_KEPALA; naik = 0 }
 
 # Di paragraf kanan-ke-kiri Word membaca perataan dan posisi tab dari kanan: Alignment 0 = rata kanan, tab 2 (rata
