@@ -8,7 +8,14 @@
 # naik = pt garis dinaikkan supaya tepat di tengah angka huruf nomor (tinggi coretan beda tiap huruf; diukur dari PDF:
 # Traditional Arabic, Arabic Typesetting, Sakkal Majalla 0; Simplified Arabic 1). Nomor berhuruf Amiri, Noto Naskh
 # Arabic, atau Aldhabi tercetak 0123, bukan ٠١٢٣: huruf itu hanya untuk judul
-$KLASIK = @{ judul = 'Arabic Typesetting'; nomor = 'Arabic Typesetting'; naik = 0 }
+# Huruf semua tulisan kepala halaman = huruf kepala_kotak.docx (Sakkal Majalla, bawaan Windows): judul dan nomor tiap
+# @kepala bertulisan (klasik, bintang, bagian, bagian_hias, bergantian) seragam dengan kotak. Nomor di kaki tetap huruf profil
+$HURUF_KEPALA = 'Sakkal Majalla'
+# seperti kepala_kotak.docx: Sakkal Majalla hanya huruf teks kanan-ke-kiri (NameBi); huruf Latin tetap huruf profil. Nama
+# Latin Sakkal Majalla membuat nomor halaman (field PAGE) tercetak 0123 walau run-nya kanan-ke-kiri (diuji di Word)
+# Tebal juga seperti kotak (semua tulisannya tebal); $tebal diabaikan, tetap ditulis pemanggil supaya bentuk tiap kepala terbaca
+function Huruf-Kepala($font, $ukuran, $tebal) { Huruf $font $TA $ukuran 1; $font.NameBi = $HURUF_KEPALA }
+$KLASIK = @{ judul = $HURUF_KEPALA; nomor = $HURUF_KEPALA; naik = 0 }
 
 # Di paragraf kanan-ke-kiri Word membaca perataan dan posisi tab dari kanan: Alignment 0 = rata kanan, tab 2 (rata
 # «kanan») di posisi selebar bidang teks = ujung kirinya tepat di tepi kiri. LeftIndent = sisi kanan.
@@ -34,15 +41,16 @@ function HF-Baru($hf, $rata = 0) {
 # rentang kosong tepat sebelum tanda paragraf akhir kepala/kaki: tempat teks berikutnya
 function HF-Ujung($hf) { $r = $hf.Range; $r.Collapse(0); return $r }   # Word menaruhnya sebelum tanda paragraf akhir
 
-function HF-Teks($hf, $teks, $tebal = 0, $ukuran = $FMT.ukuran_kepala, $huruf = $TA) {
-    $r = HF-Ujung $hf; $r.InsertAfter($teks); Huruf $r.Font $huruf ([single]$ukuran) $tebal
+function HF-Teks($hf, $teks, $tebal = 0, $ukuran = $FMT.ukuran_kepala, $huruf = $HURUF_KEPALA) {
+    $r = HF-Ujung $hf; $r.InsertAfter($teks)
+    if ($huruf -eq $HURUF_KEPALA) { Huruf-Kepala $r.Font ([single]$ukuran) $tebal } else { Huruf $r.Font $huruf ([single]$ukuran) $tebal }
 }
 
 # $kode: 'PAGE' atau field lain
-function HF-Field($hf, $kode, $tebal = 0, $ukuran = $FMT.ukuran_kepala, $huruf = $TA) {
+function HF-Field($hf, $kode, $tebal = 0, $ukuran = $FMT.ukuran_kepala, $huruf = $HURUF_KEPALA) {
     $f = $hf.Range.Fields.Add((HF-Ujung $hf), -1, $kode, $false)   # -1 = wdFieldEmpty: jenisnya dari kodenya
     $r = $hf.Range.Duplicate; $r.SetRange($f.Code.Start - 1, $f.Result.End + 1)
-    Huruf $r.Font $huruf ([single]$ukuran) $tebal
+    if ($huruf -eq $HURUF_KEPALA) { Huruf-Kepala $r.Font ([single]$ukuran) $tebal } else { Huruf $r.Font $huruf ([single]$ukuran) $tebal }
 }
 
 # { IF { = { PAGE } - INT({ PAGE } / 2) * 2 } = 1 "$ganjil" "$genap" }: halaman ganjil $ganjil (judul bagian berjalan),
@@ -62,7 +70,7 @@ function HF-GanjilGenap($hf, $ganjil, $genap) {
     }
     $sisa = Tanam $luar '@M' '= @P - INT(@P / 2) * 2'
     [void](Tanam $sisa '@P' 'PAGE'); [void](Tanam $sisa '@P' 'PAGE')
-    $r = $hf.Range.Duplicate; $r.SetRange($luar.Code.Start - 1, $luar.Result.End + 1); Huruf $r.Font $TA ([single]$FMT.ukuran_kepala) 0
+    $r = $hf.Range.Duplicate; $r.SetRange($luar.Code.Start - 1, $luar.Result.End + 1); Huruf-Kepala $r.Font ([single]$FMT.ukuran_kepala) 0
     [void]$luar.Update()
 }
 
@@ -85,9 +93,9 @@ function HF-Tinggi($hf, $pt) { $pf = $hf.Range.ParagraphFormat; $pf.LineSpacingR
 function KakiNomor($kaki, $apit = '') {
     HF-Baru $kaki 1
     Huruf $kaki.Range.Font $TA $uMatan 0
-    if ($apit) { HF-Teks $kaki "$apit " 0 $uMatan }
-    HF-Field $kaki 'PAGE' 0 $uMatan
-    if ($apit) { HF-Teks $kaki " $apit" 0 $uMatan }
+    if ($apit) { HF-Teks $kaki "$apit " 0 $uMatan $TA }
+    HF-Field $kaki 'PAGE' 0 $uMatan $TA
+    if ($apit) { HF-Teks $kaki " $apit" 0 $uMatan $TA }
 }
 
 # hiasan kitab terbuka di bawah lengkung (mesin/hias_kitab.png, isinya putih menutup garis) di tengah garis kepala.
@@ -136,7 +144,7 @@ function Pasang-Kepala($sec, $jenis, $judul, $berjalan = '') {
             # coretan, kenaikan, dan pelebaran dikembalikan nol sesudahnya (pelebaran di angka nomor = celah antarangka)
             HF-Tab $hd $lebar 2
             HF-Teks $hd "$judul " 0 $u $KLASIK.judul; $hd.Range.Characters.Last.Previous(1).Font.Spacing = 7
-            $r = HF-Ujung $hd; $r.InsertAfter("`t"); Huruf $r.Font $KLASIK.nomor $u 0
+            $r = HF-Ujung $hd; $r.InsertAfter("`t"); Huruf-Kepala $r.Font $u 0
             $r.Font.Spacing = 0; $r.Font.StrikeThrough = 1; $r.Font.Position = [int]$KLASIK.naik
             $r = HF-Ujung $hd; $r.InsertAfter(' '); $r.Font.StrikeThrough = 0; $r.Font.Position = 0; $r.Font.Spacing = 6
             HF-Field $hd 'PAGE' 0 $u $KLASIK.nomor
@@ -184,7 +192,7 @@ function Ganti-Berjalan($sec, $jenis, $judul, $berjalan) {
     $hd = $sec.Headers(1)
     $i = $hd.Range.Text.IndexOf("`t")
     $r = $hd.Range.Duplicate; $r.SetRange($hd.Range.Start, $hd.Range.Start + [Math]::Max($i, 0))
-    $r.Text = $berjalan; Huruf $r.Font $TA ([single]$FMT.ukuran_kepala) 1
+    $r.Text = $berjalan; Huruf-Kepala $r.Font ([single]$FMT.ukuran_kepala) 1
 }
 
 # judul bahts di kepala (klasik, bintang, kotak) yang tidak muat satu baris mendorong nomor halaman keluar dari tempatnya
@@ -212,7 +220,7 @@ function Periksa-Berjalan($jenis, $judul, $bahts, $lebar) {
         if ($jenis -eq 'bergantian') { $daftar += @{ t = $bahts; nama = 'judul bahts (halaman genap)' } }
         foreach ($j in $daftar) {
             $r = $uji.Range(0, $uji.Content.End - 1); $r.Text = [string]$j.t
-            Huruf $r.Font $TA ([single]$FMT.ukuran_kepala) ([int]($jenis -ne 'bergantian'))
+            Huruf-Kepala $r.Font ([single]$FMT.ukuran_kepala) ([int]($jenis -ne 'bergantian'))
             $baris = $uji.Paragraphs(1).Range.ComputeStatistics(1)   # 1 = wdStatisticLines
             if ($baris -gt 1) {
                 $jalan = if ($j.nama -like 'judul bahts*') { 'tulis judul pendeknya di @kepala_judul' } else { 'pendekkan judul itu di naskah, atau pilih @kepala lain' }

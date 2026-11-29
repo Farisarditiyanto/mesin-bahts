@@ -6,6 +6,8 @@ Rincian rilis lama yang diringkas ada di [rilis GitHub](https://github.com/Faris
 
 ## Belum dirilis
 
+- Perubahan: tulisan kepala halaman `klasik`, `bintang`, `bagian`, `bagian_hias`, dan `bergantian` (judul dan nomor) kini berhuruf Sakkal Majalla tebal seperti kepala `kotak`; nomor di kaki halaman tetap huruf matan. Angka Arab ٠-٩ berhuruf itu kini tersalin dari PDF sebagai ٠-٩, bukan 0-9.
+
 - Baru: `@rujukan_ulang: halaman` mencetak rujukan kitab lengkap (data cetak) di rujukan pertamanya pada tiap halaman PDF dan ringkas kalau kitab itu sudah dirujuk di halaman yang sama («إذا تكرر المرجع في صفحة واحدة فيكتب الأول كاملا والثاني يختصر»); naskah cukup menulis rujukan lengkap sekali.
 - Baru: `@kepala_letak: semua` mencetak kepala halaman `@kepala` juga di halaman depan (الإهداء، الشكر، فهرس di depan) dan belakang (المصادر، الفهارس), seperti hasil mesin sebelum 14.1.0.
 
