@@ -179,8 +179,8 @@ HURUF = ("ابتثجحخدذرسشصضطظعغفقكلمنهويء" + "".join(a 
 TEKS = st.text(alphabet=HURUF, max_size=40)
 # kalimat hormat yang dibuang `norm`, ditulis dengan bentuk huruf SAMA yang lain, supaya hypothesis menyusunnya
 FRASA = st.sampled_from(["سبحانه وتعالى", "سبحانه وتعالي", "رحمه الله", "رحمه ٱلله", "عليه ٱلسلام", "شى", "شئ",
-                         "كل شى", "بالشى", "ناشئ", "ناشىء", "منشئ", "ينشئ", "شئت", "يمشي", "ابن", "إبن", "رضى الله عنه", "صلى الله عليه وسلم"])
-SAMA_TANPA_YA_HAMZAH = str.maketrans({a: b for a, b in norma.SAMA if a != "ئ"})
+                         "كل شى", "بالشى", "ورحمة الله", "ناشئ", "ناشىء", "منشئ", "ينشئ", "شئت", "يمشي", "ابن", "إبن", "رضى الله عنه", "صلى الله عليه وسلم"])
+SAMA_TANPA_YA_HAMZAH = str.maketrans({a: b for a, b in norma.SAMA if a not in "ئة"})
 TEKS_FRASA = st.lists(st.one_of(TEKS, FRASA), max_size=5).map(" ".join)
 TAUTAN = st.sampled_from(["https://a.org/x/2020", "www.b.com/5", "doi.org/10.1016/j.x.2019", "10.1234/ab.12"])
 TEKS_TAUTAN = st.lists(st.one_of(TEKS, TAUTAN), max_size=5).map(" ".join)
@@ -197,7 +197,8 @@ class Teks(unittest.TestCase):
     def test_norm_sama(self, s):
         """DIUJI: huruf yang disamakan SAMA (ى/ي، ة/ه، ٱ/أ/ا …) tidak mengubah hasil `norm`, juga di kalimat hormat dan
         «شيء»: kutipan dan kitab yang hanya beda bentuk huruf itu tetap cocok. ئ→ي dikecualikan di akhir kata sesudah
-        ش (BUKAN invarian): «ناشئ» = «ناشيء», jadi tidak bisa juga = «ناشي» tanpa membuat «يمشي» = «يمشيء»."""
+        ش (BUKAN invarian): «ناشئ» = «ناشيء», jadi tidak bisa juga = «ناشي» tanpa membuat «يمشي» = «يمشيء». ة→ه juga
+        dikecualikan: «رحمة الله» bukan kalimat hormat «رحمه الله» (test_norm_hormat_ta_marbuthah)."""
         self.assertEqual(norma.norm(s), norma.norm(s.translate(SAMA_TANPA_YA_HAMZAH)))
         if not re.search(r"شئ(?![ء-ي])", norma.HARAKAT.sub("", norma.TAGS.sub("", s))):
             self.assertEqual(norma.norm(s), norma.norm(s.replace("ئ", "ي")))
@@ -210,6 +211,13 @@ class Teks(unittest.TestCase):
             with self.subTest(sama=sama):
                 self.assertEqual(len({norma.norm(x) for x in sama}), 1)
         for teks, harap in (("شئت", "شيت"), ("يمشي", "يمشي"), ("شيئا", "شييا")):
+            self.assertEqual(norma.norm(teks), harap)
+
+    def test_norm_hormat_ta_marbuthah(self):
+        """TERBUKTI untuk daftar ini: «رحمة الله» (rahmat Allah, ة) bukan kalimat hormat «رحمه الله» (ه): tidak dibuang.
+        Jadi ة/ه di kalimat hormat BUKAN invarian SAMA (dikecualikan di test_norm_sama)."""
+        for teks, harap in (("السلام عليكم ورحمة الله وبركاته", "السلام عليكم ورحمه الله وبركاته"),
+                            ("برحمة الله تعالى", "برحمه الله تعالي"), ("قال رحمه الله", "قال")):
             self.assertEqual(norma.norm(teks), harap)
 
     @seed(BENIH)
