@@ -1365,11 +1365,6 @@ def rantai_judul(sid, t):
     return _rantai_telusur(byid, t)
 
 
-def rekaman(sid):
-    """Tiap rekaman kitab sid, urut berkasnya (urut kitab), satu-satu tanpa membuka seluruh kitab ke memori."""
-    yield from norma.rekaman(folder(sid) / "pages.jsonl.gz")
-
-
 def rantai_calon(sid, p, c, h, bagian):
     """Rantai judul (kitab > bab) tiap judul yang mungkin menaungi letak c (`padat`) di rekaman p: satu = pasti, lebih = ragu."""
     return [" < ".join(rantai_judul(sid, t)[:3]) or "(sebelum judul pertama)"
