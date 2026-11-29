@@ -109,6 +109,21 @@ def kotak(akar):
     return len(baris)
 
 
+def semua_letak(akar, j, nomor):
+    """@kepala_letak: semua: kepala klasik juga di الإهداء (depan) dan فهرس (belakang), jumlah halaman tetap."""
+    f = akar / "semua"
+    f.mkdir()
+    (f / "naskah.txt").write_text(NASKAH.format(kepala="@kepala: klasik\n@kepala_letak: semua\n"), encoding="utf8")
+    r = bahts(akar, "rakit", "semua", batas=1800)
+    assert r.returncode == 0, r.stdout + r.stderr
+    doc = pymupdf.open(stream=(f / "uji.pdf").read_bytes(), filetype="pdf")
+    assert len(doc) == 7, f"@kepala_letak: semua: {len(doc)} halaman, bukan 7"
+    assert tepi(doc[0]) == ("", ""), f"@kepala_letak: semua: sampul berkepala/bernomor: {tepi(doc[0])}"
+    for i in (1, 6):
+        atas, bawah = tepi(doc[i])
+        assert padat(j) in padat(atas) and nomor[i] in atas and not bawah, ("@kepala_letak: semua", i + 1, atas, bawah)
+
+
 def rata(s):
     return s.replace(" ", "")
 
@@ -206,6 +221,7 @@ def utama():
             assert len(garis) == 1, f"@kepala: {k}: garis pemisah catatan kaki: {garis}"
             g = garis[0]
             assert abs(g.width - 4.5 * CM) < 3 and abs(g.x1 - (w - 3.5 * CM)) < 3, f"@kepala: {k}: garis pemisah {g}"
+        semua_letak(akar, j, nomor)
         berjalan_panjang(akar)
         baris = kotak(akar)
         print(f"lolos kepala halaman Word: {len(pdf)} bentuk @kepala hanya di halaman isi, {n} halaman tanpa sisipan; "

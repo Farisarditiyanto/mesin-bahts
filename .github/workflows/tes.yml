@@ -61,6 +61,8 @@ jobs:
       - run: python .github/uji_audit.py
       # Regresi nomor {P:} pada PDF Word asli; runner tanpa Word melaporkan lewati, PC ber-Word menjalankannya.
       - run: python .github/uji_rujukan_word.py
+      # @rujukan_ulang: halaman: rujukan pertama tiap kitab di tiap halaman PDF lengkap, berikutnya ringkas; tanpa Word = lewati.
+      - run: python .github/uji_rujukan_halaman_word.py
       # Tabel #J 2-6 kolom terakit lewat Word asli (lebar kolom pecahan); tanpa Word = lewati.
       - run: python .github/uji_tabel_word.py
       # #G masuk DOCX dan dikecilkan ke halaman; @malahiq: akhir mencetak الملاحق sesudah المصادر; tanpa Word = lewati.

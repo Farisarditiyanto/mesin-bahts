@@ -88,6 +88,7 @@ $JARAK_J = [single]$FMT.jarak_judul      # pt sesudah judul #K/#F (baris keduany
 $JARAK_FIHRIS = [single]14                # pt sesudah judul المصادر dan tiap فهرس: tabel/daftarnya tidak menempel ke judul
 $U_PUSTAKA = [single]$FMT.ukuran_pustaka   # ukuran huruf المصادر
 $FIHRIS_SAMBUNG = $M.fihris -eq 'sambung'  # فهرس sesudah yang pertama menyambung di halaman yang sama
+$RUJUK_HALAMAN = $M.rujukan_ulang -eq 'halaman'  # rujukan lengkap pertama tiap halaman (RujukanHalaman)
 $TEPI_KANAN = [single]$FMT.tepi_kanan   # cm
 $AWAL_ALINEA = [single]$FMT.awal_alinea   # cm awal baris pertama paragraf matan menjorok
 
@@ -735,15 +736,30 @@ try {
         # «(١)» kanan-ke-kiri: tanpa itu kurungnya terbalik di sekitar angka ٠-٩
         $doc.Range($awal, $sel.Start).Select(); $word.Selection.RtlRun(); $sel.Collapse(0)
     }
+    # @rujukan_ulang: halaman (rujukan_ulang.py): tiap potongan rujukan kitab punya bentuk lengkap dan ringkas; yang
+    # tercetak = pilihan terakhir RujukanHalaman (indeks bahan -> [bool] per potongan), sebelum itu bentuk di naskah
+    $pilihRujuk = @{}
+    function RunsCatatan($idx) {
+        $c = $DATA.catatan[$idx]
+        if (-not $c.rujuk) { return , @($c.runs) }
+        $pilih = $pilihRujuk[$idx]; $s = ''; $j = 0
+        foreach ($x in $c.rujuk) {
+            if ($null -ne $x.t) { $s += $x.t; continue }
+            $lengkap = if ($pilih) { $pilih[$j] } else { [bool]$x.a }
+            $s += $(if ($lengkap) { $x.l } else { $x.r }); $j++
+        }
+        return , @([pscustomobject]@{ t = $s })
+    }
     function BuatCatatan($rg, $idx, $nomor) {
         $c = $DATA.catatan[$idx]
-        $teks = TeksRuns $c.runs
+        $runsC = RunsCatatan $idx
+        $teks = TeksRuns $runsC
         $fn = $doc.Footnotes.Add($rg, $nomor, (' ' + $teks))
         $fr = $fn.Range                                  # mulai dari spasi di depan teks; tanda + spasi Word di depannya
         Huruf $fr.Font $TA $uCatatan 0; $fr.Font.Superscript = 0; $fr.Font.Color = -16777216
         $fr.Select(); $word.Selection.RtlRun()
         if ($c.al) {   # @angka_ayat: latin: angka di run kiri-ke-kanan dicetak Word 0-9 walau angka konteks
-            foreach ($a in [regex]::Matches((TeksRuns $c.runs '__'), '[0-9]+(?:[-–][0-9]+)*')) {
+            foreach ($a in [regex]::Matches((TeksRuns $runsC '__'), '[0-9]+(?:[-–][0-9]+)*')) {
                 $l = $fn.Range; $l.SetRange($fr.Start + 1 + $a.Index, $fr.Start + 1 + $a.Index + $a.Length); $l.Select(); $word.Selection.LtrRun()
             }
         }
@@ -752,7 +768,7 @@ try {
         Latin $fn.Range ($fr.Start + 1) $teks $uCatatan
         $off = 1
         $fnOmml = New-Object System.Collections.ArrayList
-        foreach ($r in $c.runs) {
+        foreach ($r in $runsC) {
             $len = 0
             if ($null -ne $r.t) { $len = $r.t.Length } elseif ($r.pg) { $len = $PENANDA_HALAMAN.Length } elseif ($r.omml -or $r.qr) { $len = 1; [void]$fnOmml.Add(@{ pos = ($fr.Start + $off); omml = $r.omml; qr = $r.qr }) }
             if ($r.q) { $q = $fn.Range; $q.SetRange($fr.Start + $off, $fr.Start + $off + $len); Huruf $q.Font $QF }
@@ -835,6 +851,53 @@ try {
         throw "Nomor catatan kaki belum tetap sesudah 12 putaran penyusunan halaman."
     }
     $GESER_CATATAN = -0.1, -0.2, -0.3, 0.1, 0.2       # pt; sama kecilnya dengan perapatan BarisPendek
+    # @rujukan_ulang: halaman: rujukan pertama sebuah kitab di tiap halaman lengkap, berikutnya di halaman itu ringkas.
+    # Halaman catatan kaki = halaman nomornya di matan. Bentuk yang berubah memanjangkan/memendekkan catatan kaki, jadi
+    # halaman bisa bergeser: dipanggil lagi sesudah tiap NomorCatatan sampai tidak ada yang berubah. Catatan kaki di
+    # batas halaman bisa bolak-balik (lengkap -> pindah halaman -> ringkas -> naik lagi): sesudah 6 putaran yang
+    # mengubah sesuatu pilihan dibekukan, lalu PeriksaRujukanHalaman memperingatkan yang masih salah.
+    $script:putaranRujuk = 0
+    function SalahRujuk {
+        $doc.Repaginate(); $awal = AwalHalaman
+        $salah = @(); $hal = -1; $sudah = @{}; $i = 0
+        foreach ($fn in $doc.Footnotes) {
+            $i++; $idx = $asalCatatan[$i - 1]; $c = $DATA.catatan[$idx]
+            $p = HalamanDi $awal $fn.Reference.Start
+            if ($p -ne $hal) { $sudah = @{}; $hal = $p }
+            if (-not $c.rujuk) { continue }
+            $kini = $pilihRujuk[$idx]; $mau = @(); $beda = $false; $j = 0
+            foreach ($x in $c.rujuk) {
+                if ($null -ne $x.t) { continue }
+                $l = -not $sudah.ContainsKey($x.k); $sudah[$x.k] = 1; $mau += $l
+                $ada = if ($kini) { $kini[$j] } else { [bool]$x.a }
+                if ($ada -ne $l) { $beda = $true }
+                $j++
+            }
+            if ($beda) { $salah += , @($i, $idx, $mau) }
+        }
+        return , $salah
+    }
+    function RujukanHalaman {
+        if (-not $RUJUK_HALAMAN -or $script:putaranRujuk -ge 6) { return 0 }
+        $salah = SalahRujuk
+        if (-not $salah.Count) { return 0 }
+        $script:putaranRujuk++
+        [array]::Reverse($salah)
+        foreach ($s in $salah) {
+            $pilihRujuk[$s[1]] = $s[2]
+            $lama = $doc.Footnotes.Item($s[0]); $pos = $lama.Reference.Start; $nomor = $lama.Reference.Text; $lama.Delete()
+            [void](BuatCatatan $doc.Range($pos, $pos) $s[1] $nomor)
+        }
+        return $salah.Count
+    }
+    function PeriksaRujukanHalaman {
+        if (-not $RUJUK_HALAMAN) { return }
+        $salah = SalahRujuk
+        if ($salah.Count) {
+            $no = ($salah | ForEach-Object { $doc.Footnotes.Item($_[0]).Reference.Text }) -join '، '
+            Write-Output "PERINGATAN: @rujukan_ulang: halaman belum tetap di catatan kaki $no (bolak-balik di batas halaman): rujukan lengkap/ringkasnya bisa tidak sesuai halamannya; periksa di PDF"
+        }
+    }
     # baris terakhir paragraf yang cuma 1-2 kata ("runt"): jarak huruf paragraf itu dirapatkan 0,1 s.d. 0,3 pt sampai kata
     # itu naik ke baris sebelumnya; tidak berhasil sampai 0,3 = dibiarkan. Hanya paragraf rata kanan-kiri di luar tabel,
     # bukan sub-judul #S (tebal seluruhnya). Baris dihitung di Print Layout: di Draft barisnya bukan baris halaman cetak.
@@ -1322,8 +1385,10 @@ try {
     $pk = $sec.PageSetup; Garis-Catatan ($pk.PageWidth - $pk.LeftMargin - $pk.RightMargin)
 
     NomorCatatan
+    while (RujukanHalaman) { NomorCatatan }
     BarisPendek
     NomorCatatan
+    while (RujukanHalaman) { NomorCatatan }
 
     # ---------- 4. Isi nomor halaman ----------
     $doc.Repaginate()
@@ -1364,6 +1429,7 @@ try {
     for ($putaran = 1; $putaran -le 12; $putaran++) {
         if ($putaran -gt 1) { NomorCatatan }
         $ubah = IsiRujukanHalaman
+        $ubah += RujukanHalaman
         $doc.Repaginate()
         if (-not $ubah) { break }
     }
@@ -1399,6 +1465,8 @@ try {
         if (-not $ubah) { break }
     }
     if ($ubah) { Write-Output "PERINGATAN: nomor halaman فهرس belum tetap sesudah 5 putaran" }
+
+    PeriksaRujukanHalaman
 
     # ---------- 5. Simpan ----------
     # nomor halaman = teks kanan-ke-kiri, supaya ArabicNumeral 2 mencetaknya ٠-٩ (di akhir: memindah Selection ke kaki
