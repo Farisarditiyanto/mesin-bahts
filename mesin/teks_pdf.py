@@ -238,6 +238,10 @@ def periksa(pdf, bahan):
         if re.search(r"\.{4,}|0{4,}", polos):
             pesan.append("titik-titik isian («....» atau «٠٠٠٠») masih tercetak di sampul: isi atau hapus di "
                          + ("templat Word (@templat)." if meta.get("templat") else "naskah."))
+        if meta.get("samaran"):
+            pesan.append(f"sampul memakai nama samaran «{meta['nama']}» dan nomor «{meta.get('nim', '')}» (@nama: samaran): "
+                         "ganti @nama dan @nim di naskah lalu rakit lagi, atau minta mahasiswanya menggantinya sendiri di Word "
+                         "sebelum dikumpulkan.")
         hilang = [k for k in norm(str(meta.get("judul", ""))).split() if padat(k) and not _ada(padat(k), sampul)]
         if hilang:
             pesan.append(f"sampul tidak memuat @judul persis (tidak terbaca: {' '.join(hilang)}): samakan judul di "

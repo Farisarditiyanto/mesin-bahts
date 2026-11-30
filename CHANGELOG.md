@@ -6,6 +6,7 @@ Rincian rilis lama yang diringkas ada di [rilis GitHub](https://github.com/Faris
 
 ## Belum dirilis
 
+- `@nama: samaran` untuk mahasiswa yang belum mau memberi nama: sampul mencetak nama dan nomor mahasiswa samaran (محمد بن فلان الفلاني، ٤٤٦٠٠٠٠٠٠), dan `rakit` memberi PERINGATAN sampai nama asli ditulis.
 - Perbaikan: bait `#V` bercatatan kaki boleh ditulis tanpa tanda petik; `cek` mencocokkan seluruh baitnya ke halaman bukti seperti kutipan, bukan menganggapnya nukilan makna tanpa «انظر».
 
 - Perubahan: tulisan kepala halaman `klasik`, `bintang`, `bagian`, `bagian_hias`, dan `bergantian` (judul dan nomor) kini berhuruf Sakkal Majalla tebal seperti kepala `kotak`; nomor di kaki halaman tetap huruf matan. Angka Arab ٠-٩ berhuruf itu kini tersalin dari PDF sebagai ٠-٩, bukan 0-9.

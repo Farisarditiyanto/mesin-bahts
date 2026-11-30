@@ -26,7 +26,9 @@ from naskah import FIHRIS_NAMA, QR, Pemeriksaan, nuskhah, urai
 
 TANDA_NASKAH = """Tanda di naskah.txt (dicetak oleh: python mesin/bahts.py tanda):
   @kunci: nilai       data sampul, di awal naskah; kunci tidak dikenal = GAGAL (salah ketik tidak diabaikan). Wajib: judul dan nama; @sampul: mahad juga jenis ("-" = tidak tercetak), nim, fasl;
-                      @sampul: tengah juga qism.
+                      @sampul: tengah juga qism. «@nama: samaran» = mahasiswa belum mau memberi nama/nim: sampul mencetak
+                      nama samaran (محمد بن فلان الفلاني; @thalibah: ya → فلانة بنت فلان الفلانية) dan nim ٤٤٦٠٠٠٠٠٠ kalau @nim
+                      kosong; `rakit` memberi PERINGATAN sampai nama asli ditulis (di naskah, atau sendiri di Word).
                       Opsional: musyrif, jabatan (kosong atau "-" = tidak tercetak), thalibah (ya = sampul mencetak «اسم الطالبة»),
                       basmalah (ya = satu halaman ﷽ huruf Arabic Typesetting sesudah sampul; utsmani = halaman itu berisi
                       «بسم الله الرحمن الرحيم» rasm Utsmani huruf mushaf; bawaan: tidak ada),
@@ -377,6 +379,8 @@ IKUT_FORMAT = {"judul_sub": "judul", "ayat": "matan", "ukuran_kutipan": "matan",
 # kop = disusun rakit.ps1 tanpa templat dan tanpa logo/bingkai, semua tebal: kop bertingkat di kanan atas (KOP + @qism),
 # judul besar, @jenis, إعداد + nama + nim, إشراف + musyrif, العام الجامعي; tanpa_kop = judul di atas, إعداد/إشراف di
 # tengah halaman, KOP_BAWAH + @qism + tahun di bawah, semua tebal rata tengah. Baris tiap sampul susunan: _sampul_susun
+# @nama: samaran -> yang tercetak di sampul (_cek_sampul); jelas bukan nama/nomor sungguhan supaya mudah dicari dan diganti
+SAMARAN = {"talib": "محمد بن فلان الفلاني", "thalibah": "فلانة بنت فلان الفلانية", "nim": "٤٤٦٠٠٠٠٠٠"}
 SAMPUL = {"qism": ("judul", "nama"), "mahad": ("judul", "jenis", "nama", "nim", "fasl"), "jakarta": ("judul", "nama"),
           "tengah": ("judul", "nama", "qism"), "kop": ("judul", "nama"), "tanpa_kop": ("judul", "nama")}
 LEMBAGA_TENGAH = "معهد العلوم الإسلامية والعربية في إندونيسيا"  # baris pertama sampul tengah (model خطة dosen المعهد)
@@ -1730,6 +1734,10 @@ def _cek_sampul(ctx):
     if meta.get("tahun") and not re.fullmatch(r"[1١][34٣٤][0-9٠-٩]{2}(?:\s*[-–]\s*[12١٢][0-9٠-٩]{3}|\s*/\s*[1١][34٣٤][0-9٠-٩]{2})?", meta["tahun"]):
         galat.append(di("@tahun") + f"@tahun: «{meta['tahun']}» bukan tahun hijriah 1300-1499 (mis. ١٤٤٨), dua tahun hijriah "
                      "(mis. «١٤٤٨/١٤٤٩»), atau hijriah - masehi (mis. «١٤٤٨ - ٢٠٢٦», tercetak «١٤٤٨هـ – ٢٠٢٦م»)")
+    if meta.get("nama", "").strip().lower() == "samaran":  # nama/nim asli diisi mahasiswa sendiri: teks_pdf.periksa mengingatkan
+        meta["nama"] = SAMARAN["thalibah" if meta.get("thalibah") == "ya" else "talib"]
+        meta["nim"] = meta.get("nim") or SAMARAN["nim"]
+        meta["samaran"] = "ya"
     # @templat: sampul diambil apa adanya dari Word mahasiswa; @sampul salah ketik: data wajib model mana pun belum pasti
     wajib = ("judul",) if meta.get("templat") or not sampul else SAMPUL[sampul]
     galat += [di("@" + k) + f"data sampul belum diisi: @{k}" for k in wajib if not meta.get(k)]
