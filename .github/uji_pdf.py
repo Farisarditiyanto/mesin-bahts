@@ -80,6 +80,8 @@ def utama():
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         uji("PDF contoh benar: tanpa peringatan (nim 000000000 bukan isian kosong)", PDF, {}, [])
+        uji("@nama: samaran: nama samaran di sampul diperingatkan", PDF, {"samaran": "ya", "nama": "محمد بن فلان الفلاني"},
+            ["nama samaran"])
         uji("@angka latin, nomor halaman tercetak ٠١٢٣", PDF, {"angka": "latin"}, ["tercetak bukan 0123"])
         uji("nomor halaman tercetak 0123 tanpa @angka", tulis(tmp / "latin.pdf", latin=True), {}, ["tercetak 0123"])
         uji("@judul yang tidak ada di sampul", PDF, {"judul": "مثال: توحيد الألوهية"}, ["الالوهيه"])
