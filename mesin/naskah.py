@@ -18,7 +18,7 @@ from dasar import (ANGKA_LATIN, AYAT_DI_KUTIPAN, DICABUT, DIPOTONG, GANTI_ANZHUR
                    akhir_catatan, akhir_rumus, anzhur_cetak, ekor)
 from kitab_lokal import Bukti, diunduh
 from petik import (
-    diantar_qaul, kurung_akhir, kutipan_akhir, kutipan_pendek_diantar, kutipan_semua, luar_petik, seragam)
+    TAK_TERLIHAT, diantar_qaul, kurung_akhir, kutipan_akhir, kutipan_pendek_diantar, kutipan_semua, luar_petik, seragam)
 
 NOMOR_AYAT = re.compile(r"آي(?:ة|ات)[:\s]*(\d+(?:\s*(?:[-–،,]|و|إلى)\s*\d+)*)")
 # teks yang mengutip ayat, bukan sekadar menyebutnya: pengantar «قال الله تعالى:»/«قوله:», atau kurung berhuruf Arab
@@ -549,6 +549,9 @@ class Pengurai:
         c.lain = kutipan_semua(polos[seg:])[:-1 if c.mk is not None else None]
         if c.mk is None and c.berbukti:  # «قال ﷺ: (…)», «{H:…}(…)»: kurung itu kutipan, dicek seperti "…"
             c.mk = kurung_akhir(polos, seg, self.h_pos)
+        if c.mk is None and c.berbukti and self.ctx.bait and not c.lain:
+            # bait #V tanpa tanda petik (bait syair lazim ditulis tanpa petik): seluruh baitnya lafaz penyair, dicek seperti "…"
+            c.mk = polos[seg:].strip(" .،" + TAK_TERLIHAT) or None
         sisa = luar_petik(polos[seg:])
         if c.mk is None and c.berbukti and SISA_PETIK.search(sisa):  # nukilan utuh: tanda petiknya tidak menentukan apa pun
             self.perhatian.append(f"tanda petik tanpa pasangan sebelum catatan kaki: kutipannya tidak dikenali dan tidak dicek; "
