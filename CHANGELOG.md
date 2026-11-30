@@ -6,6 +6,8 @@ Rincian rilis lama yang diringkas ada di [rilis GitHub](https://github.com/Faris
 
 ## Belum dirilis
 
+- Perbaikan: bait `#V` bercatatan kaki boleh ditulis tanpa tanda petik; `cek` mencocokkan seluruh baitnya ke halaman bukti seperti kutipan, bukan menganggapnya nukilan makna tanpa «انظر».
+
 - Perubahan: tulisan kepala halaman `klasik`, `bintang`, `bagian`, `bagian_hias`, dan `bergantian` (judul dan nomor) kini berhuruf Sakkal Majalla tebal seperti kepala `kotak`; nomor di kaki halaman tetap huruf matan. Angka Arab ٠-٩ berhuruf itu kini tersalin dari PDF sebagai ٠-٩, bukan 0-9.
 
 - Baru: `@rujukan_ulang: halaman` mencetak rujukan kitab lengkap (data cetak) di rujukan pertamanya pada tiap halaman PDF dan ringkas kalau kitab itu sudah dirujuk di halaman yang sama («إذا تكرر المرجع في صفحة واحدة فيكتب الأول كاملا والثاني يختصر»); naskah cukup menulis rujukan lengkap sekali.
