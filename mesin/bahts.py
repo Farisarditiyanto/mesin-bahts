@@ -8,7 +8,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from dasar import HALAMAN_MAKS, SUBJUDUL, perintah, profil_format
+from dasar import HALAMAN_MAKS, SUBJUDUL, perintah, profil_format, versi_beda
 from huruf import FONT
 
 
@@ -103,6 +103,10 @@ def periksa():
     import sisipan  # pustaka yang dihitung sebagian jenis #D (tasrif, taqthi'): tanpa itu hanya jenis itu yang GAGAL
     baris(all(importlib.util.find_spec(m) for m in sisipan.PUSTAKA), f"pustaka Python {', '.join(sisipan.PUSTAKA)} (hanya untuk "
           f"#D {'، '.join(dict.fromkeys(sisipan.PUSTAKA.values()))})", pip, untuk_cek=False, untuk_rakit=False)
+    beda = versi_beda()
+    baris(not beda, "versi pustaka Python sesuai patokan requirements.txt" + "".join(
+          f"\n       {n}: terpasang {ada}, butuh {patok}" for n, (patok, ada) in beda.items()), pip,
+          untuk_cek=False, untuk_rakit=False)
     baris((shamela.ROOT / shamela.KATALOG).exists(), "katalog kitab", perintah("siapkan"))
     baris(layanan.siap(), "tabel layanan Shamela (hanya untuk `tafsir`, `takhrij`, `rawi`, `akar`)", perintah("siapkan"),
           untuk_cek=False, untuk_rakit=False)

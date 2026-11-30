@@ -87,13 +87,18 @@ def butir(isi):
 
 
 def impor(n_kepala, nama):
-    """Modul pustaka `nama` (salah satu PUSTAKA), diimpor baru saat jenisnya dipakai; belum terpasang = Salah."""
+    """Modul pustaka `nama` (salah satu PUSTAKA), diimpor baru saat jenisnya dipakai; belum terpasang atau terpasang versi
+    lain dari patokan requirements.txt = Salah."""
+    from dasar import perintah, versi_beda
     try:
-        return importlib.import_module(nama)
+        modul = importlib.import_module(nama)
     except ImportError:
-        from dasar import perintah
         raise Salah(n_kepala, f"pustaka Python «{nama}» belum terpasang (untuk #D {PUSTAKA[nama]}): "
                               f"{perintah('periksa')} menyebut cara memasangnya") from None
+    if beda := versi_beda().get(nama.lower()):  # versi lain bisa membuang nama yang dipakai modul jenisnya (Traceback)
+        raise Salah(n_kepala, f"pustaka Python «{nama}» terpasang versi {beda[1]}, mesin butuh {beda[0]} (requirements.txt; "
+                              f"untuk #D {PUSTAKA[nama]}): {perintah('periksa')} menyebut cara memasangnya")
+    return modul
 
 
 def _temukan():

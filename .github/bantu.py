@@ -16,6 +16,7 @@ def salin_mesin(akar, kitab=(), huruf=True):
     (hanya `rakit` Word asli yang memakainya)."""
     abaikan = ("_tmp", "__pycache__") + (() if huruf else ("*.ttf",))
     shutil.copytree(REPO / "mesin", akar / "mesin", ignore=shutil.ignore_patterns(*abaikan))
+    shutil.copy2(REPO / "requirements.txt", akar / "requirements.txt")  # patokan versi pustaka (dasar.versi_beda)
     for sid in kitab:
         shutil.copytree(REPO / "kitab" / str(sid), akar / "kitab" / str(sid))
 

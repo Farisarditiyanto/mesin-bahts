@@ -90,6 +90,23 @@ class Sisipan(unittest.TestCase):
         for n, kata in harus.items():
             self.assertIn(kata, dapat[n0 + n])
 
+    def test_pustaka_beda_versi_gagal_bukan_traceback(self):
+        """Python bersama yang ter-upgrade (pyarud 2.0.0 padahal requirements.txt mematok 1.0.0) membuat #D تقطيع
+        crash Traceback; versi lain dari patokan = GAGAL di baris kepala #D yang menyebut kedua versinya."""
+        palsu = self.akar / "palsu"
+        (palsu / "pyarud").mkdir(parents=True)
+        (palsu / "pyarud" / "__init__.py").write_text("", encoding="utf8")
+        (palsu / "pyarud-9.9.9.dist-info").mkdir()
+        (palsu / "pyarud-9.9.9.dist-info" / "METADATA").write_text("Metadata-Version: 2.1\nName: pyarud\nVersion: 9.9.9\n",
+                                                                   encoding="utf8")
+        lama = os.environ.get("PYTHONPATH")
+        os.environ["PYTHONPATH"] = str(palsu)
+        self.addCleanup(lambda: os.environ.pop("PYTHONPATH") if lama is None else os.environ.__setitem__("PYTHONPATH", lama))
+        keluar = self.cek("فقرة.\n#D تقطيع | الشكل (1): تقطيع\n#D بيت: قِفَا نَبْكِ مِنْ ذِكْرَى حَبِيبٍ وَمَنْزِلِ ... "
+                          "بِسِقْطِ اللِّوَى بَيْنَ الدَّخُولِ فَحَوْمَلِ\n", env=tanpa_node())
+        self.assertIn("«pyarud» terpasang versi 9.9.9, mesin butuh", keluar)
+        self.assertNotIn("GAGAL: 0", keluar)
+
     def test_contoh_tanda_tergambar_lalu_cukup_tanpa_node(self):
         if not (diagram.npx() and diagram.browser()):
             self.skipTest("perlu Node.js (npx) + Chrome/Edge")
