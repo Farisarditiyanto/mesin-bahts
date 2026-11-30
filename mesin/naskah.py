@@ -18,7 +18,7 @@ from dasar import (ANGKA_LATIN, AYAT_DI_KUTIPAN, DICABUT, DIPOTONG, HURUF_LATIN,
                    akhir_catatan, akhir_rumus, daftar, ekor)
 from kitab_lokal import Bukti, diunduh
 from petik import (
-    diantar_qaul, kurung_akhir, kutipan_akhir, kutipan_pendek_diantar, kutipan_semua, luar_petik, seragam)
+    TAK_TERLIHAT, diantar_qaul, kurung_akhir, kutipan_akhir, kutipan_pendek_diantar, kutipan_semua, luar_petik, seragam)
 
 NOMOR_AYAT = re.compile(r"آي(?:ة|ات)[:\s]*(\d+(?:\s*(?:[-–،,]|و|إلى)\s*\d+)*)")
 # teks yang mengutip ayat, bukan sekadar menyebutnya: pengantar «قال الله تعالى:»/«قوله:», atau kurung berhuruf Arab
@@ -75,6 +75,7 @@ class Pemeriksaan:
     tertolak: list = dataclasses.field(default_factory=list)
     belum_diunduh: list = dataclasses.field(default_factory=list)  # nomor kitab tiap bukti yang kitabnya belum diunduh
     baris: int | None = None  # nomor baris naskah yang sedang diurai (`selama_baris`)
+    bait: bool = False  # baris yang sedang diurai = #V (bait tanpa petik = kutipan, _cek_tanda_petik)
     # kunci temuan yang cukup disebut sekali dan sudah masuk `perhatian` (cek_kutipan.Catat: sekali per kitab; nomor
     # takhrij yang janggal: sekali per baris)
     sekali: set = dataclasses.field(default_factory=set)
@@ -425,6 +426,9 @@ class Pengurai:
         c.lain = kutipan_semua(polos[seg:])[:-1 if c.mk is not None else None]
         if c.mk is None and c.berbukti:  # «قال ﷺ: (…)», «{H:…}(…)»: kurung itu kutipan, dicek seperti "…"
             c.mk = kurung_akhir(polos, seg, self.h_pos)
+        if c.mk is None and c.berbukti and self.ctx.bait and not c.lain:
+            # bait #V tanpa tanda petik (bait syair lazim ditulis tanpa petik): seluruh baitnya lafaz penyair, dicek seperti "…"
+            c.mk = polos[seg:].strip(" .،" + TAK_TERLIHAT) or None
         sisa = luar_petik(polos[seg:])
         if c.mk is None and c.berbukti and SISA_PETIK.search(sisa):  # nukilan utuh: tanda petiknya tidak menentukan apa pun
             self.perhatian.append(f"tanda petik tanpa pasangan sebelum catatan kaki: kutipannya tidak dikenali dan tidak dicek; "

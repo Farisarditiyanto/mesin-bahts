@@ -612,7 +612,11 @@ def _baris_latin(ctx, n, k, t):
 def _baris_bait(ctx, n, k, t):
     """«#V teks» (bait syair): paragraf biasa (boleh bercatatan kaki); kata yang dipecah «...~» dicek dan dicetak utuh,
     bukan sebagai dua bagian kutipan."""
-    runs = _urai_aman(ctx, GABUNG_PARUH.sub("", t))
+    ctx.bait = True
+    try:
+        runs = _urai_aman(ctx, GABUNG_PARUH.sub("", t))
+    finally:
+        ctx.bait = False
     if runs is not None:
         ctx.blok.append({"k": k, "runs": runs, "n": n})
 
