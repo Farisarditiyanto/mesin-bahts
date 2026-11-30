@@ -184,6 +184,29 @@ def angka(x):
     return int(x) if str(x).isdecimal() else x
 
 
+def versi_beda():
+    """{nama pustaka (huruf kecil): (versi yang dipatok, versi terpasang)} untuk tiap pustaka yang dipatok «==» di
+    requirements.txt tetapi terpasang versi lain. Pustaka yang belum terpasang tidak disebut (find_spec di `periksa` dan
+    `sisipan.impor` sudah menyebutnya). Python bersama bisa ter-upgrade oleh alat lain tanpa kabar (pyarud 1.0.0 -> 2.0.0
+    membuang TAFEELA_VARIATION_MAP), jadi patokan dibaca dari requirements.txt, bukan disalin ke sini."""
+    from importlib import metadata
+    berkas = HERE.parent / "requirements.txt"
+    if not berkas.is_file():
+        return {}
+    beda = {}
+    for baris in berkas.read_text(encoding="utf8").splitlines():
+        m = re.fullmatch(r"\s*([A-Za-z0-9_.-]+)\s*==\s*(\S+)\s*", baris.split("#")[0])
+        if not m:
+            continue
+        try:
+            ada = metadata.version(m[1])
+        except metadata.PackageNotFoundError:
+            continue
+        if ada != m[2]:
+            beda[m[1].lower()] = (m[2], ada)
+    return beda
+
+
 def perintah(argumen):
     """Perintah mesin yang bisa ditempel apa adanya: jalur lengkap kalau dijalankan dari folder lain, Python yang sedang dipakai.
     Semua pesan yang menyuruh menjalankan perintah memakai ini (bahts, shamela, olah, dirasat)."""
