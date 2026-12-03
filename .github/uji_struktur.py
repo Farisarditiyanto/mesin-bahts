@@ -5,7 +5,7 @@ sebelum perakit dipanggil.
 """
 import json, os, random, re, shutil, struct, subprocess, sys, tempfile, zipfile
 from pathlib import Path
-from bantu import salin_mesin
+from bantu import bahts as jalan_bahts, cli_dalam_proses, salin_mesin
 
 AKAR = Path(__file__).resolve().parent.parent
 sys.stdout.reconfigure(encoding="utf8")
@@ -22,11 +22,13 @@ def utama():
 
         def cek(nama, teks, gagal=False, pesan="", cmd="cek"):
             (f / "naskah.txt").write_text(teks, encoding="utf8")
-            r = subprocess.run([sys.executable, str(akar / "mesin" / "bahts.py"), cmd, "uji"],
-                               cwd=akar, capture_output=True, encoding="utf8", timeout=60,
-                               env=dict(os.environ, PYTHONIOENCODING="utf8"))
-            out = r.stdout + r.stderr
-            assert (r.returncode != 0) == gagal, (nama, out)
+            if not hasil:  # smoke test subprocess penuh pertama; sisanya lewat pintu CLI yang sama dalam proses
+                r = jalan_bahts(akar, cmd, "uji", batas=60)
+                kode, out = r.returncode, r.stdout + r.stderr
+            else:
+                kode, stdout, stderr = cli_dalam_proses(akar, cmd, "uji")
+                out = stdout + stderr
+            assert (kode != 0) == gagal, (nama, out)
             assert "GALAT MESIN" not in out and "Traceback" not in out, (nama, out)
             assert pesan in out, (nama, out)
             hasil.append(nama)
@@ -573,8 +575,8 @@ def utama():
         out = tahap()
         assert "NASKAH=GAGAL" in out and 'cek "bahts/ahmad/ikhlas"' in out and "HASIL=USANG" in out, out
         (ikhlas / "naskah.txt").write_text(dasar, encoding="utf8")
-        for nama, penanda, _harus in ((".rakit-lama", None, "=ASING"), (".rakit-simpan", "JANGAN_DIHAPUS.txt", "=SIMPAN"),
-                                     (".rakit-sisa", "rakit.sementara", "=SEMENTARA")):
+        for nama, penanda in ((".rakit-lama", None), (".rakit-simpan", "JANGAN_DIHAPUS.txt"),
+                              (".rakit-sisa", "rakit.sementara")):
             (ikhlas / nama).mkdir()
             if penanda:
                 (ikhlas / nama / penanda).write_text("")

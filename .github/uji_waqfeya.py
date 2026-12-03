@@ -22,7 +22,7 @@ REPO = Path(__file__).resolve().parent.parent
 SEMENTARA = tempfile.TemporaryDirectory(prefix="bahts-waqfeya-")
 atexit.register(SEMENTARA.cleanup)
 AKAR = Path(SEMENTARA.name)
-salin_mesin(AKAR)
+salin_mesin(AKAR, huruf=False)
 (AKAR / "kitab" / "_meta").mkdir(parents=True)
 shutil.copy(REPO / "kitab" / "_meta" / "book_metadata.parquet", AKAR / "kitab" / "_meta")  # katalog: `siapkan`
 shutil.copytree(REPO / "kitab" / "11223", AKAR / "kitab" / "11223")  # kitab contoh/naskah.txt (baris `ambil` tes.yml)

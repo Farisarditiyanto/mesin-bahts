@@ -25,11 +25,10 @@ from pathlib import Path
 from bantu import salin_mesin
 
 sys.stdout.reconfigure(encoding="utf-8")
-REPO = Path(__file__).resolve().parent.parent
 SEMENTARA = tempfile.TemporaryDirectory(prefix="bahts-layanan-")
 atexit.register(SEMENTARA.cleanup)
 AKAR = Path(SEMENTARA.name)
-salin_mesin(AKAR, ("_meta", "1681", "1726", "654", "1727", "711", "2170", "1278", "10649"))
+salin_mesin(AKAR, ("_meta", "1681", "1726", "654", "1727", "711", "2170", "1278", "10649"), huruf=False)
 
 
 def jalankan(*a):
@@ -45,6 +44,8 @@ for cmd in (("tafsir", "2:1-999999999999999999999"),
         gagal.append(f"rentang berlebih harus ditolak sebelum diperluas: {cmd}: {out} {err}")
 # indeks mesin lama: sah, tetapi tanpa nomor halaman Shamela
 f = AKAR / "kitab" / "1681" / "indeks.json"
+if not f.exists():
+    jalankan("halaman", "1681", "1", "31")
 d = json.loads(f.read_text(encoding="utf8"))
 d.pop("sp", None)
 f.write_text(json.dumps(d, ensure_ascii=False), encoding="utf8")

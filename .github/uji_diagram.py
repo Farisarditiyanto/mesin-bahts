@@ -2,14 +2,13 @@
 """CLI diagram menjaga PNG lama ketika renderer gagal dan melanjutkan diagram lain."""
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
-from bantu import REPO, cli_dalam_proses
+from bantu import REPO, cli_dalam_proses, salin_mesin
 
 sys.path.insert(0, str(REPO / 'mesin'))
 import diagram
@@ -20,7 +19,7 @@ class DiagramCLI(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory(prefix='bahts-uji-diagram-')
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
-        shutil.copytree(REPO / 'mesin', self.root / 'mesin', ignore=shutil.ignore_patterns('__pycache__', '_tmp'))
+        salin_mesin(self.root, huruf=False)
         self.folder = self.root / 'uji'
         self.folder.mkdir()
         (self.folder / 'naskah.txt').write_text('@judul: Uji\n', encoding='utf8')

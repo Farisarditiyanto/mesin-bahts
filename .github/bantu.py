@@ -21,19 +21,46 @@ def salin_mesin(akar, kitab=(), huruf=True):
         shutil.copytree(REPO / "kitab" / str(sid), akar / "kitab" / str(sid))
 
 
-def bahts(akar, *argumen, batas=None):
+def bahts(akar, *argumen, batas=None, env=None):
     """Jalankan `python mesin/bahts.py …` di `akar` seperti pemakai; keluaran dibaca sebagai UTF-8."""
+    lingk = dict(os.environ if env is None else env, PYTHONIOENCODING="utf8")
     return subprocess.run([sys.executable, str(akar / "mesin" / "bahts.py"), *map(str, argumen)], cwd=akar,
-                          capture_output=True, encoding="utf8", timeout=batas, env=dict(os.environ, PYTHONIOENCODING="utf8"))
+                          capture_output=True, encoding="utf8", timeout=batas, env=lingk)
 
 
 def _proses():
     """{pid: (pid induk, nama kecil)} tiap proses hidup di komputer ini (zombie Linux = sudah mati)."""
     if os.name == "nt":
-        r = subprocess.run(["powershell", "-NoProfile", "-Command", "Get-CimInstance Win32_Process | ForEach-Object "
-                            "{ \"$($_.ProcessId) $($_.ParentProcessId) $($_.Name)\" }"],
-                           capture_output=True, text=True, encoding="utf8", errors="replace", timeout=120)
-        return {int(p): (int(q), n.lower()) for p, q, n in (b.split(" ", 2) for b in r.stdout.splitlines() if b.count(" ") >= 2)}
+        import ctypes
+        from ctypes import wintypes
+
+        class Entry(ctypes.Structure):
+            _fields_ = [("dwSize", wintypes.DWORD), ("cntUsage", wintypes.DWORD),
+                        ("th32ProcessID", wintypes.DWORD), ("th32DefaultHeapID", ctypes.c_size_t),
+                        ("th32ModuleID", wintypes.DWORD), ("cntThreads", wintypes.DWORD),
+                        ("th32ParentProcessID", wintypes.DWORD), ("pcPriClassBase", ctypes.c_long),
+                        ("dwFlags", wintypes.DWORD), ("szExeFile", wintypes.WCHAR * 260)]
+
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+        k32.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
+        k32.Process32FirstW.argtypes = [wintypes.HANDLE, ctypes.POINTER(Entry)]
+        k32.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(Entry)]
+        k32.CloseHandle.argtypes = [wintypes.HANDLE]
+        snap = k32.CreateToolhelp32Snapshot(0x00000002, 0)
+        if snap == wintypes.HANDLE(-1).value:
+            return {}
+        hasil = {}
+        try:
+            e = Entry(dwSize=ctypes.sizeof(Entry))
+            if k32.Process32FirstW(snap, ctypes.byref(e)):
+                while True:
+                    hasil[int(e.th32ProcessID)] = (int(e.th32ParentProcessID), e.szExeFile.lower())
+                    if not k32.Process32NextW(snap, ctypes.byref(e)):
+                        break
+        finally:
+            k32.CloseHandle(snap)
+        return hasil
     hasil = {}
     for stat in Path("/proc").glob("[0-9]*/stat"):
         try:
@@ -86,8 +113,11 @@ def cli_dalam_proses(akar, *argumen):
             pass
 
     out, err = Keluaran(), Keluaran()
+    mesin = str(Path(akar) / "mesin")
     skrip = Path(akar) / "mesin" / "bahts.py"
-    with contextlib.chdir(akar), patch.object(sys, "argv", [str(skrip), *map(str, argumen)]), \
+    jalur = [mesin, *[p for p in sys.path if p != mesin]]
+    with contextlib.chdir(akar), patch.object(sys, "path", jalur), \
+            patch.object(sys, "argv", [str(skrip), *map(str, argumen)]), \
             contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
         try:
             runpy.run_path(str(skrip), run_name="__main__")

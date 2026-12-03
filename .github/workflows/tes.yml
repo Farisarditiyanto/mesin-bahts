@@ -10,28 +10,24 @@ jobs:
       matrix:
         os: [windows-latest, ubuntu-latest]  # pemakai Windows sampai `rakit`; Linux/macOS berhenti di `cek`
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20  # durasi riil CI 3-4 menit; 20 = aman buat putaran yang lambat
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
-      # cache kitab: unduhan Shamela ±18 MB dijamin antar putaran; `ambil` tetap fallback idempoten (sudah ada = skip)
-      - uses: actions/cache@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      # cache kitab: unduhan Shamela ±18 MB dijamin antar putaran; kunci hanya daftar kitab (.github/kitab-ci.txt)
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: kitab/
-          key: kitab-${{ runner.os }}-${{ hashFiles('.github/workflows/tes.yml') }}
+          key: kitab-${{ runner.os }}-${{ hashFiles('.github/kitab-ci.txt') }}
           restore-keys: kitab-${{ runner.os }}-
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.12"
           cache: "pip"  # requirements.txt di akar; unduhan pip di-cache antar putaran
-      - run: pip install -r requirements.txt
+      - run: pip install -r requirements.txt hypothesis==6.170.23
       - run: python mesin/bahts.py siapkan
       - run: python mesin/bahts.py periksa
-      # 11223 = kitab contoh/naskah.txt; sisanya untuk jebakan yang butuh kitab berharakat, berjilid, berhalaman rumit, atau berderajat (1726 سنن أبي داود: derajat tiap hadits di حاشية-nya);
-      # 9904 dan 11825: حاشية المحقق yang tertulis di body sesudah garis ___ (footnotes kosong)
-      # 654/711 = سنن أبي داود/صحيح مسلم edisi pilihan layanan takhrij Shamela: jembatan nomor hadits ke 1726/1727 (uji_layanan);
-      # 2170/1278 = الجرح والتعديل/تهذيب التهذيب: tempat ucapan جرح وتعديل `rawi` (uji_layanan)
-      # (11797 = kitab yang bagiannya hanya bernama: المقدمة + الكتاب; 7283 القاموس المحيط = kamus yang dirujuk lewat «مادة»)
-      - run: python mesin/bahts.py ambil 11223 2348 1082 10649 1727 1681 9904 11825 1726 11797 7283 654 711 2170 1278 12286
+      # Daftar kitab CI ada di .github/kitab-ci.txt (dipakai juga uji_semua.kitab_ci)
+      - run: python -c "from pathlib import Path; import subprocess, sys; ids = [w for b in Path('.github/kitab-ci.txt').read_text(encoding='utf8').splitlines() if not b.strip().startswith('#') for w in b.split()]; sys.exit(subprocess.call([sys.executable, 'mesin/bahts.py', 'ambil', *ids]))"
       - run: python mesin/bahts.py cek contoh
       # contoh/jebakan/naskah.txt: tiap baris di bawah #S menghasilkan persis yang disebut judulnya
       - run: python .github/uji_jebakan.py
@@ -110,7 +106,6 @@ jobs:
       # #D مواريث: penghitung faraid vs masalah baku (عول، رد، العمريتان، تصحيح، حجب); khilaf ditolak, bukan ditebak
       - run: python .github/uji_mawarith.py
       # tiap bug yang pernah diperbaiki = tes properti: masukan acak berbenih tetap dari bentuk yang melahirkan bug itu
-      - run: pip install hypothesis==6.170.23
       - run: python .github/uji_properti.py
       # invarian tersirat: faraid seluruh domain terbatas, tahap dan folder kerja seluruh keadaan, teks Arab (hypothesis berbenih)
       - run: python .github/uji_invarian.py
@@ -124,7 +119,7 @@ jobs:
       # dok/mutamad.md, tautan/path dok & README, dan skema mesin/format.json terhadap olah.py
       - run: python .github/uji_dok.py
       # gerbang bug (aturan di .ruff.toml; `ruff check` tanpa --config memakainya juga)
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
       - run: uvx ruff@0.17.5 check --no-cache .
       # rakit.ps1 (dan skrip yang di-dot-source-nya) tidak bisa dijalankan tanpa Word; minimal harus terurai oleh Windows PowerShell 5.1 milik pemakai
       - name: urai rakit.ps1

@@ -29,7 +29,7 @@ sys.stdout.reconfigure(encoding="utf-8")  # konsol Windows (cp1252) tidak bisa m
 SEMENTARA = tempfile.TemporaryDirectory(prefix="bahts-uji-jejak-")
 atexit.register(SEMENTARA.cleanup)
 AKAR = Path(SEMENTARA.name)
-salin_mesin(AKAR, ("_meta", "11223", "2348"))
+salin_mesin(AKAR, ("_meta", "11223", "2348"), huruf=False)
 shutil.copytree(REPO / "contoh", AKAR / "contoh", ignore=shutil.ignore_patterns("*.docx", "*.pdf", "laporan.txt"))
 ASLI = AKAR / "contoh" / "naskah.txt"
 KUTIPAN = "توحيد الربوبية وهو إفراد الله تعالى بالخلق والملك والتدبير"

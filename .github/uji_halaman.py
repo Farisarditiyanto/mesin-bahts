@@ -9,7 +9,7 @@ bertanda halaman dicetak hanya di halamannya. Kitab asli (bawaan: kitab CI tetap
 tercetak oleh `halaman` untuk juz/halaman rekaman itu. Di Linux/macOS berkas yang ditulis mesin mengikuti umask."""
 import gzip, json, os, random, re, stat, sys, tempfile
 from pathlib import Path
-from bantu import REPO, bahts, salin_mesin
+from bantu import REPO, bahts, cli_dalam_proses, salin_mesin
 from uji_semua import kitab_ci
 
 SAMPEL = 10  # kitab lokal di luar kitab CI yang ikut diperiksa pada mode sampel
@@ -175,10 +175,14 @@ def uji_asli(sid):
     acak = random.Random(sid)
     pilih = calon[:1] + calon[-1:] + acak.sample(calon, min(len(calon), REKAMAN - 2))
     assert pilih, f"kitab {sid}: tidak ada rekaman yang bisa diperiksa"
-    for juz, hal, potong in pilih:
+    for i, (juz, hal, potong) in enumerate(pilih):
         juz = "-" if juz is None else str(juz)
-        r = bahts(REPO, "halaman", sid, juz, hal)
-        assert r.returncode == 0 and potong in r.stdout, f"halaman {sid} {juz} {hal}: tidak memuat «{potong}»: {r.stdout[:200]} {r.stderr[-200:]}"
+        if i == 0 and sid == 11223:  # satu smoke test subprocess penuh; sisanya dalam proses
+            r = bahts(REPO, "halaman", sid, juz, hal)
+            kode, out, err = r.returncode, r.stdout, r.stderr
+        else:
+            kode, out, err = cli_dalam_proses(REPO, "halaman", sid, juz, hal)
+        assert kode == 0 and potong in out, f"halaman {sid} {juz} {hal}: tidak memuat «{potong}»: {out[:200]} {err[-200:]}"
     if os.name != "nt":  # kitab yang diunduh `ambil` (lewat berkas sementara) juga mengikuti umask
         umask = os.umask(0); os.umask(umask)
         mode = stat.S_IMODE((REPO / "kitab" / str(sid) / "pages.jsonl.gz").stat().st_mode)

@@ -9,15 +9,15 @@ import os, re, subprocess, sys, time
 from pathlib import Path
 
 AKAR = Path(__file__).resolve().parent.parent
-PERSIAPAN = re.compile(r"^(pip install|python mesin/bahts\.py (siapkan|periksa|ambil)\b)")
+PERSIAPAN = re.compile(r"^(pip install|python mesin/bahts\.py (siapkan|periksa|ambil)\b|python -c .*kitab-ci\.txt)")
 
 
 def kitab_ci():
-    """Nomor kitab tes dari baris `ambil` workflow; dipakai tes halaman dan salinan tes perintah."""
-    yml = (AKAR / ".github" / "workflows" / "tes.yml").read_text(encoding="utf8")
-    nomor = sorted({int(x) for m in re.finditer(r"bahts\.py ambil ([\d ]+)", yml) for x in m.group(1).split()})
+    """Nomor kitab tes dari .github/kitab-ci.txt; dipakai tes.yml, tes halaman, dan salinan tes perintah."""
+    teks = (AKAR / ".github" / "kitab-ci.txt").read_text(encoding="utf8")
+    nomor = sorted({int(x) for b in teks.splitlines() if not b.strip().startswith("#") for x in b.split()})
     if not nomor:
-        raise RuntimeError("Daftar kitab CI tidak terbaca dari tes.yml")
+        raise RuntimeError("Daftar kitab CI kosong di .github/kitab-ci.txt")
     return nomor
 
 

@@ -130,11 +130,6 @@ class Sisipan(unittest.TestCase):
             gelap = [i for i, v in enumerate(px) if v < 128]
             kolom = [i % g.width for i in gelap]
             sisi = (min(kolom), g.width - 1 - max(kolom), gelap[0] // g.width, g.height - 1 - gelap[-1] // g.width)
-            if max(sisi) / DPI * 2.54 > 0.3 and os.environ.get("CI"):  # SEMENTARA: bukti huruf Linux
-                import subprocess, base64
-                print("DEBUG", p.name, sisi, g.width, g.height, subprocess.run(["fc-match", "Traditional Arabic:lang=ar"], capture_output=True, text=True).stdout,
-                      subprocess.run(["fc-list", ":charset=fdfa", "family"], capture_output=True, text=True).stdout[:500])
-                print("PNG64", base64.b64encode(p.read_bytes()).decode())
             # kiri, kanan, atas, bawah: jarak tinta ke tepi gambar
             self.assertLessEqual(max(sisi) / DPI * 2.54, 0.3, f"{p.name} kiri/kanan/atas/bawah (px 300 dpi) = {sisi}")
         waktu = {p: p.stat().st_mtime_ns for p in png}
