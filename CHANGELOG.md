@@ -6,6 +6,7 @@ Rincian rilis lama yang diringkas ada di [rilis GitHub](https://github.com/Faris
 
 ## Belum dirilis
 
+- Perbaikan: `cek` kini memvalidasi `@kepala_letak` dan `@model` kosong, menolak `{H2:}` di catatan kaki, `<<w…>>` di luar catatan kaki, `#H`/`#Z`/`#N` berspasi sesudah `#R`, `#Q` tanpa kutipan matan, dan `#U` berpetik ganda; mencegah crash `@judul_sampul: //`, memperbaiki angka per sel `#J`/judul kotak/`{SJ:}`/`#- raqm`, pengantar «وفيه فصلان:» untuk «الباب», dan `@rujukan_ulang: halaman` tanpa spasi sesudah «،».
 - Perbaikan: `cek` kini menutup celah `{Q:}` karangan di ujung kutipan/«بتصرف», urutan halaman sebelum nomor hadits, pengecualian Shahihain untuk rawi «مسلم» atau «المستدرك على الصحيحين», dan harakat pada catatan kaki; juga membereskan salah tangkap kalimat hormat terpotong baris, halaman 1300–2099, «أجمعين», dan percepatan `cek` pada rekaman panjang.
 - `@nama: samaran` untuk mahasiswa yang belum mau memberi nama: sampul mencetak nama dan nomor mahasiswa samaran (محمد بن فلان الفلاني، ٤٤٦٠٠٠٠٠٠), dan `rakit` memberi PERINGATAN sampai nama asli ditulis.
 - Perbaikan: pustaka Python yang terpasang beda versi dari patokan `requirements.txt` (mis. pyarud 2.0.0) kini disebut `periksa`, dan `#D` yang memakainya jadi GAGAL berpesan, bukan Traceback.
