@@ -698,6 +698,57 @@ def utama():
         r = bahts("cek", "naskah uji")
         assert r.returncode != 0 and 'ambil "naskah uji"' in r.stdout, r.stdout + r.stderr
         hasil.append("sampul kapital + logo berwarna, malahiq akhir tanpa #R, JPEG 0xFF, saran ambil berspasi")
+
+        # Regresi inti cek: crash @judul_sampul //, {H2:} di catatan kaki, @kepala_letak/@model kosong, Waqfeya di luar fn,
+        # _angka_cetak per sel #J + kotak/jaanib/daftar, pemisah+@halaman_baru: B, الباب -> وفيه فصلان, spasi #H sesudah #R,
+        # spasi taraf {H:}, #Q tanpa kutipan matan, @tanpa anzhur, #U berpetik ", @judul_kanan B,M, @rujukan_ulang tanpa spasi koma
+        cek("sampul kop + @judul_sampul // tanpa Traceback", "@sampul: kop\n@judul_sampul: //\n" + dasar, True, "@judul_sampul")
+        cek("{H2:} di catatan kaki ditolak",
+            dasar.replace("#K الخاتمة", "{H:الأعمال|عمر|amal}نص[^انظر {H2:amal}.].\n#K الخاتمة"), True, "tidak boleh di dalam catatan kaki")
+        cek("@kepala_letak salah ketik ditolak", "@kepala_letak: semuaa\n" + dasar, True, "@kepala_letak")
+        cek("@model kosong ditolak", "@model:\n" + dasar, True, "@model:")
+        cek("bukti Waqfeya di luar catatan kaki ditolak",
+            dasar.replace("#K الخاتمة", "قال ابن تيمية <<w12345678|1|5>>.\n#K الخاتمة"), True, "hanya boleh di dalam catatan kaki")
+        cek("@judul_fasl pemisah + @halaman_baru B tanpa tercetak sendirian",
+            "@judul_fasl: pemisah\n@halaman_baru: B\n" + dasar.replace("#K المقدمة", "#F الفصل الأول: التمهيد\n#B المبحث الأول\nفقرة.\n#B المبحث الثاني\nفقرة.\n#K المقدمة"),
+            False, "GAGAL: 0")
+        out_pem = cek("cek tanpa perhatian tercetak sendirian",
+                      "@judul_fasl: pemisah\n@halaman_baru: B\n" + dasar.replace("#K المقدمة", "#F الباب الأول: التمهيد\n#B تمهيد\nفقرة.\n#B الثاني\nفقرة.\n#K المقدمة"))
+        assert "tercetak sendirian" not in out_pem, out_pem
+        bahan_p = json.loads((akar / "mesin" / "_tmp" / next(p.name for p in (akar / "mesin" / "_tmp").glob("*.json") if p.stat().st_mtime == max(q.stat().st_mtime for q in (akar / "mesin" / "_tmp").glob("*.json")))).read_text(encoding="utf8"))
+        assert any(v["pengantar"] == "وفيه فصلان:" for v in bahan_p["cetak"]["pemisah"].values()), bahan_p["cetak"]["pemisah"]
+        cek("baris #H berspasi sesudah #R ditolak", dasar + "  #H\n", True, "sesudah #R")
+        cek("#Q tanpa kutipan di matan (petik hanya di fn) ditolak",
+            dasar.replace("#K الخاتمة", '#Q 123 [^قال: "نص طويل" <<luar>>]\n#K الخاتمة'), True, "#Q hanya berisi kutipan")
+        cek("@tanpa salah ketik menyebut anzhur", "@tanpa: anzhurr\n" + dasar, True, "anzhur")
+        cek("#U berpetik ganda ditolak", dasar.replace("#K الخاتمة", '#U https://example.com/"a | موقع\n#K الخاتمة'), True, "#U")
+        cek("@judul_kanan B,M dan M, B diterima", "@judul_kanan: M, B\n" + dasar)
+        cek("spasi taraf {H:} dan _angka_cetak per sel #J/kotak/jaanib/daftar",
+            "@angka: hindi\n@rujukan_ulang: halaman\n"
+            + dasar.replace("#K المقدمة", "#K المقدمة ﵀")
+                   .replace("#K الخاتمة",
+                            "#J الراجحي | ROE | 24\n"
+                            "#T فائدة | القاعدة 1 ﵀ | نص.\n"
+                            "{SJ:قاعدة 1}فقرة.\n"
+                            "#- raqm IFRS 9\n"
+                            "{H: الأعمال بالنيات | عمر |amal}«إنما الأعمال بالنيات»[^ابن القيم، مدارج السالكين، ط1، (بيروت: دار، 1420)، 1/5. <<luar>>].\n"
+                            "نص[^ابن القيم،مدارج السالكين، 1/6. <<luar>>].\n"
+                            "#K الخاتمة"))
+        bahan_a = json.loads((akar / "mesin" / "_tmp" / max((akar / "mesin" / "_tmp").glob("*.json"), key=lambda p: p.stat().st_mtime).name).read_text(encoding="utf8"))
+        j_blk = next(b for b in bahan_a["blok"] if b["k"] == "J")
+        assert "".join(r["t"] for r in j_blk["sel"][2]) == "٢٤", j_blk["sel"]
+        k_blk = next(b for b in bahan_a["blok"] if b["k"] == "K" and "المقدمة" in b.get("judul", ""))
+        assert "﵀" not in k_blk["judul"] and "رحمه الله" in k_blk["judul"], k_blk["judul"]
+        t_blk = next(b for b in bahan_a["blok"] if b.get("kotak"))
+        assert t_blk["kotak"]["judul"] == "القاعدة ١ رحمه الله", t_blk["kotak"]
+        sj_blk = next(b for b in bahan_a["blok"] if b.get("jaanib"))
+        assert sj_blk["jaanib"] == "قاعدة ١", sj_blk["jaanib"]
+        d_blk = next(b for b in bahan_a["blok"] if b.get("daftar"))
+        assert d_blk["runs"][0]["t"] == "\t١-\t", d_blk["runs"]
+        assert bahan_a["hadits"][0]["t"] == "الأعمال بالنيات" and bahan_a["hadits"][0]["r"] == "عمر", bahan_a["hadits"]
+        assert any("rujuk" in c for c in bahan_a["catatan"][-2:]), bahan_a["catatan"][-2:]
+        assert "rujuk" in bahan_a["catatan"][-1], bahan_a["catatan"][-1]
+        hasil.append("regresi inti cek (14 kasus)")
         print(f"uji struktur: {len(hasil)} skenario sesuai, termasuk beban 2000 nukilan/4000 catatan kaki dan 500 data salah ketik")
 
 

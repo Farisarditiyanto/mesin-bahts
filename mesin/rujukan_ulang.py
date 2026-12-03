@@ -49,7 +49,7 @@ def _urai(sumber):
 
 
 def _normal(kunci):
-    return re.sub(r"\s+", " ", kunci).strip(" ،")
+    return re.sub(r"\s*،\s*", "، ", re.sub(r"\s+", " ", kunci)).strip(" ،")
 
 
 def _cocok(ringkas, lengkap):

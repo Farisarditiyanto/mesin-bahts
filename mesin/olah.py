@@ -613,7 +613,7 @@ def periksa(folder):
     if _pilih(ctx, "rujukan_ulang") == "halaman":
         rujukan_ulang.susun(ctx.catatan)
     sidik_naskah = hashlib.sha256(naskah).hexdigest()
-    d = _bahan(ctx, _bait_syair(ctx.blok), profil, quran, sumber, sidik_naskah)
+    d = _bahan(ctx, _bait_syair(ctx.blok), profil, quran, sumber)
     _cek_jumlah_halaman(ctx, d)
     # jumlah di ringkasan = baris yang dicetak; yang diterima di riset.txt tidak dihitung (laporannya terpisah)
     ctx.perhatian, ctx.diterima, ctx.kode = periksa_riset(folder, baris, gabung_kembar(ctx.perhatian))
@@ -678,7 +678,8 @@ def ukuran_gambar(p):
     return ukuran if ukuran and all(ukuran) else None
 
 
-KETERANGAN_RUSAK = re.compile(r"\[\^|<<|\{")  # catatan kaki, bukti, {Q:/{H:/{E: di keterangan #G/#D
+KETERANGAN_RUSAK = re.compile(r"\[\^|<<|\{")  # catatan kaki, bukti, {Q:/{H:/{E: di keterangan #G/#D/#L/#P
+KETERANGAN_RUSAK_TEBAL = re.compile(r"\[\^|<<|\{|\*\*")  # juga ** di judul #K..#R dan judul kotak #T
 
 
 def _baris_gambar(ctx, n, k, t):
@@ -875,7 +876,7 @@ def _keterangan_tabel(ctx, n, m):
 def _baris_latin(ctx, n, k, t):
     """«#L teks»: tercetak apa adanya, kiri ke kanan; tanda naskah tidak diurai."""
     blok, galat, b = ctx.blok, ctx.galat, f"#{k} {t}"
-    if re.search(r"\[\^|<<|\{", t):
+    if KETERANGAN_RUSAK.search(t):
         galat.append(f"#L tidak boleh memuat catatan kaki, bukti, atau tanda {{Q:/{{H:/{{E: :: {b[:40]}")
     m = re.fullmatch(r"\*\*([^*]+)\*\*", t.strip())  # «#L **Abstract**»: judul Latin tebal di tengah
     if m and not m[1].strip():
@@ -904,7 +905,7 @@ def _baris_kotak(ctx, n, k, t):
                          + ("" if " | " in t else f"; #T matan lama: {MUQARRAR}") + f" :: #T {t[:40]}")
         return
     jenis, *judul, teks = bagian
-    if judul and re.search(r"\[\^|<<|\{|\*\*", judul[0]):
+    if judul and KETERANGAN_RUSAK_TEBAL.search(judul[0]):
         ctx.galat.append(f"judul kotak #T tidak boleh memuat catatan kaki, bukti, tanda {{…}}, atau **: pindahkan ke "
                          f"teksnya :: #T {t[:40]}")
         return
@@ -985,7 +986,7 @@ def _baris_paralel(ctx, n, k, t):
     if len(sel) != 2 or not all(sel):
         ctx.galat.append(f"#P butuh dua sel berisi: «#P teks Arab | terjemah» :: #P {t[:40]}")
         return
-    if re.search(r"\[\^|<<|\{", sel[1]):
+    if KETERANGAN_RUSAK.search(sel[1]):
         ctx.galat.append(f"terjemah #P tidak boleh memuat catatan kaki, bukti, atau tanda {{…}}: taruh di sel Arab :: "
                          f"#P {t[:40]}")
         return
@@ -1039,8 +1040,9 @@ def _baris_kutipan(ctx, n, k, t):
     """«#Q "…"[^…]» kutipan blok: lafaz yang harus utuh dan lebih dari empat baris (أبو سليمان، كتابة البحث العلمي،
     ص219), satu paragraf sendiri yang menjorok di dua sisi. Isinya hanya kutipan bertanda petik, dicek seperti kutipan
     di paragraf biasa; pengantarnya («…:») di paragraf sebelumnya."""
-    luar = luar_petik(re.sub(r"\{[A-Z0-9]+:[^}]*\}|\{X\}", " ", tanpa_catatan(t)))
-    if re.search("[ء-ي]", luar) or not kutipan_semua(t):
+    tanpa = tanpa_catatan(t)
+    luar = luar_petik(re.sub(r"\{[A-Z0-9]+:[^}]*\}|\{X\}", " ", tanpa))
+    if re.search("[ء-ي]", luar) or not kutipan_semua(tanpa):
         ctx.galat.append('#Q hanya berisi kutipan bertanda petik («#Q "…"[^…]»): pengantarnya («قال …:») ditulis di '
                          f"paragraf sebelumnya :: {t[:40]}")
         return
@@ -1060,11 +1062,7 @@ def _baris_kutipan(ctx, n, k, t):
 
 def _matan_bait(t):
     """Teks baris #V seperti dibaca: tanpa catatan kaki [^…], tanda {…}, **, dan tanda petik."""
-    out, i = [], 0
-    while (j := t.find("[^", i)) >= 0:
-        out.append(t[i:j])
-        i = akhir_catatan(t, j + 2) + 1
-    return re.sub(r'\{[^{}]*\}|\*\*|["«»“”]', "", "".join(out) + t[i:])
+    return re.sub(r'\{[^{}]*\}|\*\*|["«»“”]', "", tanpa_catatan(t))
 
 
 def _bait_fihris(t):
@@ -1092,7 +1090,7 @@ def _rawi(qafiyah):
 
 def _baris_judul(ctx, n, k, t):
     """«#K/#F/#B/#M/#S/#R teks»: judul, tercetak apa adanya (juga di فهرس الموضوعات), jadi tanda naskah ikut tercetak."""
-    if re.search(r"\[\^|<<|\{|\*\*", t):
+    if KETERANGAN_RUSAK_TEBAL.search(t):
         ctx.galat.append(f"judul tidak boleh memuat catatan kaki [^, bukti <<, tanda {{Q:/{{H:/{{A:/{{N:/{{E: atau **: "
                          f"pindahkan ke paragraf sesudahnya :: {f'#{k} {t}'[:40]}")
         return
@@ -1146,7 +1144,7 @@ def _satu_baris(ctx, n, b):
     di_baris, blok, pustaka, galat, perhatian = ctx.di_baris, ctx.blok, ctx.pustaka, ctx.galat, ctx.perhatian
     if b.startswith("@"):
         _baca_data(ctx, n, b)
-    elif "#R" in di_baris and b.startswith("#"):
+    elif "#R" in di_baris and b.lstrip().startswith("#"):
         galat.append(f"{b.split()[0]} sesudah #R di baris {di_baris['#R']} tidak dirakit: "
                      "pindahkan bagian isi sebelum #R; sesudah #R hanya satu rujukan per baris")
     elif b.strip() == "#N":
@@ -1156,9 +1154,7 @@ def _satu_baris(ctx, n, b):
     elif b.startswith("#"):
         k, _, t = b[1:].partition(" ")
         t = t.strip()
-        if "#" + k in DICABUT:
-            galat.append(f"#{k} dicabut: {DICABUT['#' + k]}")
-        elif k not in TANDA_BARIS or not t:
+        if k not in TANDA_BARIS or not t:
             galat.append(f"judul harus «{'/'.join('#' + x for x in TANDA_BARIS)} teks» :: {b[:40]}")
         else:
             awal = len(blok)
@@ -1212,6 +1208,11 @@ TEKS = Data(teks=True)
 YA_TIDAK = Data(sah=("ya",), pesan="«{nilai}» tidak dikenal: tulis «ya», atau hapus barisnya")  # tanpa barisnya = tidak
 # Tiap @kunci yang dikenal naskah. Kunci berpilihan dinilai `_pilih` di tahapan `periksa` yang memakainya: urutan
 # tahapan itu = urutan GAGAL di laporan
+def _baca_judul_kanan(v):
+    butir = [x.strip() for x in re.split(r"[,،]", v) if x.strip()]
+    return "B, M" if len(butir) == 2 and set(butir) == {"B", "M"} else v.strip()
+
+
 DATA = {
     "judul": TEKS, "jenis": TEKS, "nama": TEKS, "nim": TEKS, "fasl": TEKS, "musyrif": TEKS, "jabatan": TEKS,
     "thalibah": YA_TIDAK,
@@ -1222,14 +1223,14 @@ DATA = {
     "format": Data(sah=tuple(FORMAT), bawaan="imam", pisah="، ",
                    pesan="«{nilai}» tidak ada di mesin/format.json (yang ada: {ada})"),
     "angka": Data(sah=ANGKA, bawaan="hindi", pisah="، "), "angka_ayat": Data(sah=ANGKA, pisah="، "),  # bawaan = @angka
-    "tanpa": Data(sah=TANPA), "anzhur": Data(sah=ANZHUR, pisah="، ", baca=baca_anzhur), "pustaka": Data(sah=("akhir",)), "malahiq": Data(sah=("akhir",)), "templat": Data(),
+    "tanpa": Data(sah=TANPA + TANPA_CETAK), "anzhur": Data(sah=ANZHUR, pisah="، ", baca=baca_anzhur), "pustaka": Data(sah=("akhir",)), "malahiq": Data(sah=("akhir",)), "templat": Data(),
     "halaman_baru": Data(sah=HALAMAN_BARU), "nomor": Data(sah=("abjad", "mukadimah")),
     "rujukan_ulang": Data(sah=("halaman",)),  # rujukan_ulang.py: lengkap di rujukan pertama tiap halaman
     "kepala_letak": Data(sah=("semua",)),  # semua = kepala @kepala juga di halaman depan/belakang (batas_kepala)
     "model": Data(sah=tuple(MODEL), pisah="، "), "kepala_judul": TEKS, "sifat": TEKS, "qism": TEKS, "judul_sampul": TEKS,
     **{f"minimal_{k}": Data(hanya_cek=True) for k in MINIMAL},
     **{k: Data(sah=tuple(nilai)) for k, (_, nilai) in TIMPA.items()},
-    **{k: Data(sah=nilai, bawaan=nilai[0]) for k, nilai in GAYA.items()},
+    **{k: Data(sah=nilai, bawaan=nilai[0], baca=_baca_judul_kanan if k == "judul_kanan" else str.strip) for k, nilai in GAYA.items()},
 }
 HANYA_CEK = frozenset(k for k, sifat in DATA.items() if sifat.hanya_cek)
 
@@ -1332,7 +1333,7 @@ def _kata_judul(judul):
     """Kata bagian di awal judul («المبحث الأول: …» -> «مبحث»), atau None."""
     awal = norma.HARAKAT.sub("", judul).split(maxsplit=1)[:1]
     kata = awal[0].removeprefix("ال") if awal else ""
-    return kata if kata in KATA_BAGIAN else None
+    return kata if kata in KATA_BAGIAN or kata == "باب" else None
 
 
 def halaman_pemisah(blok):
@@ -1419,7 +1420,7 @@ def paragraf_ihda(blok):
 def _terapkan_model_gaya(ctx):
     """@model mengisi pilihan tata letak yang tidak ditulis sendiri; tiap pilihan @GAYA dicek."""
     meta, blok, catatan = ctx.meta, ctx.blok, ctx.catatan
-    if meta.get("model") and (model := _pilih(ctx, "model")):
+    if "model" in meta and (model := _pilih(ctx, "model")):
         for k, v in MODEL[model].items():
             if k == "sampul" and meta.get("templat"):  # @templat membawa sampulnya sendiri
                 continue
@@ -1798,6 +1799,7 @@ def _cek_tata_letak(ctx):
     if any(t not in HALAMAN_BARU for t in baru):
         _tak_dikenal(ctx, "halaman_baru", meta["halaman_baru"])
     meta["halaman_baru"] = [t for t in baru if t in HALAMAN_BARU]
+    _pilih(ctx, "kepala_letak")
     nomor = _pilih(ctx, "nomor")
     if nomor == "abjad" and not any(b["k"] == "F" for b in blok):
         galat.append(di("@nomor") + "@nomor: abjad memerlukan #F: nomor ١ mulai dari #F pertama")
@@ -1813,7 +1815,8 @@ def _cek_tata_letak(ctx):
         if id(a) in kosong:  # sekaligus menggantikan «tercetak sendirian»: menulis isinya membereskan keduanya
             perhatian.append(f"baris {a['n']}: bagian «{a['judul'][:40]}» masih kosong: belum ada paragraf isi sebelum "
                              f"judul berikutnya yang setingkat atau lebih tinggi; tulis isinya, atau hapus judulnya")
-        elif a["k"] in JUDUL_FIHRIS and (b["k"] == "H" or i + 1 in halaman_baru):
+        elif (a["k"] in JUDUL_FIHRIS and (b["k"] == "H" or i + 1 in halaman_baru)
+              and not (a["k"] == "F" and meta["judul_fasl"] in JUDUL_FASL_PEMISAH)):
             perhatian.append(f"baris {a['n']}: judul «{a['judul'][:40]}» tercetak sendirian di halamannya, karena judul "
                              f"sesudahnya mulai halaman baru: tulis paragraf pengantar di bawahnya (kaitannya dengan bagian "
                              f"sebelumnya dan isinya, mis. وفيه مطلبان…, tanpa klaim baru tanpa bukti)")
@@ -1890,9 +1893,21 @@ def _angka_cetak(ctx):
     for k, sifat in DATA.items():
         if sifat.teks and k in meta:
             meta[k] = ubah(meta[k])
-    # angka dinilai dari huruf terdekat di seluruh paragraf/catatan kaki, bukan di run-nya saja: «]», tebal, {N:}, dan
-    # tanda lain memecah run di tengah kalimat («Maḥāsin [Cairo] 1957»: 1957 tetap 0-9, tidak memotong rentang Latin)
-    for runs in [b["runs"] for b in blok + catatan if b.get("k") != "L"] + [[h] for h in hadits_idx]:
+    # angka dinilai dari huruf terdekat di seluruh paragraf/catatan kaki (tabel #J per sel; daftar #- label terpisah dari isi),
+    # bukan di run-nya saja: «]», tebal, {N:}, dan tanda lain memecah run di tengah kalimat («Maḥāsin [Cairo] 1957»)
+    kelompok = []
+    for b in blok:
+        if b.get("k") == "L":
+            continue
+        if b.get("k") == "J":
+            kelompok.extend(b["sel"])
+        elif b.get("daftar") and len(b["runs"]) > 1:
+            kelompok.extend((b["runs"][:1], b["runs"][1:]))
+        else:
+            kelompok.append(b["runs"])
+    kelompok.extend(c["runs"] for c in catatan)
+    kelompok.extend([h] for h in hadits_idx)
+    for runs in kelompok:
         teks = [r for r in runs if "t" in r]
         utuh, awal = ubah("".join(r["t"] for r in teks)), 0  # ubah tidak mengubah panjang: angka ganti angka
         for r in teks:
@@ -1909,7 +1924,11 @@ def _angka_cetak(ctx):
                         r["t"] = hindi(r["t"]) if angka_ayat == "hindi" else r["t"].translate(ANGKA_LATIN)
     for b in blok:
         if "judul" in b:
-            b["judul"] = ubah(b["judul"])
+            b["judul"] = ubah(b["judul"]).translate(HORMAT_CETAK)
+        if b.get("kotak") and b["kotak"].get("judul"):
+            b["kotak"]["judul"] = ubah(b["kotak"]["judul"]).translate(HORMAT_CETAK)
+        if b.get("jaanib"):
+            b["jaanib"] = ubah(b["jaanib"]).translate(HORMAT_CETAK)
         if b["k"] == "E" and b.get("tag"):
             b["tag"] = ubah(b["tag"])
     for h in hadits_idx:
@@ -2206,9 +2225,9 @@ def _sampul_susun(meta, sub, judul, model):
     Semua tebal. tengah = model خطة dosen المعهد (logo berwarna di atas; ukuran dan jarak dari contoh PDF-nya; @jenis,
     @nim, @fasl, @jabatan, @sifat tidak tercetak); kop dan tanpa_kop: lihat SAMPUL. Judul: per « // » di @judul_sampul
     (tengah), atau @judul dengan sub-judul « - …» baris sendiri."""
-    judul_baris = ([PISAH_SUB.sub("", b).strip() for b in meta["judul_sampul"].split("//") if PISAH_SUB.sub("", b).strip()]
-                   if meta.get("judul_sampul")
-                   else [sub.group(1).strip(), sub.group(2).strip()] if sub else [judul])
+    judul_baris = (([PISAH_SUB.sub("", b).strip() for b in meta["judul_sampul"].split("//") if PISAH_SUB.sub("", b).strip()]
+                    if model == "tengah" and meta.get("judul_sampul")
+                    else [sub.group(1).strip(), sub.group(2).strip()] if sub else [judul]) or [judul])
     qism = [b.strip() for b in meta.get("qism", "").split("//") if b.strip() not in ("", "-")]  # «-» = tanpa baris qism
     musyrif, jabatan, nim, jenis = _isi(meta, "musyrif"), _isi(meta, "jabatan"), _isi(meta, "nim"), _isi(meta, "jenis")
     talib = "إعداد الطالبة" if meta.get("thalibah") == "ya" else "إعداد الطالب"
@@ -2238,23 +2257,23 @@ def _sampul_susun(meta, sub, judul, model):
     return {"logo": False, "baris": baris}
 
 
-def _bahan(ctx, blok, profil, quran, sumber, sidik_naskah):
+def _bahan(ctx, blok, profil, quran, sumber):
     """Bahan rakit; blok = blok seperti dicetak."""
     d = {"meta": ctx.meta, "format": profil, "blok": blok, "catatan": ctx.catatan,
          "ayat": ctx.ayat_idx, "hadits": [h for h in ctx.hadits_idx if not h.get("atsar")],
          "atsar": [{k: v for k, v in h.items() if k != "atsar"} for h in ctx.hadits_idx if h.get("atsar")],
          **ctx.fihris_nama, "syir": ctx.syir_idx, "pustaka": ctx.pustaka,
-         "quran": bool(quran), "tautan": TAUTAN.pattern, "latin": LATIN.pattern, "sumber": sumber, "naskah_sha256": sidik_naskah}
+         "quran": bool(quran), "tautan": TAUTAN.pattern, "latin": LATIN.pattern, "sumber": sumber}
     d["cetak"] = rencana_cetak(d)
     return d
 
 
 def sidik_cetak(d):
-    """SHA-256 bahan rakit tanpa yang tidak mengubah PDF (sidik naskah, kunci yang hanya dibaca `cek`, nomor baris
+    """SHA-256 bahan rakit tanpa yang tidak mengubah PDF (kunci yang hanya dibaca `cek`, nomor baris
     naskah tiap blok) dan tanpa rencana cetak (turunan isi yang lain): naskah yang hanya berubah di situ tetap punya
     hasil rakit TERKINI (tahap.hasil), jadi tidak perlu dirakit ulang. Nomor baris (`n`) hanya untuk pesan `cek`;
     rakit.ps1 tidak membacanya."""
-    isi = {k: v for k, v in d.items() if k not in ("naskah_sha256", "cetak")}
+    isi = {k: v for k, v in d.items() if k != "cetak"}
     isi["meta"] = {k: v for k, v in d["meta"].items() if k not in HANYA_CEK}
     # gambar #G: yang dicetak isi berkasnya (sha256), bukan letak foldernya di komputer ini
     isi["blok"] = [{k: v for k, v in b.items() if k not in ("n", "berkas")} for b in d["blok"]]

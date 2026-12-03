@@ -36,7 +36,7 @@ SISA_PETIK = re.compile(rf"[\"«»]|(?<![{HURUF_LATIN}])[‘’'](?![{HURUF_LATI
 KUNCI = re.compile(r"[a-z]+")
 RUMUZ = re.compile(r"[؀-ۿ]{1,6}")  # rumuz naskah tahqiq («أ», «ب», «الأصل»)
 WARAQAH = re.compile(r"[0-9٠-٩]+/[أب]")  # nomor lembar naskah + wajahnya (أ depan, ب belakang)
-QR = re.compile(r"https?://[^\s|{}]+")
+QR = re.compile(r'https?://[^\s|{}"]+')
 
 
 def nuskhah(teks):
@@ -248,6 +248,8 @@ class Pengurai:
             runs.insert(len(runs) - 3, {"bm": kunci})
 
     def _hadits_lagi(self, tok):
+        if self.di_catatan:
+            raise TandaRusak(f"{tok}: tidak boleh di dalam catatan kaki: pindahkan ke matan")
         kunci = "h_" + tok[4:-1]
         induk = next((r for r in self.ctx.hadits_idx if r["k"] == kunci), None)
         if not induk:
@@ -266,6 +268,7 @@ class Pengurai:
         if tok.count("|") != 2:
             raise TandaRusak(f"{tok}: bentuknya {{H:طرف|راوٍ|kunci}}" if tanda == "H" else f"{tok}: bentuknya {{AT:طرف|قائل|kunci}}")
         taraf, rawi, kunci = tok[len(tanda) + 2:-1].split("|")
+        taraf, rawi = taraf.strip(), rawi.strip()
         if not KUNCI.fullmatch(kunci):
             raise TandaRusak(f"{tok}: kunci hanya boleh huruf a-z")
         if any(r["k"] == "h_" + kunci for r in hadits_idx):
@@ -427,7 +430,7 @@ class Pengurai:
         polos = self.polos
         if self.tebal:
             raise TandaRusak("tanda ** tidak berpasangan")
-        if re.search(rf"<<(?:\d+\||{LUAR}(?:>>|\|))", polos):
+        if re.search(rf"<<(?:\d+\||{WAQFEYA.pattern}|{LUAR}(?:>>|\|))", polos):
             raise TandaRusak("bukti <<...>> hanya boleh di dalam catatan kaki [^...]; di luar itu ia ikut tercetak")
         kurawal = [t for t in self.PENANGAN if t.startswith("{")]
         if any(t in polos for t in kurawal):
