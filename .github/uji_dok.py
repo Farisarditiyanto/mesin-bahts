@@ -16,6 +16,7 @@ BERKAS_DOK = lambda: [AKAR / "AGENTS.md", *sorted((AKAR / "dok").glob("*.md")),
                       AKAR / "README.md", AKAR / "README.id.md", AKAR / "README.ar.md"]
 JALUR_BACKTICK = re.compile(r"(?<![A-Za-z0-9_./-])((?:dok|\.github|mesin|contoh)/[^\s,;:)'\"<>`]+)")
 TAUTAN_MD = re.compile(r"\]\(([^)\s]+)\)|src=\"([^\"]+)\"")
+RUJUK_BAGIAN = re.compile(r"`((?:dok/)?[A-Za-z0-9._-]+\.md)`\s+(?:bagian\s+)?«([^»]+)»")
 
 
 def cek_mutamad():
@@ -63,6 +64,27 @@ def cek_tautan_dan_path():
     assert not salah, "\n".join(salah)
 
 
+def cek_rujukan_bagian():
+    """Tiap penunjuk `` `berkas.md` «Judul» `` harus cocok dengan judul `#` yang benar-benar ada di berkas itu."""
+    judul_cache = {}
+
+    def judul_di(jalur):
+        if jalur not in judul_cache:
+            f = AKAR / jalur
+            teks = re.sub(r"(?ms)^```.*?^```", "", f.read_text(encoding="utf8")) if f.is_file() else ""
+            judul_cache[jalur] = [j.strip().casefold() for j in re.findall(r"(?m)^#{1,6}\s+(.+)$", teks)]
+        return judul_cache[jalur]
+
+    salah = []
+    for berkas in BERKAS_DOK():
+        rel = berkas.relative_to(AKAR).as_posix()
+        for tujuan, bagian in RUJUK_BAGIAN.findall(berkas.read_text(encoding="utf8")):
+            k = bagian.strip().casefold()
+            if not any(h == k or h.startswith(k + " ") for h in judul_di(tujuan)):
+                salah.append(f"{rel}: penunjuk bagian «{bagian}» tidak ada di {tujuan}")
+    assert not salah, "\n".join(salah)
+
+
 def cek_format_json():
     profil_semua = json.loads((AKAR / "mesin" / "format.json").read_text(encoding="utf8"))
     assert isinstance(profil_semua, dict) and profil_semua, "format.json kosong"
@@ -88,6 +110,7 @@ def main():
     sys.stdout.reconfigure(encoding="utf-8")
     cek_mutamad()
     cek_tautan_dan_path()
+    cek_rujukan_bagian()
     cek_format_json()
     n_profil = len(json.loads((AKAR / "mesin" / "format.json").read_text(encoding="utf8")))
     print(f"lolos uji dok & konfigurasi: 4 mazhab mutamad, {len(BERKAS_DOK())} berkas dok/README, {n_profil} profil format.json")

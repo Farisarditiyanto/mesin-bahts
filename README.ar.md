@@ -111,7 +111,7 @@ python mesin/bahts.py periksa
 - طرق النقل (تنبيه perhatian، لا `GAGAL`): جملة خارج علامتي التنصيص توافق صفحة الدليل في ثماني كلمات متتالية فأكثر، ونقل بالمعنى بلا «انظر:»، واقتباس نصي مسبوق بـ«قال …:» فقط وموثق بـ«انظر:»، واقتباس يزيد على ستين كلمة خارج الاقتباس المستقل `#Q`. والاقتباس الذي تنتهي حاشيته بـ«بتصرف» (لفظ غُيِّر يسيرًا) يُقابَل بالمشابهة لا كلمةً كلمة: البعيد جدًّا أو القصير جدًّا `GAGAL`. وحدّ الكلمات من قواعد المستودع. أما مطابقة النقل بالمعنى لصفحة الدليل فلا يُحكم فيها: الدليل ذو القطعة لا يثبت إلا قطعته.
 - تخريج حديث خارج الصحيحين بلا درجة (وبلا «ولم أقف على حكم …») = `GAGAL`.
 - كل تنبيه (perhatian) يجب التعامل معه: يُطبع كل سطر برمزه («! 3f9a2c baris …»)، ثم يُصلَح في النص، أو يُقبَل بسطر `terima <الرمز> <السبب>` في `riset.txt` إن تعذر إصلاحه. وما دام فيه تنبيه لم يُتعامل معه يطبع `tahap` القيمة `NASKAH=PERHATIAN` ويطبع `rakit` «BELUM SELESAI». ولا تُقبَل تنبيهات `riset.txt`. ولا تحكم الآلة في السبب: ذلك عمل المراجِع في الخطوة 5.
-- ما لا يقدر `cek` على الحكم فيه (القائل، كون الكتاب معتمدًا، النقل بلا حاشية): آخر «Alur kerja» في `AGENTS.md`، وهو عمل المراجِع في الخطوة 5.
+- ما لا يقدر `cek` على الحكم فيه (القائل، كون الكتاب معتمدًا، النقل بلا حاشية): `dok/pemeriksaan.md` (حدود `cek`)، وهو عمل المراجِع في الخطوة 5.
 
 لا يستعمل `cek` ولا `rakit` الإنترنت ولا الموصِّلات: يجب أن تكون نتيجتهما واحدة بلا شبكة.
 
@@ -119,7 +119,7 @@ python mesin/bahts.py periksa
 
 - الأساس «[القواعد المنظمة لتسجيل الرسالة العلمية وكتابتها وطباعتها وتقديمها](https://units.imamu.edu.sa/colleges/cmc/AcademicDepts/SiteAssets/Pages/d_j_e_p/%D8%A7%D9%84%D9%82%D9%88%D8%A7%D8%B9%D8%AF%20%D8%A7%D9%84%D9%85%D9%86%D8%B8%D9%85%D8%A9%20%D9%84%D8%AA%D8%B3%D8%AC%D9%8A%D9%84%20%D8%A7%D9%84%D8%B1%D8%B3%D8%A7%D9%84%D8%A9%20%D8%A7%D9%84%D8%B9%D9%84%D9%85%D9%8A%D8%A9.pdf)» (جامعة الإمام، 1442هـ) وملاحظات أستاذ مادة البحث في معهد العلوم الإسلامية والعربية في جاكرتا. مصدر كل قاعدة: [`dok/standar.svg`](dok/standar.svg).
 - البحث الجديد يبدأ بـ`@format: baku`: خط Traditional Arabic، المتن 16، الحاشية 12، الآيات 14، العناوين 18، مسافة مفردة، بداية الفقرة 1.5 سم، الهامش الأيمن 3 سم («دليل كتابة خطة البحث والرسائل العلمية» لكلية الآداب بجامعة الملك سعود ص26–28؛ حجم الآيات والعناوين باختيار المستخدم). والمسودة التي ليس فيها `@format` تبقى على `imam` (المتن 18، الحاشية 14، العناوين 20، بداية الفقرة 0.8 سم، الهامش الأيمن 3.5 سم).
-- إذا طلب الأستاذ شكلًا آخر: `AGENTS.md` «Sebelum tiap bahts» (`@format`، `@templat`، `@sampul`، `@spasi`، `@catatan_kaki`). لا تُعدَّل ملفات `mesin/` في مجلد المستخدم؛ والنمط الجديد في `mesin/format.json` تعديلٌ للآلة.
+- إذا طلب الأستاذ شكلًا آخر: `dok/pengaturan-bahts.md` «Sebelum tiap bahts» (`@format`، `@templat`، `@sampul`، `@spasi`، `@catatan_kaki`). لا تُعدَّل ملفات `mesin/` في مجلد المستخدم؛ والنمط الجديد في `mesin/format.json` تعديلٌ للآلة.
 - الأرقام: لا تذكر قواعد الجامعة ولا ملاحظات الأستاذ نوع الأرقام. والنماذج الرسمية للجامعة تستعمل ٠١٢٣ في أرقام الصفحات والحواشي والإحالات والسنوات وأرقام الآيات والفهارس: «[دليل إعداد وكتابة الرسائل العلمية](https://units.imamu.edu.sa/shis/sij/FilesLibrary/Documents/Guide%20to%20preparing%20and%20writing%20scientific%20theses.pdf)» (جامعة الإمام، الطبعة الثانية) و«[مجلة العلوم الشرعية](https://journals.imamu.edu.sa/index.php/jis)». لذلك يطبع PDF الأرقام ٠١٢٣ في كل تلك المواضع أيًّا كان ما كُتب في نص البحث. والروابط وDOI (`https://…`، `www.…`، `doi.org/…`، `10.xxxx/…`) تُطبع من اليسار إلى اليمين كما هي.
 - الحروف اللاتينية داخل النص العربي: لم يذكر المصدران حجمها. قواعد 1442 لا تذكر إلا الخط العربي؛ و[دليل 2022](https://units.imamu.edu.sa/deanships/GRADUATE/circulations/Documents/Law3A.pdf) للجامعة نفسها يكتب الرسائل المحررة بالإنجليزية بخط Times New Roman بحجم 14 (الحاشية 12)، والعربية بخط Sakkal Majalla بحجم 16 (الحاشية 12). واختيار الآلة: تطبع الكلمات اللاتينية بخط Times New Roman بنسبة حجم `latin` في الملف إلى حجم المتن مع التقريب إلى الأعلى (`imam`: المتن 18 ← 12، الحاشية 14 ← 10)؛ لأن الحروف اللاتينية في Traditional Arabic عريضة وتبدو عند الحجم نفسه أكبر كثيرًا من حروفه العربية.
 - إذا طلب الأستاذ 0123 ← `@angka: latin`. أرقام الآيات في الحواشي وحدها ← `@angka_ayat: latin`.
@@ -129,7 +129,7 @@ python mesin/bahts.py periksa
 | الموضع | المحتوى |
 |---|---|
 | `mesin/bahts.py` | المدخل الوحيد للأوامر |
-| `mesin/olah.py`، `naskah.py`، `cek_*.py` وما يعينها | `cek`؛ تقسيم الملفات: `AGENTS.md` «Letak kode `cek`» |
+| `mesin/olah.py`، `naskah.py`، `cek_*.py` وما يعينها | `cek`؛ تقسيم الملفات: `dok/mengubah-mesin.md` (letak kode `cek`) |
 | `mesin/quran_hafs_v22.json`، `nama_surah.json` | نص المصحف وأسماء السور |
 | `mesin/shamela.py` | تنزيل الكتب، فهرس الكتب، `cari`، `teks`، `bab`، `halaman` |
 | `mesin/turath.py` | الاتصال بموقع turath.io: `temukan`، `scan` |
@@ -152,7 +152,7 @@ python mesin/bahts.py periksa
 | `mesin/naskah_baru.txt`، `riset_baru.txt` | الهيكل الذي يُنشئه `baru` |
 | `contoh/` | `naskah.txt` و`riset.txt` نموذجيان، و`jebakan/` للاختبار |
 | `.mcp.json`، `opencode.json` | قائمة الموصِّلات (`opencode.json` نسخة لـOpenCode) |
-| `dok/` | [`pemakai-baru.md`](dok/pemakai-baru.md)، [`pengaturan-bahts.md`](dok/pengaturan-bahts.md)، [`riset-alat.md`](dok/riset-alat.md)، [`pemeriksaan.md`](dok/pemeriksaan.md)، [`penulisan-sumber.md`](dok/penulisan-sumber.md)، [`audit.md`](dok/audit.md)، [`mutamad.md`](dok/mutamad.md)، [`mengubah-mesin.md`](dok/mengubah-mesin.md)، [`standar.svg`](dok/standar.svg)، [`uji-riset.md`](dok/uji-riset.md)، [`takhrij.md`](dok/takhrij.md) |
+| `dok/` | [`pemakai-baru.md`](dok/pemakai-baru.md)، [`pengaturan-bahts.md`](dok/pengaturan-bahts.md)، [`riset-alat.md`](dok/riset-alat.md)، [`pemeriksaan.md`](dok/pemeriksaan.md)، [`penulisan-sumber.md`](dok/penulisan-sumber.md)، [`audit.md`](dok/audit.md)، [`mutamad.md`](dok/mutamad.md)، [`mengubah-mesin.md`](dok/mengubah-mesin.md)، [`standar.svg`](dok/standar.svg)، [`uji-riset.md`](dok/uji-riset.md) |
 | `.github/` | `uji_*.py`، [`bantu.py`](.github/bantu.py)، [`workflows/tes.yml`](.github/workflows/tes.yml)، [`workflows/rilis.yml`](.github/workflows/rilis.yml)، [`uji_word_startup.ps1`](.github/uji_word_startup.ps1)، [`uji_pemeriksa/prompt.md`](.github/uji_pemeriksa/prompt.md) (`.github/uji_pemeriksa/`) |
 | `kitab/`، `bahts/`، `sampul_saya.txt`، `keluaran_saya.txt`، `kunci_openalex.txt` | بيانات المستخدم على حاسوبه، خارج git |
 
