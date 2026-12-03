@@ -105,10 +105,7 @@ def id_karya(teks):
         nomor = m.group(1).upper()
         return nomor, nomor
     if m := DOI_POLA.fullmatch(s):
-        doi = re.split(r"[?#]", m.group(1) or m.group(2), maxsplit=1)[0].rstrip(".,;/")
-        while doi.endswith(")") and doi.count(")") > doi.count("("):
-            doi = doi[:-1]
-        if re.fullmatch(r"10\.\d{4,}/\S+", doi):
+        if doi := _bersih_doi(m.group(1) or m.group(2)):
             return f"doi:{doi}", doi.lower()
     return None
 
@@ -389,7 +386,7 @@ def cari(kata, maks=10, saringan="", *, dari="", sampai="", bahasa="", urut=""):
         print(f"\n{nama}: ", end="", flush=True)  # tanda masih bekerja selama menunggu jawaban
         try:
             jumlah, hasil, jatah = ambil(kata, maks, saringan, *opsi)
-        except OSError as e:  # satu sumber mati tidak menghentikan sumber lain
+        except (*GAGAL_JARINGAN, OSError) as e:  # satu sumber mati/terputus tidak menghentikan sumber lain
             print(f"GAGAL — {e}")
             gagal += 1
             saringan_ditolak += isinstance(e, SaringanSalah)
@@ -782,7 +779,7 @@ def _hasil_rujukan(entri):
             continue
         try:
             w, sumber, terdaftar = hasil[sel] = _rekaman_rujukan(sel)
-        except (Ditolak, OSError, *JAWABAN_RUSAK) as e:
+        except (Ditolak, *GAGAL_JARINGAN, OSError, *JAWABAN_RUSAK) as e:
             hasil[sel] = str(e)
             continue
         if w:

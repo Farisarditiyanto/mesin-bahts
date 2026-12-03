@@ -13,8 +13,8 @@ GAGAL hanya untuk yang pasti salah (cek_kutipan.cek_waqfeya); lafaznya tidak din
 import functools, hashlib, re
 from pathlib import Path
 
-import edisi, norma, shamela
-from dasar import ANGKA_LATIN, HALAMAN_MAKS, perintah
+import norma, shamela
+from dasar import ANGKA_LATIN, HALAMAN_MAKS, WAQFEYA_ID, perintah
 from berkas import sementara
 
 DATASET = "ieasybooks-org/waqfeya-library"
@@ -24,7 +24,7 @@ FOLDER = shamela.ROOT / "waqfeya"
 KATALOG = shamela.ROOT / "_meta" / "waqfeya.tsv"
 DATA = "kitab.json"  # ditulis terakhir: tandanya kitab sudah utuh terunduh
 PEMISAH = "\nPAGE_SEPARATOR\n"  # pemisah halaman di berkas OCR dataset
-NOMOR = re.compile(r"w[0-9a-f]{8}")
+NOMOR = WAQFEYA_ID
 LAIN_MIN = 25  # huruf `padat` kutipan paling sedikit sebelum «ada di halaman lain» dipercaya (GAGAL)
 MIRIP_MIN = 85  # skor rapidfuzz (0-100) paling rendah untuk «mirip» di `cari`
 LIPUT_MIRIP = 0.85  # bagian huruf kutipan yang terbaca berurutan di OCR halaman itu: «mirip» (salah huruf OCR biasa)
@@ -161,27 +161,16 @@ def rawan(b):
     return bool(RAWAN_KATEGORI.search(b["kategori"]) or RAWAN_JUDUL.search(b["judul"]))
 
 
-_kata_nama = edisi.kata_nama
-
-
-def _di_shamela(b):
-    """Nomor kitab Shamela yang setara dengan entri Waqfeya `b` (judul pokok/alternatif + kecocokan pengarang
-    anti-kerabat/nisbah lewat `edisi.shamela_untuk_waqfeya`). Penunjuk saja: edisinya bisa berbeda."""
-    return edisi.shamela_untuk_waqfeya(b)
-
-
 def pokok(judul):
     """Judul Waqfeya tanpa kurung (pengarang, muhaqqiq) dan keterangan edisi sesudah « - »."""
     return re.split(r"\s+-\s+|---|\s+=\s+", re.sub(r"\(.*?\)|\[.*?\]", " ", judul))[0].strip()
 
 
-_pokok = pokok
-
-
 def _nama_kitab(b):
     """Kata nama pengarang kitab Waqfeya: kolom pengarang + nama di kurung judul («شرح سنن أبي داود (ابن رسلان)»)."""
+    import edisi
     kurung = [x for x in re.findall(r"\(([^()]*)\)", b["judul"]) if not re.match(r"\s*(?:ط|ت)\s*[._]", x)]  # (ت_ …)، (ط. …)
-    return _kata_nama(b["pengarang"] + " " + " ".join(kurung))
+    return edisi.kata_nama(b["pengarang"] + " " + " ".join(kurung))
 
 
 # kata judul ≥4 huruf yang ada di ≥0,4% judul katalog Waqfeya (dihitung sekali dari katalog revisi REVISI): tidak
@@ -214,7 +203,7 @@ def judul_disebut(w, isi):
     if re.search(r"السابق|نفسه|المرجع|المصدر", isi):
         return True
     d = data(w)
-    khas = {norma.padat(x) for x in _pokok(d["judul"]).split()} - KATA_JUDUL_UMUM
+    khas = {norma.padat(x) for x in pokok(d["judul"]).split()} - KATA_JUDUL_UMUM
     khas = {x for x in khas if len(x) >= 4}
     if not khas:
         return True
@@ -232,9 +221,10 @@ def cari_katalog(frasa, maks=20):
              if all(k in norma.padat(b["judul"] + " " + b["pengarang"]) for k in kata)]
     q = "".join(kata)
     hasil.sort(key=lambda x: (not norma.padat(x[1]["judul"]).startswith(q), len(x[1]["judul"])))
+    import edisi
     for w, b in hasil[:maks]:
         catatan = []
-        if ada := _di_shamela(b):
+        if ada := edisi.shamela_untuk_waqfeya(b):
             catatan.append(f"judul ini ada di Shamela ({'، '.join(map(str, ada[:3]))}): pakai Shamela kalau edisinya sama")
         if rawan(b):
             catatan.append("kamus/berhamisy: OCR-nya kacau, baca dari scan saja")
@@ -309,7 +299,26 @@ def _ambil(w):
             jaringan.unduh(f"{RAW}/{urllib.parse.quote(f['txt'])}", d / f"{i}.txt.gz", lambda q: gzip.open(q, "wb", compresslevel=6))
         if not _isi(d / f"{i}.pdf"):
             print(f"{w}: berkas {i}/{len(b['berkas'])} ({f['nama']}) …", flush=True)
-            jaringan.unduh(f"{RAW}/{urllib.parse.quote(f['pdf'])}", d / f"{i}.pdf", jaringan.tulis_biner)
+
+            class _TulisPdf:
+                def __init__(self, jalur):
+                    self._h = open(jalur, "wb")
+                    self._awal = bytearray()
+
+                def write(self, data):
+                    if len(self._awal) < 5:
+                        self._awal += data[:5 - len(self._awal)]
+                    return self._h.write(data)
+
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, tipe, _v, _tb):
+                    self._h.close()
+                    if tipe is None and bytes(self._awal) != b"%PDF-":
+                        raise ConnectionError(f"unduhan bukan PDF sah ({f['nama']})")
+
+            jaringan.unduh(f"{RAW}/{urllib.parse.quote(f['pdf'])}", d / f"{i}.pdf", _TulisPdf)
     simpan = {k: b[k] for k in ("judul", "pengarang", "kategori", "halaman")}
     simpan.update(nomor=w, berkas=[f["nama"] for f in b["berkas"]], dataset=DATASET, revisi=REVISI, folder=b["folder"])
     with sementara(d / DATA) as part:  # ditulis terakhir dan utuh: tanda kitab sudah lengkap

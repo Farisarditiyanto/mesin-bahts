@@ -4,9 +4,9 @@
 Hanya berkas ini yang menentukan isi cache: sidiknya (VERSI) jadi nama berkas cache. Aturan penyamaan yang diubah di
 sini membuat cache baru; perubahan di berkas lain tidak. Modul berkas hanya menangani penulisan, bukan isi normalisasi.
 """
-import array, bisect, gzip, hashlib, json, re, sys, unicodedata, zlib
+import array, bisect, gzip, hashlib, json, re, sys, unicodedata
 from pathlib import Path
-from berkas import sementara
+from berkas import baca_biner, tulis_biner
 
 HARAKAT = re.compile(r"[\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed\u0640]")  # harakat, tanda mushaf, tatwil (ditulis sebagai kode: penyunting teks bisa menukar urutan harakat)
 TAGS = re.compile(r"<[^>]+>")
@@ -210,35 +210,18 @@ class Padat:
     def tulis(self, f, sumber):
         """Simpan: satu baris kepala JSON (sidik sumber, panjang tiap deret, crc32 isi), lalu isi apa adanya."""
         isi = [x for s in range(len(BAGIAN)) for x in [self.teks[s]] + [self.deret[s][n].tobytes() for n in self.DERET]]
-        crc = 0
-        for x in isi:
-            crc = zlib.crc32(x, crc)
-        kepala = {"sumber": sumber, "urutan": sys.byteorder, "panjang": [len(x) for x in isi], "crc32": crc}
-        with sementara(f) as part:
-            with open(part, "wb") as h:
-                h.write(json.dumps(kepala).encode() + b"\n")
-                h.writelines(isi)
+        tulis_biner(f, {"sumber": sumber, "urutan": sys.byteorder}, isi)
 
     @classmethod
     def baca(cls, f, sumber):
         """Berkas `tulis` yang sidik sumbernya `sumber` dan isinya utuh (crc32); None kalau tidak ada, usang, atau rusak."""
-        try:
-            with open(f, "rb") as h:
-                kepala = json.loads(h.readline(1 << 16))
-                panjang = kepala["panjang"]
-                if (kepala["sumber"] != sumber or kepala["urutan"] != sys.byteorder
-                        or len(panjang) != len(BAGIAN) * (1 + len(cls.DERET)) or not all(type(n) is int and n >= 0 for n in panjang)):
-                    return None
-                isi = [h.read(n) for n in panjang]
-                if h.read(1) or [len(x) for x in isi] != panjang:
-                    return None
-        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        hasil = baca_biner(f, len(BAGIAN) * (1 + len(cls.DERET)), sumber=sumber, urutan=sys.byteorder)
+        if hasil is None:
             return None
-        crc = 0
-        for x in isi:
-            crc = zlib.crc32(x, crc)
-        if crc != kepala.get("crc32"):  # kepala rusak tanpa kunci crc32 = berkas rusak, dibangun ulang
-            return None
+        _, mentah, pos, panjang = hasil
+        isi = []
+        for n in panjang:
+            isi.append(mentah[pos:pos + n]); pos += n
         teks_, deret, k = [], [], 0
         for _ in BAGIAN:
             teks_.append(isi[k]); k += 1

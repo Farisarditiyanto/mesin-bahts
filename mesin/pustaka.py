@@ -115,8 +115,8 @@ def _ekstrak_kartu(m):
     pengarang, wafat = _tanpa_wafat(pengarang)
     if wafat:
         wafat += "هـ"
-    elif m.get("death_year_hijri"):
-        wafat = f"{m['death_year_hijri']}هـ"
+    elif (w := shamela.tahun_wafat_sah(m.get("main_author_death_hijri"))):
+        wafat = f"{w}هـ"
     jami = _bersih(data.get("jami") or "")
     # label penerbit yang tidak dikenal _BIDANG («طبع ونشر:»، «توزيع:»): penerbitnya ada, hanya belum terbaca
     asing = any((lb := _label(b)) and not lb[0] and re.search(r"طبع|نشر|ناشر|توزيع", norma.HARAKAT.sub("", lb[1]))

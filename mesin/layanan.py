@@ -14,10 +14,10 @@ Tafsir tidak bernomor, jadi edisi lain kitab tafsir hanya disebut.
 Penunjuk jalan saja: halaman yang ditunjuk tetap dibaca dengan `halaman`, dan yang dikutip tetap harus lolos `cek`.
 Tanpa internet sesudah tabelnya diunduh sekali (`siapkan`), jadi tidak berkuota seperti connector.
 """
-import array, bisect, functools, json, re, sys, zlib
+import array, bisect, functools, json, re, sys
 
-import jaringan, norma, shamela
-from berkas import sementara
+import norma, shamela
+from berkas import baca_biner, tulis_biner
 from shamela import ROOT, RAW, TAGS
 from dasar import HALAMAN_MAKS, angka, mushaf, perintah
 from kitab_lokal import halaman_di, kepala_hadits, rangkaian_kitab
@@ -26,13 +26,13 @@ TABEL = {"tafsir": "_meta/tafsir_xrefs.parquet", "hadits": "_meta/hadith_xrefs.p
          "akar": "_meta/root_dictionary.parquet"}
 TAFSIR_VERSI = 1
 _TAFSIR_UKURAN = {j: array.array(j).itemsize for j in ("I", "q")}
-WAFAT_MAKS = 2000  # katalog menulis 99999 untuk pengarang yang masih hidup, kolektif, atau tidak diketahui
 SIRAP = 4  # kata berurutan yang dibandingkan antara dua edisi
 MIRIP_MIN = 0.5  # diukur pada 250 rekaman acak: أبو داود 654/1726 dan مسلم 711/1727 sebagian besar ≥0,7; الموطأ 28107/1699 (penomoran beda) ±0
 
 
 def siapkan(*nama):
     """Unduh tabel layanan yang belum ada (semua ±19 MB; `nama` = hanya tabel itu)."""
+    import jaringan
     for n in nama or TABEL:
         f = ROOT / TABEL[n]
         if not f.exists():
@@ -50,33 +50,16 @@ def siap():
 
 def _baca_tafsir_bin(f_cache, sumber):
     """(key_id, book_id, page_id) sebagai memoryview deret terurut kalau cache tafsir_xrefs sah; None kalau tidak."""
-    try:
-        mentah = f_cache.read_bytes()
-        nl = mentah.find(b"\n", 0, 1 << 16)
-        if nl < 0:
-            return None
-        kepala = json.loads(mentah[:nl])
-        if not isinstance(kepala, dict):
-            return None
-        jenis = kepala.get("jenis")
-        panjang = kepala.get("panjang")
-        if (kepala.get("versi") != TAFSIR_VERSI or kepala.get("sumber") != sumber
-                or kepala.get("urutan") != sys.byteorder or jenis not in _TAFSIR_UKURAN
-                or type(panjang) is not list or len(panjang) != 3
-                or not all(type(n) is int and n >= 0 for n in panjang)
-                or not (panjang[0] == panjang[1] == panjang[2])
-                or panjang[0] % _TAFSIR_UKURAN[jenis]):
-            return None
-        awal = nl + 1
-        if len(mentah) - awal != sum(panjang):
-            return None
-        mv = memoryview(mentah)[awal:]
-        if zlib.crc32(mv) != kepala.get("crc32"):
-            return None
-        n = panjang[0]
-        return mv[:n].cast(jenis), mv[n:2 * n].cast(jenis), mv[2 * n:3 * n].cast(jenis)
-    except (OSError, ValueError, KeyError, TypeError):
+    hasil = baca_biner(f_cache, 3, versi=TAFSIR_VERSI, sumber=sumber, urutan=sys.byteorder)
+    if hasil is None:
         return None
+    kepala, mentah, awal, panjang = hasil
+    jenis = kepala.get("jenis")
+    if jenis not in _TAFSIR_UKURAN or not (panjang[0] == panjang[1] == panjang[2]) or panjang[0] % _TAFSIR_UKURAN[jenis]:
+        return None
+    mv = memoryview(mentah)[awal:]
+    n = panjang[0]
+    return mv[:n].cast(jenis), mv[n:2 * n].cast(jenis), mv[2 * n:3 * n].cast(jenis)
 
 
 def _bangun_tafsir_bin(f_src, f_cache, sumber):
@@ -97,16 +80,9 @@ def _bangun_tafsir_bin(f_src, f_cache, sumber):
     ak, ab, ap = array.array(jenis, kk), array.array(jenis, bb), array.array(jenis, pp)
     if not shamela.sedang_baca_saja():
         isi = (ak.tobytes(), ab.tobytes(), ap.tobytes())
-        crc = 0
-        for x in isi:
-            crc = zlib.crc32(x, crc)
-        kepala = {"versi": TAFSIR_VERSI, "sumber": sumber, "urutan": sys.byteorder, "jenis": jenis,
-                  "panjang": [len(x) for x in isi], "crc32": crc}
+        kepala = {"versi": TAFSIR_VERSI, "sumber": sumber, "urutan": sys.byteorder, "jenis": jenis}
         try:
-            with sementara(f_cache) as part:
-                with open(part, "wb") as h:
-                    h.write(json.dumps(kepala, separators=(",", ":")).encode() + b"\n")
-                    h.writelines(isi)
+            tulis_biner(f_cache, kepala, isi)
         except OSError:
             pass
     return ak, ab, ap
@@ -150,8 +126,7 @@ def _katalog():
 
 def _wafat(sid):
     """Tahun wafat pengarang, atau None kalau tidak tercatat."""
-    w = _katalog().get(sid, {}).get("main_author_death_hijri")
-    return w if isinstance(w, int) and 0 < w < WAFAT_MAKS else None
+    return shamela.tahun_wafat_sah(_katalog().get(sid, {}).get("main_author_death_hijri"))
 
 
 def _urut(sid):
@@ -352,7 +327,7 @@ def takhrij(sid, juz, hal):
     kitab hadits lain yang dicakup layanan Shamela. Edisi yang tidak ditunjuk tabel (mis. 1727) dijembatani lewat nomor ke
     edisi yang ditunjuk (mis. 711), yang harus sudah diunduh. Kembalikan jumlah hadits yang punya data takhrij."""
     sid, juz = shamela.nomor_kitab(sid), angka(juz)
-    shamela.info(sid)  # belum diunduh -> pesan yang jelas
+    shamela.wajib_ada(sid)  # belum diunduh -> pesan yang jelas
     halaman = _rentang(hal)
     if halaman is None or halaman.stop - halaman.start > HALAMAN_MAKS:
         raise SystemExit(f"Halaman ditulis angka (mis. 31) atau rentang awal-akhir paling banyak {HALAMAN_MAKS} halaman (mis. 31-32), bukan «{hal}».")
@@ -621,7 +596,7 @@ def rawi(*a):
     Kembalikan jumlah rawi yang dicetak."""
     if len(a) == 3:
         sid = shamela.nomor_kitab(a[0])
-        shamela.info(sid)
+        shamela.wajib_ada(sid)
         juz, hal = angka(a[1]), angka(a[2])
         sanad, rekaman, jembatan = _rawi_halaman(sid, juz, hal)
         if not rekaman:
@@ -726,7 +701,7 @@ def akar(sid, akar_):
     sendiri. Untuk menemukan istilah yang tidak tertangkap frasa atau `--potongan` («الشفيع» untuk akar شفع).
     Kembalikan jumlah kata yang cocok."""
     sid = shamela.nomor_kitab(sid)
-    shamela.info(sid)
+    shamela.wajib_ada(sid)
     a = norma.norm(str(akar_).translate(HAMZAH_AKAR)).replace(" ", "")
     if not 2 <= len(a) <= 5 or not re.fullmatch(r"[ء-ي]+", a):
         raise SystemExit("Tulis akarnya dengan 2-5 huruf Arab tanpa spasi, mis. " + perintah(f'akar {sid} "شفع"'))

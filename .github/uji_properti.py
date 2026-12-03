@@ -452,7 +452,7 @@ class DrafPustaka(unittest.TestCase):
 
     def draf(self, penerbit):
         self.meta.update(betaka_text=f"الكتاب: رسالة في القضاء والقدر\rالناشر: {penerbit}\rالطبعة: الأولى، ١٤٢٣هـ",
-                         main_author_name_ar="", death_year_hijri=None)
+                         main_author_name_ar="", main_author_death_hijri=None)
         self.meta_p.write_text(json.dumps(self.meta, ensure_ascii=False), encoding="utf8")
         r = bahts(AKAR, "pustaka", "draf", batas=120)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
