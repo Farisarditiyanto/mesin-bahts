@@ -6,6 +6,7 @@ Rincian rilis lama yang diringkas ada di [rilis GitHub](https://github.com/Faris
 
 ## Belum dirilis
 
+- Perbaikan: rujukan surat `[المؤمنون: …]` dan `[الرحمن: …]` tidak lagi terpotong kata «من» di `ayat_sama`, dan kutipan «بتصرف» berayat `{Q:}` pada halaman kitab panjang (>3000 huruf) tidak lagi gagal palsu.
 - Perbaikan: `rakit` kini memisahkan setiap pasangan tabel berurutan (`#J`, `#N`, `#P`, `#E` bertag) agar tidak digabung Word, melaporkan nama skrip `.ps1` asli saat galat, mempertahankan catatan Word yatim yang gagal dihentikan, dan mencoba ulang kunci rakit bila berbenturan sesaat dengan `tahap`.
 - Perbaikan: `tanda` kini mencetak seluruh daftar profil `@format` langsung dari `mesin/format.json` (termasuk `dalil` dan seri `tatbiqi`), dan penunjuk antar-dokumen yang menunjuk judul bagian lama diperbaiki serta dijaga `uji_dok.py`.
 - Perbaikan: `pustaka` kini membaca tahun wafat pengarang dari `main_author_death_hijri` Shamela (mengembalikan tahun wafat yang sebelumnya kosong di ratusan kitab); `takhrij`/`rawi`/`akar` memberi pesan «belum diunduh» pada kitab setengah terunduh; `turath`/`scan`/`ambil`/`dirasat`/`dirasat-cek`/`waqfeya` menolak jawaban HTML/gzip rusak/terputus tanpa Traceback; `edisi <sid>` tanpa katalog menyuruh `siapkan`; `dirasat` tidak lagi menggandakan `%2F` di DOI.

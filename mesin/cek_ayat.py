@@ -62,13 +62,31 @@ def rujukan_ayat(isi):
     return nama, angka.translate(ANGKA_LATIN)
 
 
-def mirip_ayat(spec, teks):
-    """Teks kitab (tanpa tanda ﴿﴾) memuat sepotong ayat {Q:spec}: sama paling sedikit 10 huruf `padat` berturut-turut."""
-    b = norma.padat(teks)
-    if not b or len(b) > 3000:
+# kata pengantar di dalam rujukan surat [من سورة الرحمن: ١] (setelah `norma.norm`): dibuang sebagai kata utuh
+# supaya «من» tidak memotong nama surat seperti «المؤمنون» atau «الرحمن»
+_KATA_RUJUKAN_AYAT = re.compile(r"(?<![ء-ي])(?:سوره|الايه|الايات|ايه|من)(?![ء-ي])")
+
+
+def _ada_potongan(a, b, n):
+    """Apakah b memuat potongan berurutan dari a sepanjang paling sedikit min(n, len(a), len(b)) huruf."""
+    if not a or not b:
         return False
-    return any(difflib.SequenceMatcher(None, a, b, autojunk=False).find_longest_match(0, len(a), 0, len(b)).size
-               >= min(10, len(a)) for a in bentuk_ayat(ayat(spec)[0]))
+    k = min(n, len(a), len(b))
+    return any(a[i:i + k] in b for i in range(len(a) - k + 1))
+
+
+def mirip_ayat(spec, teks, *, batas=3000):
+    """Teks kitab (tanpa tanda ﴿﴾) memuat sepotong ayat {Q:spec}: sama paling sedikit 10 huruf `padat` berturut-turut.
+    `batas=None` dipakai `cek_tasarruf` pada halaman panjang (>3000 huruf) dan hanya meloloskan ayat >= 10 huruf."""
+    b = norma.padat(teks)
+    if not b or (batas is not None and len(b) > batas):
+        return False
+    panjang = len(b) > 3000
+    return any(
+        (k := min(10, len(a))) <= len(b) and (not panjang or k >= 10)
+        and any(a[i:i + k] in b for i in range(len(a) - k + 1))
+        for a in bentuk_ayat(ayat(spec)[0])
+    )
 
 
 def ayat_sama(spec, antara, rujukan):
@@ -77,11 +95,10 @@ def ayat_sama(spec, antara, rujukan):
     kalau ayat bertanda di kitab lebih mirip dengan potongan ayat lain. Teks = lolos dengan perhatian itu."""
     lepas_al = lambda s: s[2:] if s.startswith("ال") and len(s) > 3 else s
     surat = {lepas_al(norma.padat(SURAH[int(x.split(":")[0]) - 1])) for x in spec}
-    nama = [lepas_al(norma.padat(re.sub(r"سورة|الآية|الآيات|آية|من", " ", x))) for x in rujukan]
+    nama = [lepas_al(norma.BUKAN_ABJAD.sub("", _KATA_RUJUKAN_AYAT.sub(" ", norma.norm(x)))) for x in rujukan]
     if any(n and any(n == t or (len(t) >= 3 and len(n) >= 3 and (n in t or t in n)) for t in surat) for n in nama):
         return True
-    sama = lambda a, b, n: b and len(b) <= 3000 and difflib.SequenceMatcher(None, a, b, autojunk=False).find_longest_match(
-        0, len(a), 0, len(b)).size >= min(n, len(a), len(b))
+    sama = lambda a, b, n: bool(b) and len(b) <= 3000 and _ada_potongan(a, b, n)
     tanda = [m.group()[1:-1] for m in AYAT_KITAB.finditer(antara)]
     kalah = False
     for teks in tanda:
