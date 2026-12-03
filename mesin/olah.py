@@ -1487,9 +1487,9 @@ def _cek_bentuk(ctx):
                              f"__judul__. data cetak» (seperti muallif; `pustaka <folder>` menyusunnya): «{t[:40]}» tanpa __judul__")
     if not meta["berkas"]:
         meta["berkas"] = folder.name
-    if re.search(r'[<>:"/\\|?*\x00-\x1f]', meta["berkas"]):
+    if produk.HURUF_TERLARANG_BERKAS.search(meta["berkas"]):
         galat.append(di("@berkas") + f"@berkas: «{meta['berkas']}»: nama berkas tidak boleh memuat : / \\ ? * < > | \" atau karakter kontrol")
-    elif re.fullmatch(r"(?i:CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|COM[1-9¹²³]|LPT[1-9¹²³]) *(?:\..*)?", meta["berkas"]):
+    elif produk.PERANGKAT_WINDOWS.fullmatch(meta["berkas"]):
         galat.append(di("@berkas") + f"@berkas: «{meta['berkas']}»: nama perangkat Windows tidak bisa dipakai sebagai nama hasil")
 
 
@@ -2090,6 +2090,64 @@ def judul_berjalan(blok, kepala_mulai):
     return {str(i): b["judul"] for i, b in enumerate(blok[:i_r]) if b["k"] in JUDUL_BAB and i >= (kepala_mulai or 0)}
 
 
+def _pengantar(b):
+    if not b or b["k"] != "P":
+        return False
+    tk = [r for r in b.get("runs", ()) if r.get("t") is not None and r["t"].strip()]
+    return bool(tk) and (tk[-1]["t"].rstrip().endswith(":") or all(r.get("b") for r in tk))
+
+
+def _blok_tempel(blok, ihda):
+    """Indeks blok (#P biasa, #-, #V) yang menempel ke paragraf sesudahnya (KeepWithNext)."""
+    def menempel(j):
+        nx = blok[j + 1] if j + 1 < len(blok) else None
+        if not nx or nx["k"] in ("K", "F", "B", "M", "H", "R"):
+            return False
+        nx2 = blok[j + 2] if j + 2 < len(blok) else None
+        return not (_pengantar(nx) and _pengantar(nx2))
+
+    out = []
+    for i, b in enumerate(blok):
+        if b["k"] == "V":
+            nx = blok[i + 1] if i + 1 < len(blok) else None
+            if menempel(i) and nx and nx["k"] != "V" and not _pengantar(nx):
+                out.append(i)
+        elif b["k"] == "P" and not (b.get("kotak") or b.get("paralel") is not None or b.get("kutipan_blok")
+                                    or b.get("qr") or str(i) in ihda):
+            if _pengantar(b) and menempel(i):
+                out.append(i)
+    return out
+
+
+def _fihris_ayat(daftar_ayat):
+    """Daftar ayat unik untuk فهرس الآيات, urut mushaf, lengkap dengan potongan 4/5 kata (`pot`)."""
+    ay = {}
+    for a in daftar_ayat:
+        s = int(a["s"])
+        kunci = f"{s:03d}:{a['a']}"
+        if kunci not in ay:
+            ay[kunci] = {"t": a["t"], "surah": a["surah"], "a": a["a"], "bm": [a["k"]],
+                         "s": s, "n": int(str(a["a"]).split("-", 1)[0])}
+        else:
+            ay[kunci]["bm"].append(a["k"])
+            if len(a["t"]) > len(ay[kunci]["t"]):
+                ay[kunci]["t"] = a["t"]
+    urut = sorted(ay.values(), key=lambda x: (x["s"], x["n"]))
+    for x in urut:
+        kata = x["t"].split(" ")
+        nk = 5 if len(kata) > 5 and len(kata[3]) <= 3 else 4
+        x["pot"] = (" ".join(kata[:nk]) + " ...") if len(kata) > nk else x["t"]
+    return urut
+
+
+def _tahun_cetak(tahun):
+    if not tahun:
+        return ""
+    if m := re.fullmatch(r"\s*(\S+?)\s*[-–]\s*(\S+?)\s*", tahun):
+        return f"{m[1]}هـ – {m[2]}م"
+    return f"{tahun} هـ"
+
+
 def rencana_cetak(d):
     """Rencana cetak bahan `d`: tiap keputusan «apa yang dicetak dan di mana» sebagai nilai jadi. rakit.ps1 hanya
     membacanya (di sana tidak ada aturan, bawaan, atau pengurai @data sendiri); perkiraan_halaman juga. Seluruhnya
@@ -2139,10 +2197,24 @@ def rencana_cetak(d):
     kepala_mulai, bagian = batas_kepala(blok, awal_isi, bagian)
     if meta.get("kepala_letak") == "semua":  # kepala juga di halaman depan dan belakang (seperti mesin sebelum 14.1.0)
         kepala_mulai, bagian = None, [{k: v for k, v in b.items() if k != "belakang"} for b in bagian]
+    ihda = _jarak_ihda(blok, fmt) if meta.get("ihda") == "tengah" else {}
+    musyrif = _isi(meta, "musyrif")
     return {"format": fmt, "sampul": sampul,
+            "hindi": meta.get("angka") == "hindi",
             "kepala": "templat" if meta.get("templat") else meta.get("kepala"),  # bentuknya: mesin/kepala.ps1
+            "kepala_judul": meta.get("kepala_judul") or judul,
             "kepala_mulai": kepala_mulai,
             "judul_berjalan": judul_berjalan(blok, kepala_mulai) if meta.get("kepala") in KEPALA_BERJALAN else {},
+            "maudhuat_titik": meta.get("maudhuat") == "titik",
+            "pustaka_muallif": meta.get("pustaka_gaya") == "muallif",
+            "pustaka_butir": meta.get("pustaka_gaya") == "butir",
+            "fihris_sambung": meta.get("fihris") == "sambung",
+            "rujuk_halaman": meta.get("rujukan_ulang") == "halaman",
+            "musyrif": musyrif, "jabatan": _isi(meta, "jabatan") if musyrif else "",
+            "jenis": _isi(meta, "jenis"), "nim": _isi(meta, "nim"), "sifat": _isi(meta, "sifat"),
+            "thalibah": meta.get("thalibah") == "ya",
+            "qism": "\x0b".join(re.split(r"\s*//\s*", meta["qism"])) if meta.get("qism") else "",
+            "tahun_cetak": _tahun_cetak(meta.get("tahun", "")),
             # baris المصادر tanpa huruf Arab dicetak kiri-ke-kanan (rata kiri), nomornya tetap di kanan
             "pustaka_ltr": [pustaka_asing(p) for p in d.get("pustaka", [])],
             "logo_berwarna": sampul == "qism" and not buang_sampul and meta.get("logo") == "berwarna",
@@ -2164,10 +2236,12 @@ def rencana_cetak(d):
             # @pustaka_gaya: judul_tebal/butir: baris المصادر yang tercetak (urutannya = d["pustaka"], urut judul)
             "pustaka_tebal": [pustaka_judul_tebal(p) for p in d.get("pustaka", [])]
             if meta.get("pustaka_gaya") in PUSTAKA_JUDUL_DULU else None,
-            "ihda": _jarak_ihda(blok, fmt) if meta.get("ihda") == "tengah" else {},
+            "ihda": ihda,
             "jarak_sub": _jarak_sub(blok, fmt),
             "mufradat": baris_mufradat(blok),
+            "tempel": _blok_tempel(blok, ihda),
             "sel_angka": sel_angka(blok),
+            "fihris_ayat": _fihris_ayat(d.get("ayat", [])),
             "mulakhas": {
                 "spasi": [i for i, _ in mulakhas],
                 "berjarak": [i for i, j in mulakhas if not MULAKHAS_ASING.search(j)],

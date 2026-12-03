@@ -4,18 +4,13 @@
 # ditulis di Pasang-Kepala saja (kotak dan @templat: kepala dari berkas Word, disalin rakit.ps1). Ukuran dari profil
 # @format: ukuran_kepala (teks dan nomor), garis_catatan (cm).
 #
-# @kepala: klasik: huruf judul dan nomor (bawaan Windows; huruf lain = pasang dulu di tiap komputer yang merakit), dan
-# naik = pt garis dinaikkan supaya tepat di tengah angka huruf nomor (tinggi coretan beda tiap huruf; diukur dari PDF:
-# Traditional Arabic, Arabic Typesetting, Sakkal Majalla 0; Simplified Arabic 1). Nomor berhuruf Amiri, Noto Naskh
-# Arabic, atau Aldhabi tercetak 0123, bukan ٠١٢٣: huruf itu hanya untuk judul
 # Huruf semua tulisan kepala halaman = huruf kepala_kotak.docx (Sakkal Majalla, bawaan Windows): judul dan nomor tiap
 # @kepala bertulisan (klasik, bintang, bagian, bagian_hias, bergantian) seragam dengan kotak. Nomor di kaki tetap huruf profil
 $HURUF_KEPALA = 'Sakkal Majalla'
 # seperti kepala_kotak.docx: Sakkal Majalla hanya huruf teks kanan-ke-kiri (NameBi); huruf Latin tetap huruf profil. Nama
 # Latin Sakkal Majalla membuat nomor halaman (field PAGE) tercetak 0123 walau run-nya kanan-ke-kiri (diuji di Word)
-# Tebal juga seperti kotak (semua tulisannya tebal); $tebal diabaikan, tetap ditulis pemanggil supaya bentuk tiap kepala terbaca
-function Huruf-Kepala($font, $ukuran, $tebal) { Huruf $font $TA $ukuran 1; $font.NameBi = $HURUF_KEPALA }
-$KLASIK = @{ judul = $HURUF_KEPALA; nomor = $HURUF_KEPALA; naik = 0 }
+# Tebal juga seperti kotak (semua tulisan kepala halaman tebal)
+function Huruf-Kepala($font, $ukuran) { Huruf $font $TA $ukuran 1; $font.NameBi = $HURUF_KEPALA }
 
 # Di paragraf kanan-ke-kiri Word membaca perataan dan posisi tab dari kanan: Alignment 0 = rata kanan, tab 2 (rata
 # «kanan») di posisi selebar bidang teks = ujung kirinya tepat di tepi kiri. LeftIndent = sisi kanan.
@@ -41,16 +36,16 @@ function HF-Baru($hf, $rata = 0) {
 # rentang kosong tepat sebelum tanda paragraf akhir kepala/kaki: tempat teks berikutnya
 function HF-Ujung($hf) { $r = $hf.Range; $r.Collapse(0); return $r }   # Word menaruhnya sebelum tanda paragraf akhir
 
-function HF-Teks($hf, $teks, $tebal = 0, $ukuran = $FMT.ukuran_kepala, $huruf = $HURUF_KEPALA) {
+function HF-Teks($hf, $teks, $ukuran = $FMT.ukuran_kepala, $huruf = $HURUF_KEPALA) {
     $r = HF-Ujung $hf; $r.InsertAfter($teks)
-    if ($huruf -eq $HURUF_KEPALA) { Huruf-Kepala $r.Font ([single]$ukuran) $tebal } else { Huruf $r.Font $huruf ([single]$ukuran) $tebal }
+    if ($huruf -eq $HURUF_KEPALA) { Huruf-Kepala $r.Font ([single]$ukuran) } else { Huruf $r.Font $huruf ([single]$ukuran) 0 }
 }
 
 # $kode: 'PAGE' atau field lain
-function HF-Field($hf, $kode, $tebal = 0, $ukuran = $FMT.ukuran_kepala, $huruf = $HURUF_KEPALA) {
+function HF-Field($hf, $kode, $ukuran = $FMT.ukuran_kepala, $huruf = $HURUF_KEPALA) {
     $f = $hf.Range.Fields.Add((HF-Ujung $hf), -1, $kode, $false)   # -1 = wdFieldEmpty: jenisnya dari kodenya
     $r = $hf.Range.Duplicate; $r.SetRange($f.Code.Start - 1, $f.Result.End + 1)
-    if ($huruf -eq $HURUF_KEPALA) { Huruf-Kepala $r.Font ([single]$ukuran) $tebal } else { Huruf $r.Font $huruf ([single]$ukuran) $tebal }
+    if ($huruf -eq $HURUF_KEPALA) { Huruf-Kepala $r.Font ([single]$ukuran) } else { Huruf $r.Font $huruf ([single]$ukuran) 0 }
 }
 
 # { IF { = { PAGE } - INT({ PAGE } / 2) * 2 } = 1 "$ganjil" "$genap" }: halaman ganjil $ganjil (judul bagian berjalan),
@@ -70,7 +65,7 @@ function HF-GanjilGenap($hf, $ganjil, $genap) {
     }
     $sisa = Tanam $luar '@M' '= @P - INT(@P / 2) * 2'
     [void](Tanam $sisa '@P' 'PAGE'); [void](Tanam $sisa '@P' 'PAGE')
-    $r = $hf.Range.Duplicate; $r.SetRange($luar.Code.Start - 1, $luar.Result.End + 1); Huruf-Kepala $r.Font ([single]$FMT.ukuran_kepala) 0
+    $r = $hf.Range.Duplicate; $r.SetRange($luar.Code.Start - 1, $luar.Result.End + 1); Huruf-Kepala $r.Font ([single]$FMT.ukuran_kepala)
     [void]$luar.Update()
 }
 
@@ -89,13 +84,13 @@ function HF-Tab($hf, $lebar, $rata, $isi = 0, $geser = 0) {
 # tinggi baris paragraf kepala dipastikan (pt), supaya hiasan/bintang bisa diletakkan tepat terhadapnya
 function HF-Tinggi($hf, $pt) { $pf = $hf.Range.ParagraphFormat; $pf.LineSpacingRule = 4; $pf.LineSpacing = [single]$pt }
 
-# pedoman: nomor halaman di tengah bawah, huruf dan ukuran sama dengan matan; $kiri/$kanan mengapit nomornya («- ١٢ -»)
+# pedoman: nomor halaman di tengah bawah, huruf dan ukuran sama dengan matan; $apit mengapit nomornya («- ١٢ -»)
 function KakiNomor($kaki, $apit = '') {
     HF-Baru $kaki 1
     Huruf $kaki.Range.Font $TA $uMatan 0
-    if ($apit) { HF-Teks $kaki "$apit " 0 $uMatan $TA }
-    HF-Field $kaki 'PAGE' 0 $uMatan $TA
-    if ($apit) { HF-Teks $kaki " $apit" 0 $uMatan $TA }
+    if ($apit) { HF-Teks $kaki "$apit " $uMatan $TA }
+    HF-Field $kaki 'PAGE' $uMatan $TA
+    if ($apit) { HF-Teks $kaki " $apit" $uMatan $TA }
 }
 
 # hiasan kitab terbuka di bawah lengkung (mesin/hias_kitab.png, isinya putih menutup garis) di tengah garis kepala.
@@ -135,19 +130,18 @@ function Pasang-Kepala($sec, $jenis, $judul, $berjalan = '') {
     HF-Baru $hd; HF-Baru $ft
     switch ($jenis) {
         'klasik' {                                       # judul — garis memanjang — nomor di pojok kiri, sebesar judul
-            # garis = coretan (StrikeThrough) pada tab berhuruf nomor: Word menggambarnya utuh selebar tab, di tinggi
-            # coretan huruf itu (+ $KLASIK.naik) = tengah angka. Bukan garis penghubung tab (TabLeader): itu deretan
-            # «_» selebar ±0,2 cm yang ujungnya meloncat per «_» (kadang menempel judul). Bukan garis bawah tab: Word
-            # menggambarnya di garis dasar walau tabnya dinaikkan. Celah ±0,35 cm di kedua ujung = spasi yang
-            # dilebarkan (Font.Spacing, pt; diukur di PDF). Teks sisipan mewarisi format sebelumnya (dulu nomor ikut
-            # naik bersama tab, jadi garis tetap di bawah tengah angka):
-            # coretan, kenaikan, dan pelebaran dikembalikan nol sesudahnya (pelebaran di angka nomor = celah antarangka)
+            # garis = coretan (StrikeThrough) pada tab berhuruf kepala: Word menggambarnya utuh selebar tab, di tinggi
+            # coretan huruf itu = tengah angka (Sakkal Majalla tanpa geser tegak). Bukan garis penghubung tab (TabLeader):
+            # itu deretan «_» selebar ±0,2 cm yang ujungnya meloncat per «_» (kadang menempel judul). Bukan garis bawah tab:
+            # Word menggambarnya di garis dasar walau tabnya dinaikkan. Celah ±0,35 cm di kedua ujung = spasi yang dilebarkan
+            # (Font.Spacing, pt; diukur di PDF). Teks sisipan mewarisi format sebelumnya, jadi coretan dan pelebaran
+            # dikembalikan nol sesudahnya (pelebaran di angka nomor = celah antarangka)
             HF-Tab $hd $lebar 2
-            HF-Teks $hd "$judul " 0 $u $KLASIK.judul; $hd.Range.Characters.Last.Previous(1).Font.Spacing = 7
-            $r = HF-Ujung $hd; $r.InsertAfter("`t"); Huruf-Kepala $r.Font $u 0
-            $r.Font.Spacing = 0; $r.Font.StrikeThrough = 1; $r.Font.Position = [int]$KLASIK.naik
-            $r = HF-Ujung $hd; $r.InsertAfter(' '); $r.Font.StrikeThrough = 0; $r.Font.Position = 0; $r.Font.Spacing = 6
-            HF-Field $hd 'PAGE' 0 $u $KLASIK.nomor
+            HF-Teks $hd "$judul " $u; $hd.Range.Characters.Last.Previous(1).Font.Spacing = 7
+            $r = HF-Ujung $hd; $r.InsertAfter("`t"); Huruf-Kepala $r.Font $u
+            $r.Font.Spacing = 0; $r.Font.StrikeThrough = 1
+            $r = HF-Ujung $hd; $r.InsertAfter(' '); $r.Font.StrikeThrough = 0; $r.Font.Spacing = 6
+            HF-Field $hd 'PAGE' $u
             $f = $hd.Range.Fields(1); $r = $hd.Range.Duplicate; $r.SetRange($f.Code.Start - 1, $f.Result.End + 1); $r.Font.Spacing = 0
         }
         { $_ -in 'bagian', 'bagian_hias' } {             # judul bagian berjalan tebal kanan, nomor kiri, garis penuh
@@ -156,13 +150,13 @@ function Pasang-Kepala($sec, $jenis, $judul, $berjalan = '') {
             # hiasan dipasang selagi paragraf kepala masih kosong: sesudah tab dan nomor, Top gambar ditolak Word
             # («Parameter value was out of acceptable range») kalau paragrafnya diawali tab (judul berjalan kosong)
             if ($jenis -eq 'bagian_hias') { Hias-Kitab $hd $t }
-            if ($berjalan) { HF-Teks $hd $berjalan 1 }; HF-Teks $hd "`t"; HF-Field $hd 'PAGE'
+            if ($berjalan) { HF-Teks $hd $berjalan }; HF-Teks $hd "`t"; HF-Field $hd 'PAGE'
         }
         'bintang' {                                      # judul kanan, nomor di dalam bintang di pojok kiri, garis tebal-tipis
             # bintang setinggi baris judul, nomornya sedikit lebih kecil daripada judul supaya tiga angka tetap di dalamnya
             $t = [Math]::Round($u * 1.6); $bintang = [single]($u * 1.5); $pusat = $bintang / 2 + 1; $uNo = $u - 2
             HF-Tinggi $hd $t; HF-Tab $hd $lebar 1 0 $pusat   # 1 = tab tengah: nomor berapa pun lebarnya tetap di pusat bintang
-            HF-Teks $hd "$judul`t"; HF-Field $hd 'PAGE' 1 $uNo
+            HF-Teks $hd "$judul`t"; HF-Field $hd 'PAGE' $uNo
             # pusat angka: garis dasar baris setinggi tepat $t ±0,82 $t di bawah atas paragraf, angka Arab ±0,7 ukurannya
             # (diukur di PDF); bintang dipusatkan ke situ, bukan ke tengah baris yang lebih tinggi daripada angkanya
             $tengah = $t * 0.82 - $uNo * 0.35
@@ -192,7 +186,7 @@ function Ganti-Berjalan($sec, $jenis, $judul, $berjalan) {
     $hd = $sec.Headers(1)
     $i = $hd.Range.Text.IndexOf("`t")
     $r = $hd.Range.Duplicate; $r.SetRange($hd.Range.Start, $hd.Range.Start + [Math]::Max($i, 0))
-    $r.Text = $berjalan; Huruf-Kepala $r.Font ([single]$FMT.ukuran_kepala) 1
+    $r.Text = $berjalan; Huruf-Kepala $r.Font ([single]$FMT.ukuran_kepala)
 }
 
 # judul bahts di kepala (klasik, bintang, kotak) yang tidak muat satu baris mendorong nomor halaman keluar dari tempatnya
@@ -220,7 +214,7 @@ function Periksa-Berjalan($jenis, $judul, $bahts, $lebar) {
         if ($jenis -eq 'bergantian') { $daftar += @{ t = $bahts; nama = 'judul bahts (halaman genap)' } }
         foreach ($j in $daftar) {
             $r = $uji.Range(0, $uji.Content.End - 1); $r.Text = [string]$j.t
-            Huruf-Kepala $r.Font ([single]$FMT.ukuran_kepala) ([int]($jenis -ne 'bergantian'))
+            Huruf-Kepala $r.Font ([single]$FMT.ukuran_kepala)
             $baris = $uji.Paragraphs(1).Range.ComputeStatistics(1)   # 1 = wdStatisticLines
             if ($baris -gt 1) {
                 $jalan = if ($j.nama -like 'judul bahts*') { 'tulis judul pendeknya di @kepala_judul' } else { 'pendekkan judul itu di naskah, atau pilih @kepala lain' }

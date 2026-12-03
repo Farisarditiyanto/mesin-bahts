@@ -1,6 +1,6 @@
 ﻿# SPDX-License-Identifier: AGPL-3.0-or-later
 # Rakit <Hasil>\<berkas>.docx + .pdf dari bahan JSON -Build (hasil olah.py), memakai Word asli (COM).
-# Dipanggil oleh rakit.py, yang menentukan semua jalur di luar <Hasil>\<berkas>; jangan dijalankan langsung.
+# Dipanggil oleh rakit.py, yang menentukan semua jalur di luar <Hasil>\<berkas> (kecuali $CATATAN_WORD); jangan dijalankan langsung.
 param([Parameter(Mandatory)][string]$Build, [Parameter(Mandatory)][string]$Hasil, [Parameter(Mandatory)][string]$Laporan,
       [Parameter(Mandatory)][string]$PdfKhulasah, [Parameter(Mandatory)][string]$Kunci, [Parameter(Mandatory)][string]$Galat)
 $ErrorActionPreference = 'Stop'
@@ -14,7 +14,8 @@ if ([Console]::IsOutputRedirected) {
 # Galat yang menghentikan skrip ini ditulis juga ke -Galat (UTF-8): rakit.py mengutipnya di pesan GAGAL, karena layar
 # bisa dipotong pemanggil (tail/grep) dan huruf Arabnya rusak lewat pipa. Tanpa berkas itu = PowerShell dimatikan dari luar.
 trap {
-    [IO.File]::WriteAllText($Galat, "$($_.Exception.Message) (rakit.ps1 baris $($_.InvocationInfo.ScriptLineNumber))", (New-Object Text.UTF8Encoding $false))
+    $berkasGalat = if ($_.InvocationInfo.ScriptName) { Split-Path -Leaf $_.InvocationInfo.ScriptName } else { 'rakit.ps1' }
+    [IO.File]::WriteAllText($Galat, "$($_.Exception.Message) ($berkasGalat baris $($_.InvocationInfo.ScriptLineNumber))", (New-Object Text.UTF8Encoding $false))
     break
 }
 $dir = $PSScriptRoot
@@ -38,13 +39,13 @@ $uTabel = [single][Math]::Ceiling(($uMatan + $uCatatan) / 2)   # sel #J: di anta
 $uKutipan = [single]$FMT.ukuran_kutipan; $tepiKutipan = [single]$FMT.tepi_kutipan   # #Q: ukuran huruf dan jorok kanan-kiri (cm)
 $uLatin = [single]$FMT.latin                          # paragraf #L (Times New Roman); judul «#L **…**» 2 poin lebih besar. Times sebesar matan Arab tampak jauh lebih besar dan Abstract luber
 $ULANG = if ($FMT.catatan_ulang_tiap_halaman) { 2 } else { 0 }   # nomor catatan kaki: 2 = mulai ulang tiap halaman, 0 = bersambung
-$SPASI = [single]$FMT.spasi                              # jarak baris matan dan judul (kali satu baris); catatan kaki dan فهرس tetap satu spasi
+$SPASI = [single]$FMT.spasi                              # jarak baris matan dan judul (kali satu baris); catatan kaki dan tabel فهرس tetap satu spasi
 $MULAKHAS_JARAK = [bool]$FMT.mulakhas_berjarak   # paragraf di bawah #K الملخص/ملخص البحث: berjarak 6 pt, tanpa awal alinea menjorok
 $SPASI_MULAKHAS = [single]$FMT.spasi_mulakhas            # jarak baris bagian #K الملخص… (termasuk الملخص باللغة الأجنبية)
 $spasiAktif = $SPASI
 # @angka hindi: teks naskah sudah diubah olah.py; nomor yang dihitung di sini (فهرس, المصادر, {P:}) diubah Angka;
 # nomor halaman dicetak Word menurut Options.ArabicNumeral (gaya nomor Word «Hindi» = angka India २, bukan ٢)
-$HINDI = $M.angka -eq 'hindi'
+$HINDI = [bool]$RENCANA.hindi
 function Angka($s) {
     $s = [string]$s
     if (-not $HINDI) { return $s }
@@ -56,29 +57,29 @@ function Huruf($font, $nama, $ukuran, $tebal) {
     if ($null -ne $ukuran) { $font.Size = [single]$ukuran; $font.SizeBi = [single]$ukuran }
     if ($null -ne $tebal) { $font.Bold = [int]$tebal; $font.BoldBi = [int]$tebal }
 }
-$JUDUL = $M.judul; $NAMA = $M.nama; $NIM = $M.nim
+$JUDUL = $M.judul; $NAMA = $M.nama; $NIM = [string]$RENCANA.nim
 # judul sampul «… - …» sudah dipecah olah.rencana_cetak: bagian sesudah « - » jadi baris kedua yang lebih kecil (kepala halaman tetap judul utuh)
 $JUDUL1 = [string]$RENCANA.judul_sampul[0]; $JUDUL2 = [string]$RENCANA.judul_sampul[1]
-$MUSYRIF = if ($M.musyrif -and $M.musyrif -ne '-') { [string]$M.musyrif } else { '' }
-$JABATAN = if ($MUSYRIF -and $M.jabatan -and $M.jabatan -ne '-') { [string]$M.jabatan } else { '' }
-# tahun sampul (qism, jakarta, tengah). Bawaan = tahun hijriah saat tahun ajaran mulai (1 Agustus): satu tahun ajaran
-# tetap satu tahun walau 1 Muharram lewat di tengahnya (Juni 2027 = 1449, tahun ajarannya masih 1448)
-$awalAjaran = [datetime]::new((Get-Date).Year, 8, 1); if ((Get-Date) -lt $awalAjaran) { $awalAjaran = $awalAjaran.AddYears(-1) }
-$TAHUN = if ($M.tahun) { [string]$M.tahun } else { Angka ([Globalization.UmAlQuraCalendar]::new().GetYear($awalAjaran)) }
-# @tahun «١٤٤٨ - ٢٠٢٦» (hijriah - masehi) = «١٤٤٨هـ – ٢٠٢٦م»; satu tahun = «١٤٤٨ هـ» seperti model
-$TAHUN_CETAK = if ($TAHUN -match '^\s*(\S+?)\s*[-–]\s*(\S+?)\s*$') { "$($Matches[1])هـ – $($Matches[2])م" } else { "$TAHUN هـ" }
-$JENIS_BAGIAN = @($RENCANA.bagian | ForEach-Object { $_.jenis })   # المصادر dan فهرس yang dicetak (olah.bagian_akhir)
-$adaTo = $JENIS_BAGIAN -contains 'maudhuat'
+$MUSYRIF = [string]$RENCANA.musyrif; $JABATAN = [string]$RENCANA.jabatan
+$JENIS = [string]$RENCANA.jenis; $SIFAT = [string]$RENCANA.sifat; $QISM = [string]$RENCANA.qism
+$THALIBAH = [bool]$RENCANA.thalibah
+# tahun sampul (qism, jakarta, tengah). @tahun sudah diformat olah.rencana_cetak; bila kosong, bawaan = tahun hijriah
+# saat tahun ajaran mulai (1 Agustus): satu tahun ajaran tetap satu tahun walau 1 Muharram lewat di tengahnya
+$TAHUN_CETAK = [string]$RENCANA.tahun_cetak
+if (-not $TAHUN_CETAK) {
+    $awalAjaran = [datetime]::new((Get-Date).Year, 8, 1); if ((Get-Date) -lt $awalAjaran) { $awalAjaran = $awalAjaran.AddYears(-1) }
+    $TAHUN_CETAK = "$(Angka ([Globalization.UmAlQuraCalendar]::new().GetYear($awalAjaran))) هـ"
+}
 $ABJAD = [bool]$RENCANA.abjad            # @nomor: halaman sebelum judul $RENCANA.nomor_satu bernomor huruf, mulai judul itu ١، ٢، ٣
 # tata letak yang bisa dicampur (olah.GAYA, @model): tiap bagian memilih bentuknya sendiri
 $KEPALA = [string]$RENCANA.kepala         # bentuk kepala/kaki halaman isi (kepala.ps1); kotak dan templat = kepala dari berkas Word
-$JUDUL_KEPALA = if ($M.kepala_judul) { [string]$M.kepala_judul } else { $JUDUL }
-$TO_TITIK = $M.maudhuat -eq 'titik'        # فهرس الموضوعات bertitik-titik tanpa tabel
-$PUSTAKA_MUALLIF = $M.pustaka_gaya -eq 'muallif'   # القرآن الكريم bernomor; **…** tebal, __…__ miring
+$JUDUL_KEPALA = [string]$RENCANA.kepala_judul
+$TO_TITIK = [bool]$RENCANA.maudhuat_titik        # فهرس الموضوعات bertitik-titik tanpa tabel
+$PUSTAKA_MUALLIF = [bool]$RENCANA.pustaka_muallif   # القرآن الكريم bernomor; **…** tebal, __…__ miring
 # @pustaka_gaya: judul_tebal/butir: baris tercetak «**judul**. لفلان …» (@($null) = satu butir kosong, bukan kosong).
 # @() di luar if: hasil if dibuka PowerShell, jadi satu butir saja jadi teks dan [0] = huruf pertamanya
 $PUSTAKA_TEBAL = @(if ($RENCANA.pustaka_tebal) { $RENCANA.pustaka_tebal })
-$PUSTAKA_BUTIR = $M.pustaka_gaya -eq 'butir'      # «•» di kolom nomor, tanpa nomor
+$PUSTAKA_BUTIR = [bool]$RENCANA.pustaka_butir      # «•» di kolom nomor, tanpa nomor
 $GANTUNG_PUSTAKA = 0.75                             # cm jorok baris lanjutan satu rujukan المصادر (semua @pustaka_gaya)
 $JUDUL_KOTAK = $RENCANA.judul_fasl -eq 'kotak'   # judul #F di kotak bergaris ganda tebal-tipis
 $KANAN = @($RENCANA.judul_kanan)         # judul #B/#M rata kanan
@@ -87,15 +88,20 @@ $JARAK_P = [single]$FMT.jarak_paragraf   # pt sesudah paragraf matan
 $JARAK_J = [single]$FMT.jarak_judul      # pt sesudah judul #K/#F (baris keduanya kalau dua baris)
 $JARAK_FIHRIS = [single]14                # pt sesudah judul المصادر dan tiap فهرس: tabel/daftarnya tidak menempel ke judul
 $U_PUSTAKA = [single]$FMT.ukuran_pustaka   # ukuran huruf المصادر
-$FIHRIS_SAMBUNG = $M.fihris -eq 'sambung'  # فهرس sesudah yang pertama menyambung di halaman yang sama
-$RUJUK_HALAMAN = $M.rujukan_ulang -eq 'halaman'  # rujukan lengkap pertama tiap halaman (RujukanHalaman)
+$FIHRIS_SAMBUNG = [bool]$RENCANA.fihris_sambung  # فهرس sesudah yang pertama menyambung di halaman yang sama
+$RUJUK_HALAMAN = [bool]$RENCANA.rujuk_halaman  # rujukan lengkap pertama tiap halaman (RujukanHalaman)
 $TEPI_KANAN = [single]$FMT.tepi_kanan   # cm
 $AWAL_ALINEA = [single]$FMT.awal_alinea   # cm awal baris pertama paragraf matan menjorok
 
 # satu rakit dalam satu waktu: rakit kedua berhenti di sini, sebelum mematikan Word milik rakit pertama (kunci lepas sendiri saat proses ini selesai).
 # rakit.py menunggu kunci ini lepas sebelum rakit berikutnya (rakit.ps1 yang Python-nya dimatikan masih memegangnya).
-try { $pegangKunci = [IO.File]::Open($Kunci, 'OpenOrCreate', 'ReadWrite', 'None') }
-catch { throw "Rakit lain sedang jalan (memakai Word yang sama): tunggu sampai selesai, lalu ulangi." }
+# Coba ulang singkat (±1 detik) menghindari benturan mikrodetik saat `tahap` mengecek berkas kunci
+$pegangKunci = $null
+for ($c = 0; $c -lt 20 -and -not $pegangKunci; $c++) {
+    try { $pegangKunci = [IO.File]::Open($Kunci, 'OpenOrCreate', 'ReadWrite', 'None') }
+    catch { if ($c -lt 19) { Start-Sleep -Milliseconds 50 } }
+}
+if (-not $pegangKunci) { throw "Rakit lain sedang jalan (memakai Word yang sama): tunggu sampai selesai, lalu ulangi." }
 # Proses /Automation bisa milik aplikasi lain. Hanya Word yang dibuat di sini yang dibersihkan di finally.
 # Rakit yang dimatikan paksa (terminal ditutup) tidak sempat ke finally, dan Word-nya tetap hidup: rakit berikutnya
 # mematikan Word yang dicatat rakit itu, asal masih proses yang sama (nomor proses bisa dipakai ulang proses lain)
@@ -231,20 +237,20 @@ try {
         # sub-judul (bagian judul sesudah « - ») dalam kurung; tanpa sub-judul barisnya kosong
         elseif ($t -eq '( موضوع البحث )') { Ganti $p $(if ($JUDUL2) { "( $JUDUL2 )" } else { '' }); $pSub = $p }
         # @jenis dan @nim tercetak kalau diisi; kosong (atau "-") = barisnya dibuang
-        elseif ($t -eq 'نوع البحث') { if ($M.jenis -and $M.jenis -ne '-') { Ganti $p ([string]$M.jenis) } else { $buang += $p } }
-        elseif ($t -eq 'الرقم الجامعي') { if ($NIM -and $NIM -ne '-') { Ganti $p $(if ($JAKARTA) { Angka $NIM } else { "الرقم الجامعي: $(Angka $NIM)" }) } else { $buang += $p } }
-        elseif ($t -eq 'صفة الطالب') { if ($M.sifat -and $M.sifat -ne '-') { Ganti $p ([string]$M.sifat) } else { $buang += $p } }
+        elseif ($t -eq 'نوع البحث') { if ($JENIS) { Ganti $p $JENIS } else { $buang += $p } }
+        elseif ($t -eq 'الرقم الجامعي') { if ($NIM) { Ganti $p $(if ($JAKARTA) { Angka $NIM } else { "الرقم الجامعي: $(Angka $NIM)" }) } else { $buang += $p } }
+        elseif ($t -eq 'صفة الطالب') { if ($SIFAT) { Ganti $p $SIFAT } else { $buang += $p } }
         # pembimbing: tanpa @musyrif (atau "-") ketiga barisnya kosong; tanpa @jabatan (atau "-") baris jabatannya kosong
         # jakarta: «المشرف:» bertitik dua seperti «إعداد الطالب:» di templat yang sama
         elseif ($t -eq 'المشرف') { if (-not $MUSYRIF) { Ganti $p '' } elseif ($JAKARTA) { Ganti $p 'المشرف:' } elseif ($RENCANA.isyraf_bawah) { Ganti $p 'تحت إشراف:' } }
         elseif ($t -eq 'اسم المشرف') { Ganti $p $MUSYRIF }
         elseif ($t -eq 'الدرجة العلمية للمشرف') { Ganti $p $JABATAN }
-        elseif ($t -eq 'إعداد الطالب:') { if ($M.thalibah -eq 'ya') { Ganti $p 'إعداد الطالبة:' } }
+        elseif ($t -eq 'إعداد الطالب:') { if ($THALIBAH) { Ganti $p 'إعداد الطالبة:' } }
         elseif ($t -eq 'اسم الطالب') { Ganti $p $NAMA }
         elseif ($t -eq 'السنة الهجرية') { Ganti $p $TAHUN_CETAK }
-        # @qism: baris qism model; « // » = pindah baris di paragraf yang sama (bentuk dan hurufnya tetap dari templat); di jakarta barisnya di sel tabel (teksnya berakhir tanda sel char 7)
+        # @qism: baris qism model; « // » sudah diubah jadi pindah baris (olah.rencana_cetak); di jakarta barisnya di sel tabel (teksnya berakhir tanda sel char 7)
         # teks sel tabel berakhir «\r\a» (tanda paragraf lalu tanda sel): keduanya dibuang, bukan hanya \a
-        elseif ($M.qism -and $t.Trim([char]7, [char]13, [char]32) -in 'قسم الشريعة', 'قسم الشريعة بجاكرتا') { Ganti $p (([string]$M.qism -split '\s*//\s*') -join [char]11) }
+        elseif ($QISM -and $t.Trim([char]7, [char]13, [char]32) -in 'قسم الشريعة', 'قسم الشريعة بجاكرتا') { Ganti $p $QISM }
     }
     if ($JAKARTA) {
         $SM = if (@($word.FontNames) -contains 'Sakkal Majalla') { 'Sakkal Majalla' } else { $TA }
@@ -253,7 +259,7 @@ try {
             $u = switch ($t) {
                 'المشرف:' { 18, 1, $SM } { $_ -eq $MUSYRIF -and $MUSYRIF } { 18, 1, $SM } { $_ -eq $JABATAN -and $JABATAN } { 18, 0, $SM }
                 { $_ -in 'إعداد الطالب:', 'إعداد الطالبة:' } { 16, 1, $SM } $NAMA { 16, 1, $SM }
-                { $M.sifat -and $_ -eq [string]$M.sifat } { 16, 0, $SM } { $NIM -and $_ -eq (Angka $NIM) } { 18, 0, $TA }
+                { $SIFAT -and $_ -eq $SIFAT } { 16, 0, $SM } { $NIM -and $_ -eq (Angka $NIM) } { 18, 0, $TA }
                 'العام الجامعي' { 18, 0, $TA } $TAHUN_CETAK { 18, 0, $TA } 'قسم الشريعة بجاكرتا' { 16, 0, $TA }
             }
             if ($u) { Huruf $f ($u[2]) ($u[0]) ($u[1]); $p.LineSpacingRule = 0 }
@@ -409,8 +415,8 @@ try {
     foreach ($p in $doc.Paragraphs) {
         $t = $p.Range.Text.Trim()
         if ($t -eq 'عنوان البحث') { Ganti $p $JUDUL1; $pJudul = $p }
-        elseif ($t -like 'بحث صفي للمستوى*') { Ganti $p $(if ($M.jenis -eq '-') { '' } else { $M.jenis }) }
-        elseif ($t -like 'اسم*الطالبة*') { Ganti $p $(if ($M.thalibah -eq 'ya') { 'اسم الطالبة :' } else { 'اسم الطالب :' }); $pNama = $p }
+        elseif ($t -like 'بحث صفي للمستوى*') { Ganti $p $JENIS }
+        elseif ($t -like 'اسم*الطالبة*') { Ganti $p $(if ($THALIBAH) { 'اسم الطالبة :' } else { 'اسم الطالب :' }); $pNama = $p }
         elseif ($t -eq '4300000') { Ganti $p $NIM }
         elseif ($t -like 'الفصل الدراسي*') { Ganti $p $M.fasl }
         # pembimbing: tanpa @musyrif (atau "-") ketiga barisnya kosong; tanpa @jabatan (atau "-") baris jabatannya kosong
@@ -491,13 +497,14 @@ try {
     $ps.TopMargin = $word.CentimetersToPoints(2.5); $ps.BottomMargin = $word.CentimetersToPoints(2.5)
     $ps.LeftMargin = $word.CentimetersToPoints(2.5); $ps.RightMargin = $word.CentimetersToPoints($TEPI_KANAN)
     $ps.HeaderDistance = $word.CentimetersToPoints([single]$FMT.jarak_kepala); $ps.FooterDistance = $word.CentimetersToPoints(1.25)
+    $LEBAR_TEKS = $ps.PageWidth - $ps.LeftMargin - $ps.RightMargin
     # nomor halaman dihitung mulai dari المقدمة (bagian isi); kepala dari berkas Word (kotak, @templat) disalin di bawah,
     # dengan nomor di kaki halaman bawaan sampai ternyata kepala itu sudah memuat nomor
     $ft = $sec.Footers(1)
     Pasang-Kepala $sec $(if ($KEPALA -in 'kotak', 'templat') { '-' } else { $KEPALA }) $JUDUL_KEPALA
     $ft.PageNumbers.RestartNumberingAtSection = $true; $ft.PageNumbers.StartingNumber = 1
     if ($ABJAD) { $ft.PageNumbers.NumberStyle = 46 }     # wdPageNumberStyleArabicLetter1: أ ب ت
-    $ftIsi = $null; $bagianDepan = $sec.Index
+    $bagianDepan = $sec.Index
     if ($KEPALA -eq 'kotak' -and -not $TPL) { $TPL = $word.Documents.Open("$dir\kepala_kotak.docx", $false, $true); $doc.Activate() }
     if ($TPL) {                                          # kepala halaman @templat (nomor halamannya di situ): kaki halaman dikosongkan
         function KepalaKosong($h) {
@@ -558,16 +565,19 @@ try {
     # Bagian Word baru di kursor, mulai halaman baru, nomornya bersambung; kepala/kaki-nya salinan bagian sebelumnya
     # (dilepas dari sambungannya: kepala isi apa pun, juga kotak dan @templat, tidak perlu dipasang ulang). Halaman
     # pertamanya tidak beda: bagian sesudah halaman pemisah mewarisi «halaman pertama beda» (pemisah.ps1)
+    # paragraf kosong setinggi 1 pt: halaman yang pas penuh tidak tumpah jadi halaman kosong
+    function Kecilkan-Paragraf($p, $resetPbb = $true) {
+        Huruf $p.Range.Font $null 1
+        $p.SpaceBefore = 0; $p.SpaceAfter = 0; $p.LineSpacingRule = 4; $p.LineSpacing = 1   # 4 = wdLineSpaceExactly
+        if ($resetPbb) { $p.PageBreakBefore = 0 }
+    }
     function Bagian-Baru($sudah) {
         if (-not $sudah) {
             $sel.InsertBreak(2)                          # 2 = wdSectionBreakNextPage
             $doc.Sections($doc.Sections.Count).Footers(1).PageNumbers.RestartNumberingAtSection = $false
             # paragraf kosong pembawa pemisah bagian setinggi 1 pt: halaman yang pas penuh tidak tumpah jadi halaman kosong
             $p = $sel.Paragraphs(1).Previous(1)
-            if ($p -and $p.Range.Text.Trim([char]13, [char]12, [char]32) -eq '') {
-                Huruf $p.Range.Font $null 1; $p.SpaceBefore = 0; $p.SpaceAfter = 0; $p.LineSpacingRule = 4; $p.LineSpacing = 1
-                $p.PageBreakBefore = 0
-            }
+            if ($p -and $p.Range.Text.Trim([char]13, [char]12, [char]32) -eq '') { Kecilkan-Paragraf $p }
         }
         $s = $doc.Sections($doc.Sections.Count)
         $s.PageSetup.DifferentFirstPageHeaderFooter = 0
@@ -982,26 +992,14 @@ try {
     $toc = New-Object System.Collections.ArrayList
     $diMulakhas = $false; $nT = 0; $iR = -1; $berjarakL = $false; $bmMuqaddimah = $null
     function HalamanBaru($pb) { if ($pb) { $sel.ParagraphFormat.PageBreakBefore = -1; $sel.ParagraphFormat.SpaceBefore = 0 } }
-    # paragraf pengantar = berakhir «:» (spasi dan nomor catatan kaki di ujung tidak dihitung, mis. «…وفيها قولان:»), atau
-    # seluruhnya tebal (**أدلة القول الأول:**): tidak boleh tertinggal sendirian di dasar halaman, daftar/dalilnya di
-    # halaman berikutnya. Seperti judul (#S): menempel ke paragraf sesudahnya (KeepWithNext), dan Word memecah paragraf
-    # panjangnya sendiri, jadi yang ikut pindah hanya baris terakhirnya. Rangkaian paragraf pengantar berturut-turut
-    # hanya dua yang terakhir yang menempel: rantai panjang bisa memindah hampir satu halaman dan menyisakan halaman kosong
-    function Pengantar($b) {
-        if (-not $b -or $b.k -ne 'P') { return $false }
-        $tk = @($b.runs | Where-Object { $null -ne $_.t -and $_.t.Trim() })
-        if (-not $tk.Count) { return $false }
-        return ($tk[-1].t.TrimEnd() -match ':$') -or (@($tk | Where-Object { -not $_.b }).Count -eq 0)
-    }
-    function Menempel($j) {
-        $nx = $DATA.blok[$j + 1]
-        if (-not $nx -or $nx.k -in 'K', 'F', 'B', 'M', 'H', 'R') { return $false }
-        return -not ((Pengantar $nx) -and (Pengantar $DATA.blok[$j + 2]))
-    }
+    # dua tabel Word bersebelahan tanpa paragraf pemisah akan digabung Word menjadi satu tabel
+    function Adalah-Tabel($b) { $b -and ($b.k -in 'J', 'N' -or $null -ne $b.paralel -or ($b.k -eq 'E' -and $b.tag)) }
+    function Celah-Tabel { Para 1 0 0; $sel.ParagraphFormat.LineSpacingRule = 4; $sel.ParagraphFormat.LineSpacing = 2; $sel.TypeParagraph() }
     # Blok isi ditulis lewat satu scriptblock yang di-dot-source (lingkup yang sama): sekali dari awal sampai #R, dan
     # (@malahiq: akhir) sekali lagi untuk blok sesudah #R, sesudah المصادر والمراجع ditulis
     $mulaiBlok = 0
     $tulisBlok = {
+    $tadiTabel = $false
     for ($i = $mulaiBlok; $i -lt $DATA.blok.Count; $i++) {
         $blk = $DATA.blok[$i]
         if ($blk.k -eq 'R') { $iR = $i; break }
@@ -1009,8 +1007,11 @@ try {
         if ($i -eq $RENCANA.maudhuat_awal) {              # @maudhuat_letak: awal — tempat فهرس الموضوعات, diisi sesudah semua judul ditulis (bagian 3)
             Para 1 0 0; $sel.ParagraphFormat.PageBreakBefore = -1
             [void]$doc.Bookmarks.Add('fihris_awal', $sel.Range); $sel.TypeParagraph()
+            $tadiTabel = $false
         }
         $pb = $i -in $RENCANA.halaman_baru                # blok ini diawali pindah halaman (olah.awal_halaman)
+        $iniTabel = Adalah-Tabel $blk
+        if ($tadiTabel -and $iniTabel) { Celah-Tabel }
         if ($blk.k -in 'K', 'F', 'B', 'M') {
             if ($i -eq $RENCANA.nomor_satu) {             # @nomor: #F pertama (mukadimah: المقدمة) = bagian Word baru, nomor kembali ١
                 $sel.InsertBreak(2)
@@ -1068,9 +1069,6 @@ try {
                 }
             }
             $doc.Range($tbl.Range.End, $tbl.Range.End).Select()
-            if ($i + 1 -lt $DATA.blok.Count -and $DATA.blok[$i + 1].k -eq 'E' -and $DATA.blok[$i + 1].tag) {
-                Para 1 0 0; $sel.ParagraphFormat.LineSpacingRule = 4; $sel.ParagraphFormat.LineSpacing = 2; $sel.TypeParagraph()
-            }
         }
         elseif ($blk.k -eq 'JT') {                        # «#J جدول: …» (olah._keterangan_tabel): «جدول (n): …» tebal di tengah, menempel ke tabelnya
             Para 1 6 0
@@ -1089,11 +1087,10 @@ try {
             Para 1 6 0
             HalamanBaru $pb
             $ps = $sec.PageSetup
-            $lebarTeks = $ps.PageWidth - $ps.LeftMargin - $ps.RightMargin
             $tinggiMaks = 0.7 * ($ps.PageHeight - $ps.TopMargin - $ps.BottomMargin)
             $shp = $sel.InlineShapes.AddPicture($blk.berkas, $false, $true)
             $shp.LockAspectRatio = -1
-            $s = [Math]::Min(1.0, [Math]::Min($lebarTeks / $shp.Width, $tinggiMaks / $shp.Height))
+            $s = [Math]::Min(1.0, [Math]::Min($LEBAR_TEKS / $shp.Width, $tinggiMaks / $shp.Height))
             $shp.Width = [single]($shp.Width * $s)          # tinggi ikut (rasio dikunci)
             $sel.ParagraphFormat.KeepWithNext = -1           # gambar tidak terpisah dari keterangannya
             $sel.TypeParagraph()
@@ -1128,10 +1125,6 @@ try {
                 Huruf $num.Font $TA $uCatatan 0
                 MuatRumus $tbl.Cell(1, 2).Range.Paragraphs(1).Range $blk.omml $tTag
                 $doc.Range($tbl.Range.End, $tbl.Range.End).Select()
-                # pisahkan tabel nomor persamaan dari tabel #J atau #E bertag berikutnya supaya Word tidak menggabungkannya
-                if ($i + 1 -lt $DATA.blok.Count -and ($DATA.blok[$i + 1].k -eq 'J' -or ($DATA.blok[$i + 1].k -eq 'E' -and $DATA.blok[$i + 1].tag))) {
-                    Para 1 0 0; $sel.ParagraphFormat.LineSpacingRule = 4; $sel.ParagraphFormat.LineSpacing = 2; $sel.TypeParagraph()
-                }
             } else {
                 Para 1 6 0
                 HalamanBaru $pb
@@ -1150,13 +1143,7 @@ try {
             Para 1 2 0
             HalamanBaru $pb
             Runs $blk.runs $uMatan $false
-            # bait terakhir dari deretan bait menempel ke paragraf sesudahnya (syarahnya): bait di baris akhir halaman
-            # dengan syarah di halaman berikutnya pindah bersama pengantarnya (yang berakhir «:» sudah menempel).
-            # Bait yang disusul bait lagi, atau pengantar bait lain («…:» atau label tebal seperti «الشرح»), tidak
-            # menempel: deretan panjang (mis. النص 15 bait, poin-poin «…:» + bait contoh) boleh terpotong
-            # antarhalaman, bukan pindah utuh sebagai satu rantai dan meninggalkan setengah halaman kosong
-            $nxV = $DATA.blok[$i + 1]
-            if ((Menempel $i) -and $nxV.k -ne 'V' -and -not (Pengantar $nxV)) { $sel.ParagraphFormat.KeepWithNext = -1 }
+            if ($i -in @($RENCANA.tempel)) { $sel.ParagraphFormat.KeepWithNext = -1 }
             $sel.TypeParagraph()
         }
         elseif ($blk.k -eq 'L') {                         # paragraf Latin: kiri ke kanan, rata kanan-kiri
@@ -1209,10 +1196,10 @@ try {
             if ($diMulakhas) { Para 3 $(if ($DATA.blok[$i - 1].k -eq 'K') { 0 } else { 6 }) 0 } else { Para 3 $(if ($i -gt 0 -and ($DATA.blok[$i - 1].k -eq 'J' -or $null -ne $DATA.blok[$i - 1].paralel)) { 6 } else { 0 }) ($word.CentimetersToPoints($AWAL_ALINEA)); $sel.ParagraphFormat.SpaceAfter = $JARAK_P }   # sesudah tabel #J/#P: berjarak
             HalamanBaru $pb
             Runs $blk.runs $uMatan $false
-            if ((Pengantar $blk) -and (Menempel $i)) { $sel.ParagraphFormat.KeepWithNext = -1 }
-            if ($i -in @($RENCANA.mufradat)) { $sel.ParagraphFormat.KeepWithNext = -1 }   # baris مفردات (olah.baris_mufradat)
+            if ($i -in @($RENCANA.tempel) -or $i -in @($RENCANA.mufradat)) { $sel.ParagraphFormat.KeepWithNext = -1 }
             $sel.TypeParagraph()
         }
+        $tadiTabel = $iniTabel
     }
     }
     . $tulisBlok
@@ -1324,28 +1311,23 @@ try {
     if ($bg.jenis -eq 'pustaka') { Tulis-Pustaka }
     elseif ($bg.jenis -eq 'ayat') { Fihris-Ayat $bg }
     elseif ($bg.jenis -in 'hadits', 'atsar') { Fihris-Hadits $bg }
-    elseif ($bg.jenis -eq 'syir') { Fihris-Syir $bg }
+    elseif ($bg.jenis -eq 'syir') { Fihris-Syir }
     elseif ($bg.jenis -eq 'maudhuat') {
     if ($titik) {                                        # nomor di tepi kiri
-        $lebar = $sec.PageSetup.PageWidth - $sec.PageSetup.LeftMargin - $sec.PageSetup.RightMargin
-        $r = 0
         foreach ($e in $toc) {
-            $r++
             Para 3 0 0
             $pf = $sel.ParagraphFormat; $pf.Alignment = 0; $pf.SpaceAfter = 6
             if ($e.lvl -gt 0) { $pf.LeftIndent = $word.CentimetersToPoints(0.6 * $e.lvl) }
-            $pf.TabStops.ClearAll(); [void]$pf.TabStops.Add($lebar, 2, 1)   # 2 = rata ujung (kiri di teks kanan-ke-kiri), 1 = titik-titik
+            $pf.TabStops.ClearAll(); [void]$pf.TabStops.Add($LEBAR_TEKS, 2, 1)   # 2 = rata ujung (kiri di teks kanan-ke-kiri), 1 = titik-titik
             $tb = [int]($e.lvl -eq 0)                     # baris #K/#F (dan judul فهرس) dan nomornya tebal
-            Tulis ($e.t -replace '^❖\s*', '') $TA $uMatan $tb 0; TabTitik $uMatan $tb
-            $awalNo = $sel.Start; Tulis (Angka '00') $TA $uMatan $tb 0
-            [void]$doc.Bookmarks.Add("tn_$r", $doc.Range($awalNo, $sel.Start))
-            $sel.TypeParagraph()
+            Tulis ($e.t -replace '^❖\s*', '') $TA $uMatan $tb 0
+            Tutup-Titik $e.bm $false $tb $false
         }
     } else {
     $tTo = Tabel ($toc.Count + 1) @(13.0, 2.0) 1
     Sel $tTo 1 1 'الموضوع' 1 1; Sel $tTo 1 2 'الصفحة' 1 1; Kepala-Abu $tTo   # fihris.ps1
     $r = 1
-    foreach ($e in $toc) { $r++; Sel $tTo $r 1 $e.t 3 ([int]($e.lvl -eq 0)); $tTo.Cell($r, 1).Range.ParagraphFormat.RightIndent = 0; $tTo.Cell($r, 1).Range.ParagraphFormat.LeftIndent = 0; if ($e.lvl -gt 0) { $tTo.Cell($r, 1).Range.ParagraphFormat.RightIndent = $word.CentimetersToPoints(0.7 * $e.lvl) }; Sel $tTo $r 2 (Angka '00') 1 0 }
+    foreach ($e in $toc) { $r++; Sel $tTo $r 1 $e.t 3 ([int]($e.lvl -eq 0)); $tTo.Cell($r, 1).Range.ParagraphFormat.RightIndent = 0; $tTo.Cell($r, 1).Range.ParagraphFormat.LeftIndent = 0; if ($e.lvl -gt 0) { $tTo.Cell($r, 1).Range.ParagraphFormat.RightIndent = $word.CentimetersToPoints(0.7 * $e.lvl) }; Sel $tTo $r 2 (Angka '00') 1 0; Catat-Isian $e.bm $false @{ tbl = $tTo; r = $r; c = 2; tebal = 0 } }
     }
     }
     else { Fihris-Nama $bg }                             # فهرس nama ({N:}, {M:}, {B:}, {QB:}, {G:})
@@ -1359,10 +1341,7 @@ try {
             if ($k.Range.Text.Contains([string][char]12)) { $script:pFihrisEkor = $k; continue }
             try { [void]$k.Range.Delete() } catch { $script:pFihrisEkor = $k }
         }
-        if ($script:pFihrisEkor) {
-            $pe = $script:pFihrisEkor; Huruf $pe.Range.Font $null 1
-            $pe.SpaceBefore = 0; $pe.SpaceAfter = 0; $pe.LineSpacingRule = 4; $pe.LineSpacing = 1; $pe.PageBreakBefore = 0   # 4 = wdLineSpaceExactly
-        }
+        if ($script:pFihrisEkor) { Kecilkan-Paragraf $script:pFihrisEkor }
         $script:fihrisAwal = @{ titik = $titik; tabel = $(if ($titik) { $null } else { $tTo }); ujung = $ujung; rapat = 1.0 }
     }
     if (-not $titik -or $diAwal) { [void]$sel.EndKey(6) }
@@ -1382,7 +1361,7 @@ try {
     # garis pemisah catatan kaki sebelum NomorCatatan: tingginya ikut menentukan batas halaman, jadi garis yang dipasang
     # sesudah nomor tetap menggeser catatan kaki ke halaman lain dan nomor ulang tiap halaman tidak mulai dari ١ lagi.
     # Dokumen @templat berangkat dari dokumen kosong yang gaya Normal-nya kiri-ke-kanan: garisnya ikut ke kiri tanpa ini
-    $pk = $sec.PageSetup; Garis-Catatan ($pk.PageWidth - $pk.LeftMargin - $pk.RightMargin)
+    Garis-Catatan $LEBAR_TEKS
 
     NomorCatatan
     while (RujukanHalaman) { NomorCatatan }
@@ -1436,7 +1415,6 @@ try {
     if ($putaran -gt 12) { throw "Nomor halaman {P:...} atau nomor catatan kaki belum tetap sesudah 12 putaran." }
     # tabel فهرس: angka asli («٢٤، ٣٠») bisa lebih lebar daripada '00', barisnya melipat, dan judul sesudahnya pindah halaman
     # (فهرس الموضوعات pernah mencetak 41 padahal judulnya di halaman 42): isi, Repaginate, ulangi sampai tidak ada yang berubah
-    $isiLama = @{}
     # فهرس depan yang baris terakhirnya hampir di dasar halaman: paragraf pemisah bagian (1 pt) sesudahnya tumpah ke halaman
     # baru, lalu المقدمة mulai halaman baru lagi = halaman kosong. Barisnya dirapatkan sedikit (5% tiap putaran, paling banyak
     # 20%) sampai paragraf itu muat di halaman terakhir فهرس
@@ -1452,15 +1430,7 @@ try {
     }
     for ($putaran = 1; $putaran -le 5; $putaran++) {
         $ubah = RapatFihrisAwal
-        $ubah += Isi-Fihris                               # الآيات، الأحاديث، الآثار، فهرس nama، الأشعار (fihris.ps1)
-        if ($adaTo -and $TO_TITIK) {
-            $r = 0
-            foreach ($e in $toc) {
-                $r++; $pg = Angka (Hal $e.bm)
-                if ($isiLama["t$r"] -ne $pg) { $isiLama["t$r"] = $pg; $ubah++; $x = $doc.Bookmarks.Item("tn_$r").Range; $x.Text = $pg; [void]$doc.Bookmarks.Add("tn_$r", $x) }
-            }
-        }
-        elseif ($adaTo) { $r = 1; foreach ($e in $toc) { $r++; $pg = Angka (Hal $e.bm); if ($isiLama["t$r"] -ne $pg) { $isiLama["t$r"] = $pg; $ubah++; Sel $tTo $r 2 $pg 1 0 } } }
+        $ubah += Isi-Fihris                               # الموضوعات، الآيات، الأحاديث، الآثار، فهرس nama، الأشعار (fihris.ps1)
         $doc.Repaginate()
         if (-not $ubah) { break }
     }
@@ -1493,7 +1463,7 @@ try {
     }
     foreach ($s in @($doc.Sections)) { foreach ($j in 1, 3) { NomorRtl $s.Headers($j); NomorRtl $s.Footers($j) } }
     Periksa-Kepala $doc.Sections($nIsi) $KEPALA
-    Periksa-Berjalan $KEPALA @($toc | Where-Object { $_.lvl -eq 0 } | ForEach-Object { $_.t }) $JUDUL_KEPALA ($pk.PageWidth - $pk.LeftMargin - $pk.RightMargin)
+    Periksa-Berjalan $KEPALA @($toc | Where-Object { $_.lvl -eq 0 } | ForEach-Object { $_.t }) $JUDUL_KEPALA $LEBAR_TEKS
     # Dokumen selalu berakhir dengan satu paragraf kosong: sisa TypeParagraph sesudah blok terakhir, atau paragraf wajib
     # Word sesudah tabel terakhir (فهرس). Isi yang pas memenuhi halaman mendorongnya ke halaman baru: PDF berakhir dengan
     # halaman kosong yang hanya bernomor. Sesudah paragraf biasa (bahts tanpa المصادر dan فهرس), tanda paragraf
@@ -1506,8 +1476,7 @@ try {
         [void]$tanda.Delete()                            # 12 = wdWithInTable; «`r» = bukan pemisah bagian Word
     }
     elseif ($ekor.Range.Text.Trim().Length -eq 0) {
-        Huruf $ekor.Range.Font $null 1
-        $ekor.SpaceBefore = 0; $ekor.SpaceAfter = 0; $ekor.LineSpacingRule = 4; $ekor.LineSpacing = 1   # 4 = wdLineSpaceExactly
+        Kecilkan-Paragraf $ekor $false
     }
     $pages = $doc.ComputeStatistics(2)
     # halaman isi = المقدمة s.d. الخاتمة; tanpa المصادر dan فهرس = halaman terakhir. Ada المقدمة atau nomor tercetak dua

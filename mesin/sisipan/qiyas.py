@@ -24,11 +24,11 @@ def urai(n_kepala, baris):
 
 
 def html(d, angka):
-    def rukun(nama, x):
+    def rukun(x):
         return f"<b>{E(x[0])}</b>" + (f'، <span class="n">{E(x[1])}</span>' if len(x) > 1 else "")
 
     hukm = E(d["حكم"][0])
-    baris = [f'<b>الأصل</b> (المقيس عليه): {rukun("أصل", d["أصل"])}.', f'<b>الفرع</b> (المقيس): {rukun("فرع", d["فرع"])}.',
+    baris = [f'<b>الأصل</b> (المقيس عليه): {rukun(d["أصل"])}.', f'<b>الفرع</b> (المقيس): {rukun(d["فرع"])}.',
              f"<b>حكم الأصل: {hukm}</b>.", f'<b>العلة الجامعة: {E(d["علة"][0])}</b>.']
     return (kurung('<div class="cart">أركان القياس</div>', [butir(nomor(i, angka) + t) for i, t in enumerate(baris)])
             + f'<div class="res">الحكم الثابت للفرع (ثمرة القياس): <b>{hukm}</b>، بتعدية الحكم بالعلة.</div>')

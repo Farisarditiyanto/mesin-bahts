@@ -1,7 +1,7 @@
 ﻿# SPDX-License-Identifier: AGPL-3.0-or-later
 # Sisipan bergaya kitab cetak lama (hitam putih, garis tipis atau ganda 0,75 pt, tanpa latar, rapat): kotak #T, butir
 # daftar #-, tabel terjemah sejajar #P, pemisah #Z, tabel rumuz naskah #N, judul tepi {SJ:}, dan kode QR #U/{U:}.
-# Di-dot-source rakit.ps1 dan memakai $word, $doc, $sel, $DATA, Para, Runs, Tulis, HalamanBaru, Pengantar, Menempel, dan
+# Di-dot-source rakit.ps1 dan memakai $word, $doc, $sel, $DATA, $RENCANA, Para, Runs, Tulis, HalamanBaru, dan
 # ukuran huruf profil miliknya. Label, nomor, judul kotak, dan teks catatan kaki perbedaan naskah {F:} sudah diputuskan
 # olah.py/naskah.py (_baris_kotak, _baris_daftar, _baris_paralel, _baris_nuskhah, Pengurai._farq).
 
@@ -68,7 +68,7 @@ function Tulis-Butir($i, $pb) {
     }
     else { $pf.LeftIndent = [single]($w * ($d.tingkat - 1)) }
     Runs $blk.runs $uMatan $false
-    if ((Pengantar $blk) -and (Menempel $i)) { $sel.ParagraphFormat.KeepWithNext = -1 }
+    if ($i -in @($RENCANA.tempel)) { $sel.ParagraphFormat.KeepWithNext = -1 }
     $sel.TypeParagraph()
 }
 
@@ -105,9 +105,6 @@ function Tulis-Paralel($i, $pb) {
         $doc.Range($awal, $sel.Start).Select(); $word.Selection.LtrRun()
     }
     $doc.Range($tbl.Range.End, $tbl.Range.End).Select()
-    if ($i + 1 -lt $DATA.blok.Count -and $DATA.blok[$i + 1].k -in 'J', 'N') {   # tabel #J/#N tepat sesudahnya tidak digabung Word
-        Para 1 0 0; $sel.ParagraphFormat.LineSpacingRule = 4; $sel.ParagraphFormat.LineSpacing = 2; $sel.TypeParagraph()
-    }
     return $i
 }
 

@@ -44,21 +44,32 @@ def browser():
     return next((str(Path(c)) for c in calon if c and Path(c).is_file()), None)
 
 
+def belum_bisa():
+    """Kalimat syarat yang belum ada untuk menggambar (Node.js, browser), atau ""."""
+    if not npx():
+        return f"Node.js (npx) tidak ditemukan: pasang {PASANG_NODE}"
+    if not browser():
+        return (f"browser Chromium tidak ditemukan: pasang {PASANG_BROWSER}, "
+                "atau tulis jalur chrome.exe di variabel lingkungan BAHTS_CHROME")
+    return ""
+
+
+def galat_perender(r, kosong="perender tidak menghasilkan PNG"):
+    """Baris galat paling bermakna dari keluaran proses perender (mmdc / puppeteer)."""
+    pesan = (r.stderr or r.stdout).strip().splitlines()
+    return next((x for x in pesan if "rror" in x), pesan[-1] if pesan else kosong)
+
+
 def render(folder):
     """Render tiap *.mmd yang PNG-nya belum ada atau lebih tua. Kembalikan jumlah yang gagal."""
     mmd = sorted(folder.glob("*.mmd"))
     if not mmd:
         print(f"Tidak ada berkas .mmd di {folder}. Tulis diagram Mermaid sebagai <nama>.mmd di folder bahts itu.")
         return 0
-    node = npx()
-    if not node:
-        print(f"BELUM  Node.js (npx) tidak ditemukan: pasang {PASANG_NODE}, lalu ulangi.")
+    if syarat := belum_bisa():
+        print(f"BELUM  {syarat}, lalu ulangi.")
         return len(mmd)
-    chrome = browser()
-    if not chrome:
-        print(f"BELUM  browser Chromium tidak ditemukan: pasang {PASANG_BROWSER}, atau tulis jalur chrome.exe "
-              "di variabel lingkungan BAHTS_CHROME, lalu ulangi.")
-        return len(mmd)
+    node, chrome = npx(), browser()
     gagal = 0
     with tempfile.TemporaryDirectory(prefix="bahts-diagram-") as t:
         konfig, pup = Path(t) / "mermaid.json", Path(t) / "puppeteer.json"
@@ -76,9 +87,7 @@ def render(folder):
                                          "-s", str(SKALA), "-c", str(konfig), "-p", str(pup), "-q"], 600,
                                         text=True, encoding="utf8", errors="replace")
                     if r.returncode or not hasil.exists() or not hasil.stat().st_size:
-                        pesan = (r.stderr or r.stdout).strip().splitlines()
-                        raise OSError(next((x for x in pesan if "Error" in x or "error" in x),
-                                           pesan[-1] if pesan else "renderer tidak menghasilkan PNG"))
+                        raise OSError(galat_perender(r, "renderer tidak menghasilkan PNG"))
                     shutil.copyfile(hasil, part)
             except (OSError, subprocess.TimeoutExpired) as e:
                 gagal += 1

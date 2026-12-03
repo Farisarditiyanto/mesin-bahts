@@ -693,11 +693,7 @@ class _PenguraiRumus:
         raise TandaRusak(f"tanda rumus tidak dikenal: {t}")
 
     def urai(self):
-        isi = self._baca_deret()
-        sisa = self._intip()
-        if sisa is not None:
-            raise TandaRusak(f"sisa sintaks rumus tidak terbaca: «{sisa[1]}»")
-        return isi
+        return self._baca_deret()
 
 
 def konversi(latex, *, display=False, huruf_arab="Traditional Arabic", ukuran_latin=12, ukuran_arab=14):

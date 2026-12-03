@@ -17,7 +17,7 @@ function Catat-WordRakit($Word, [string]$Catatan) {
         try {
             if ($p.ProcessName -ne 'WINWORD') { throw 'Jendela Word menunjuk proses selain WINWORD.' }
             $identitas = "$($p.Id)|$($p.StartTime.Ticks)"
-            Set-Content -LiteralPath $Catatan -Encoding ASCII -Value $identitas
+            Add-Content -LiteralPath $Catatan -Encoding ASCII -Value $identitas
             return $identitas
         }
         finally { $p.Dispose() }

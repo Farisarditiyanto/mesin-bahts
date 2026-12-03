@@ -124,13 +124,18 @@ def utama():
         f2.mkdir()
         (f2 / "naskah.txt").write_text(
             "@judul: فحص الجدول\n@nama: فلان\n@nim: 123\n@musyrif: د. علان\n@berkas: b2\n@sampul: QISM\n@logo: berwarna\n"
-            "@qism: قسم العلوم الإدارية والمالية\n@isyraf: bawah\n"
+            "@qism: قسم العلوم الإدارية والمالية\n@isyraf: bawah\n@nuskhah: أ=المخطوطة الأولى | ب=المخطوطة الثانية\n"
             "@rujukan_ayat: matan\n@tanpa: pustaka, ayat, hadits, maudhuat\n@minimal_halaman: 0\n"
             "#K المقدمة\nنص.\n#F الفصل الأول\n"
             "#J جدول: الآية وبيانها\n"
             "#J الآية | البيان\n"
             "#J {Q:1:3}[^سورة الفاتحة، آية: 3.] | شرح[^حاشية جدول.]\n"
             "#J المصدر: إعداد الباحث.\n"
+            "#J جدول: جداول متتابعة\n"
+            "#J عمود | قيمة\n"
+            "#J أول | ١\n"
+            "#N\n"
+            "#P نص عربي | Arabic text\n"
             "#K الخاتمة\nأهم النتائج: تم.\n",
             encoding="utf8",
         )
@@ -156,8 +161,11 @@ def utama():
         assert judul_tbl == "جدول (١): الآية وبيانها", f"judul tabel sebelum tabel: «{judul_tbl}»"
         assert sumber_tbl == "المصدر: إعداد الباحث.", f"sumber tabel sesudah tabel: «{sumber_tbl}»"
         assert badan2[i_tbl - 1].find("w:pPr/w:keepNext", NS) is not None, "judul tabel tidak menempel ke tabelnya"
-        # 5) sampul (bagian Word pertama): qism diganti, urutan إعداد الطالب → nama → تحت إشراف → nama pembimbing
+        # 4b) #J → #N → #P berurutan tetap 3 tabel terpisah di DOCX (tidak digabung Word)
         akhir2 = next(i for i, e in enumerate(badan2) if e.find("w:pPr/w:sectPr", NS) is not None)
+        tabel_isi2 = [tb for e in badan2[akhir2 + 1:] if e.tag == W + "tbl"]
+        assert len(tabel_isi2) == 4, f"#J→#N→#P harus menghasilkan 4 tabel terpisah (bukan digabung), dapat {len(tabel_isi2)}"
+        # 5) sampul (bagian Word pertama): qism diganti, urutan إعداد الطالب → nama → تحت إشراف → nama pembimbing
         baris_sampul = [t for e in badan2[:akhir2 + 1] for p in ([e] if e.tag == W + "p" else e.iter(W + "p"))
                         if (t := "".join(p.itertext()).strip())]
         assert "قسم العلوم الإدارية والمالية" in baris_sampul and "قسم الشريعة" not in baris_sampul, f"@qism sampul qism: {baris_sampul}"
