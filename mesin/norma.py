@@ -14,9 +14,9 @@ TAGS = re.compile(r"<[^>]+>")
 # sama ditulis di polanya: ى/ي dan alif wasla «ٱلله»
 _A = "[اٱ]"
 HORMAT = re.compile(
-    rf"صل[يى] {_A}لله عليه(?: وعل[يى] [آا]له| و[آا]له)?(?: وصحبه)? وسلم|رض[يى] {_A}لله(?: تعال[يى])? عنه(?:ما|م|ا|ن)?"
-    rf"|علي(?:هما|هم|ها|ه) (?:{_A}لصلا[ةه] و)?{_A}لسلام|رحمه(?:ما|م|ا)? {_A}لله(?: تعال[يى])?|عز وجل|جل جلاله"
-    rf"|سبحانه وتعال[يى]|تبارك وتعال[يى]|صلعم|قدس {_A}لله روحه")
+    rf"صل[يى]\s+{_A}لله\s+عليه(?:\s+وعل[يى]\s+[آا]له|\s+و[آا]له)?(?:\s+وصحبه)?\s+وسلم|رض[يى]\s+{_A}لله(?:\s+تعال[يى])?\s+عنه(?:ما|م|ا|ن)?"
+    rf"|علي(?:هما|هم|ها|ه)\s+(?:{_A}لصلا[ةه]\s+و)?{_A}لسلام|رحمه(?:ما|م|ا)?\s+{_A}لله(?:\s+تعال[يى])?|عز\s+وجل|جل\s+جلاله"
+    rf"|سبحانه\s+وتعال[يى]|تبارك\s+وتعال[يى]|صلعم|قدس\s+{_A}لله\s+روحه")
 # ligatur kalimat hormat tanpa pecahan NFKC (﵀-﵏ dari Unicode 14, ﷾ ﷿): dibuang, bentuk panjangnya dibuang HORMAT
 LIGATUR_HORMAT = re.compile(r"[﵀-﵏﷾﷿]")
 # bentuk huruf yang disamakan; huruf Persia (ی ک ە ھ) sering terbawa dari PDF/situs

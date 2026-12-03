@@ -11,7 +11,7 @@ import re
 import norma
 import shamela
 import waqfeya
-from cek_sumber import MAZHAB, MODERN, mutamad
+from cek_sumber import MAZHAB, MODERN, kitab_mazhab, mutamad
 from dasar import LUAR, WAQFEYA_BUKTI
 from kitab_lokal import kitab_meta
 from olah import periksa
@@ -122,8 +122,8 @@ def _sijil_sumber(ctx):
         except (LookupError, OSError, ValueError, SystemExit):
             judul, pengarang, kat = "?", "?", "?"
         wafat = vm["wafat"] if vm and vm["wafat"] < 2000 else None
-        for mz, (kat_id, _) in MAZHAB.items():
-            if sid in mt.get(mz, ()) or (vm and vm["kategori"] == kat_id and vm["wafat"] < MODERN):
+        for mz in MAZHAB:
+            if vm and kitab_mazhab(mz, sid, vm) or (not vm and sid in mt.get(mz, ())):
                 bukti_mazhab[mz] += cnt
         tanda = []
         if sid in semua_mt:

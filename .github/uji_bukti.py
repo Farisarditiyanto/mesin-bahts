@@ -19,7 +19,7 @@ sys.stderr.reconfigure(encoding="utf-8")  # pesan assert juga memuat huruf Arab
 SEMENTARA = tempfile.TemporaryDirectory(prefix="bahts-uji-bukti-")
 atexit.register(SEMENTARA.cleanup)
 AKAR = Path(SEMENTARA.name)
-salin_mesin(AKAR, ("_meta", "11223"))
+salin_mesin(AKAR, ("_meta", "11223", "2348"))
 shutil.copytree(REPO / "contoh", AKAR / "contoh", ignore=shutil.ignore_patterns("*.docx", "*.pdf", "laporan.txt", "jebakan"))
 sys.path.insert(0, str(AKAR / "mesin"))
 from shamela import padat  # bentuk yang dicocokkan `cek`
@@ -167,6 +167,11 @@ def utama():
     kode, keluar = jalan("bukti", "contoh", str(B_KUTIP))
     assert kode == 0 and "kutipan TIDAK ditemukan di teks PDF, awal halaman" in keluar.splitlines()[-1], keluar
     print("lolos: bukti PDF <<luar|berkas.pdf|hal>> mencetak cuplikan teks utuh (tanpa memotong kutipan) dan menandai halaman scan")
+    # 9. Regresi: letak kutipan yang muncul berulang lintas halaman memilih bab halaman bukti (2348 -/397, bukan 396)
+    naskah.write_text(asli.replace(_BARIS[B_KUTIP - 1], 'قال النووي: "سبحان الله"[^رياض الصالحين، النووي، ص397. <<2348|-|397>>].'), encoding="utf-8")
+    kode, keluar = jalan("bukti", "contoh", str(B_KUTIP))
+    assert kode == 0 and "سبحان الله عدد خلقه" in keluar, keluar
+    print("lolos: bukti memilih bab halaman yang dirujuk saat kutipan juga muncul di halaman sebelumnya")
 
 
 if __name__ == "__main__":

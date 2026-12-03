@@ -212,7 +212,7 @@ def _periksa_langkah(isi, baris, perhatian):
             continue
         if judul_baris(b, JUDUL_ISI):
             bagian = n
-        b = re.sub(r"<<[^<>]*>>", " ", b)  # {Q:} di potongan bukti <<sid|juz|hal|…>> adalah lafaz kitab, bukan ayat yang dibahas
+        b = BUKTI.sub(" ", b)  # {Q:} di potongan bukti <<sid|juz|hal|…>> adalah lafaz kitab, bukan ayat yang dibahas
         for kunci in H_TANDA.findall(b):
             if kunci not in tercatat["takhrij8"] and kunci not in sudah_h:
                 belum["takhrij8"].append((n, kunci))
@@ -229,7 +229,7 @@ def _periksa_langkah(isi, baris, perhatian):
             sudah_q |= ayat_
         # satu masalah khilaf = satu bagian (judul #K/#F/#B/#M/#S) yang memuat «القول الأول»; baris khilaf ke-k
         # di riset.txt menutup masalah ke-k, jadi tiap masalah perlu barisnya sendiri
-        if bagian not in bagian_khilaf and KHILAF_TANDA.search(norma.HARAKAT.sub("", b).replace("ـ", "")):
+        if bagian not in bagian_khilaf and KHILAF_TANDA.search(norma.HARAKAT.sub("", b)):
             bagian_khilaf.add(bagian)
             khilaf += 1
             if khilaf > tercatat["khilaf"]:
@@ -468,7 +468,8 @@ def periksa_muqaddimah(blok, jenis):
     m = _bagian(blok, "مقدم")
     if not m or not m[1].strip():  # tanpa المقدمة, atau masih kosong (sudah jadi perhatian «masih kosong»)
         return []
-    kurang = [nama for nama, pola in MUQADDIMAH if not re.search(pola, m[1])]
+    teks_m = m[1].translate(norma.SAMA_TABEL)
+    kurang = [nama for nama, pola in MUQADDIMAH if not re.search(pola.translate(norma.SAMA_TABEL), teks_m)]
     if not kurang:
         return []
     return [f"baris {m[0]}: المقدمة belum menyebut: {'، '.join(kurang)} (isi المقدمة رسالة menurut أبو سليمان، كتابة البحث "

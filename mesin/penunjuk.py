@@ -99,9 +99,11 @@ def _penunjuk_bukti(b, kutipan):
     letak_judul = None
     for r in rr if q else ():
         for bagian, _ in norma.BAGIAN:
-            c, h = cocok.letak_pertama(r, q, bagian), cocok.tempat(r, q, bagian, dalam=(p1, p2))
-            if c and h and p1 <= (h[0] or 0) and (h[1] or 0) <= p2:
-                letak_judul = letak_judul or (r, c, h, bagian)
+            for c in cocok.semua_letak(r, q, bagian):
+                h = cocok.halaman_letak(r, bagian, c)
+                if p1 <= (h[0] or 0) and (h[1] or 0) <= p2:
+                    letak_judul = letak_judul or (r, c, h, bagian)
+                    break
     if not letak_judul and rr:
         batas = norma.ruas_halaman(rr[0], "body")[1]
         letak_judul = (rr[0], (next((a for a, _, h1, _ in batas if h1 == p1), 0),) * 2, (p1, p1), "body")
