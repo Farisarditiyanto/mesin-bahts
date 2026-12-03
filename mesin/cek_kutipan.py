@@ -318,7 +318,7 @@ def cek_tasarruf(b, pot, perhatian):
         semua_raw = "\n".join(raw for raw, _ in teks_sisi.values() if raw)
         rujukan = [m.group() for m in RUJUKAN_AYAT.finditer(semua_raw)]
         for s in specs:
-            if not (ayat_sama([s], semua_raw, rujukan) or mirip_ayat(s, semua_raw)):
+            if not (ayat_sama([s], semua_raw, rujukan) or mirip_ayat(s, semua_raw, batas=None)):
                 return Temuan(f"di kitab {b.sid} {b.juz}/{b.hal} tidak ada ayat {{Q:{s}}}: {{Q:}} di dalam kutipan hanya "
                               f"untuk ayat yang memang dikutip kitab di situ", pot[:40], Jenis.TIDAK_KETEMU)
     skor_terbaik = 0

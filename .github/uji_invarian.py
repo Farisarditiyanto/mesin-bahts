@@ -16,7 +16,7 @@ from pathlib import Path
 from hypothesis import HealthCheck, given, seed, settings, strategies as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "mesin"))
-import cek_rujukan, cocok, dasar, norma, olah, petik, rakit, tahap
+import cek_ayat, cek_rujukan, cocok, dasar, norma, olah, petik, rakit, tahap
 from sisipan.mawarith import WARATHA, BelumDidukung, hitung
 
 PENUH = "--penuh" in sys.argv
@@ -298,6 +298,26 @@ class Teks(unittest.TestCase):
         q = " ".join(kata[i:data.draw(st.integers(i + 1, len(kata)))])
         p = {"body": " ".join(kata), "page_num": 7}
         self.assertEqual(cocok.tempat(p, norma.padat(q), utuh=True, kata=cocok.kata_dalam(q)), (7, 7), q)
+
+    def test_ayat_sama_semua_surah(self):
+        """TERBUKTI untuk seluruh 114 surat: rujukan berbatas kurung (`[سورة …]`, `[…]`, `[من سورة …]`, `[الآية 1 من سورة …]`)
+        selalu cocok dengan `{Q:i:1}` (termasuk «المؤمنون» dan «الرحمن» yang memuat huruf «من»), dan surat satu huruf
+        («ق», «ص») tidak cocok dengan surat lain."""
+        for i, surah in enumerate(dasar.SURAH, 1):
+            for ruj in (f"[{surah}: 1]", f"[سورة {surah}: 1]", f"[من سورة {surah}: 1]", f"[الآية 1 من سورة {surah}]"):
+                self.assertTrue(cek_ayat.ayat_sama([f"{i}:1"], "نص مختلف تماما", [ruj]), (i, surah, ruj))
+        self.assertFalse(cek_ayat.ayat_sama(["50:1"], "نص مختلف تماما", ["[البقرة: 1]"]))
+        self.assertFalse(cek_ayat.ayat_sama(["23:1"], "نص مختلف تماما", ["[الرحمن: 1]"]))
+        self.assertFalse(cek_ayat.ayat_sama(["55:1"], "نص مختلف تماما", ["[المؤمنون: 1]"]))
+
+    def test_mirip_ayat_halaman_panjang(self):
+        """TERBUKTI untuk batas halaman panjang: `mirip_ayat(..., batas=None)` tetap menemukan ayat >=10 huruf pada
+        halaman >3000 huruf `padat`, tetapi tidak meloloskan ayat 1 huruf (`50:1` «ق») secara kebetulan."""
+        panjang = ("كلام عام في المسألة الفقهية " * 250) + "الحمد لله رب العالمين"
+        self.assertGreater(len(norma.padat(panjang)), 3000)
+        self.assertFalse(cek_ayat.mirip_ayat("1:2", panjang))
+        self.assertTrue(cek_ayat.mirip_ayat("1:2", panjang, batas=None))
+        self.assertFalse(cek_ayat.mirip_ayat("50:1", panjang, batas=None))
 
     def test_bukan_invarian(self):
         """Yang BUKAN invarian, dengan contoh terkecilnya:
