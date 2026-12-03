@@ -217,7 +217,8 @@ if r.stdout.strip().splitlines()[-1:] != ['["1.pdf"]']:
 # Regresi: HTTP 200 berisi HTML (bukan %PDF-) saat `ambil` Waqfeya ditolak tanpa mengganti berkas PDF
 (d / "1.pdf").unlink()
 HTML_PDF = f"""
-import io, time, jaringan, waqfeya
+import io, sys, time, jaringan, waqfeya
+sys.stdout.reconfigure(encoding="utf-8")
 W = {W!r}
 class Resp(io.BytesIO):
     headers = {{}}
