@@ -39,7 +39,13 @@ def temukan(frasa, maks=20, mazhab=(), kitab=(), halaman=1):
         url = TURATH + "?" + urllib.parse.urlencode({"q": frasa, "ver": 3, "precision": 3 if ketat else 2, **saring})
         with jaringan.buka_berjatah("Jatah pencarian turath.io untuk komputer ini habis; terbuka lagi sekitar {menit} menit lagi. "
                                     "Sementara itu: connector `turath` (jatahnya terpisah), `katalog`, atau `cari semua`.", url) as r:
-            return json.load(r)
+            try:
+                hasil = json.load(r)
+            except ValueError as e:
+                raise SystemExit(f"jawaban turath.io {jaringan.JAWABAN_ASING} ({jaringan.SEBAB_ASING}): {type(e).__name__}") from e
+        if not isinstance(hasil, dict) or "count" not in hasil or not isinstance(hasil.get("data"), list):
+            raise SystemExit(f"jawaban turath.io {jaringan.JAWABAN_ASING} ({jaringan.SEBAB_ASING}): struktur tidak dikenal")
+        return hasil
     d = tanya(True)
     if not d["count"]:
         d = tanya(False)
@@ -57,11 +63,14 @@ def temukan(frasa, maks=20, mazhab=(), kitab=(), halaman=1):
     ada = set(shamela.punya())
     berjilid = {r["shamela_id"] for r in shamela.isi_katalog() if r["has_multi_part"]}  # turath menulis «ج1» juga untuk kitab satu jilid
     for x in d["data"][:maks]:
-        m = json.loads(x["meta"])
-        cuplikan = re.sub(r"\s+", " ", HARAKAT.sub("", html.unescape(TAGS.sub("", x["snip"]))))
-        juz = m.get("vol") if x["book_id"] in berjilid else "-"
-        print(f"[{x['book_id']}] {'ADA' if x['book_id'] in ada else '-'}\t{shamela.letak(juz or '-', m.get('page'))}\t"
-              f"{m['book_name']} — {m['author_name']} :: {cuplikan[:160]}")
+        try:
+            m = json.loads(x["meta"])
+            cuplikan = re.sub(r"\s+", " ", HARAKAT.sub("", html.unescape(TAGS.sub("", x["snip"]))))
+            juz = m.get("vol") if x["book_id"] in berjilid else "-"
+            print(f"[{x['book_id']}] {'ADA' if x['book_id'] in ada else '-'}\t{shamela.letak(juz or '-', m.get('page'))}\t"
+                  f"{m['book_name']} — {m['author_name']} :: {cuplikan[:160]}")
+        except (ValueError, KeyError, TypeError, AttributeError) as e:
+            raise SystemExit(f"jawaban turath.io {jaringan.JAWABAN_ASING} ({jaringan.SEBAB_ASING}): {type(e).__name__}") from e
     awal = (halaman - 1) * TURATH_MAKS
     tampil = min(maks, len(d["data"]))
     lanjut = f"naikkan maks (paling banyak {TURATH_MAKS})" if tampil < len(d["data"]) else f"--halaman {halaman + 1}"
@@ -92,7 +101,14 @@ def _turath_buku(sid):
         if e.code in (403, 404):
             return None
         raise
-    data = json.loads(mentah)
+    except (OSError, EOFError, ValueError) as e:
+        raise SystemExit(f"jawaban turath.io {jaringan.JAWABAN_ASING} ({jaringan.SEBAB_ASING}): {type(e).__name__}") from e
+    try:
+        data = json.loads(mentah)
+        if not isinstance(data, dict):
+            raise ValueError("bukan objek JSON")
+    except ValueError as e:
+        raise SystemExit(f"jawaban turath.io {jaringan.JAWABAN_ASING} ({jaringan.SEBAB_ASING}): {type(e).__name__}") from e
     kunci = TURATH_KUNCI_SUMBER if chr(0x64B + TURATH_KUNCI_SUMBER.index("indexes")) in data else TURATH_KUNCI
 
     def urai(o):

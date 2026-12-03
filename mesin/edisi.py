@@ -11,13 +11,14 @@ import functools, re
 
 import norma
 import shamela
+from dasar import WAQFEYA_ID, perintah
 
 # Bagian nama yang dipakai banyak ulama (ism, kunyah, laqab umum): tidak membedakan pengarang
 NAMA_UMUM = frozenset(norma.norm(x) for x in """محمد أحمد عبد الله الدين بن ابن أبو أبي أبا أم آل ذي ذو علي عمر الرحمن
 إبراهيم الحسن الحسين حسن حسين سعيد يوسف عثمان إسماعيل يحيى موسى سليمان عيسى صالح خالد جعفر طاهر العباس القاسم الفضل
 بكر زيد مصطفى عمرو يعقوب داود إسحاق منصور محمود الشيخ الإمام الحافظ العلامة القاضي شهاب جمال كمال زين تقي شمس بدر
 عماد نجم سراج فخر العزيز العالم الفقيه المحدث الدكتور الأستاذ رحمه تعالى في من عن على إلى و أو""".split())
-NOMOR_WAQFEYA = re.compile(r"w[0-9a-f]{8}")
+NOMOR_WAQFEYA = WAQFEYA_ID
 # Variasi ejaan klasik nama/nisbah Arab («الأصفهاني» = «الأصبهاني», «إسحق» = «إسحاق», «عبد الرحمان» = «عبد الرحمن»)
 _EJA_NAMA = (("اصفهان", "اصبهان"), ("اسحق", "اسحاق"), ("الرحمان", "الرحمن"), ("طاووس", "طاوس"), ("داوود", "داود"))
 
@@ -61,7 +62,6 @@ _NISBAH_PEMBEDA = re.compile(r"(?<![ء-ي])(ال[ء-ي]{3,}[يى])(?![ء-ي])")
 _NISBAH_UMUM = frozenset(norma.padat(x) for x in """الشافعي الحنبلي الحنفي المالكي الدمشقي البغدادي المصري المكي
 المدني الكوفي البصري الأندلسي المغربي القرشي الأنصاري النيسابوري الرازي المروزي التميمي السلمي الأزدي""".split())
 _KATA_FUNGSI = frozenset(norma.padat(x) for x in "في من على إلى عن مع بين حول عند لدى نحو تحت فوق أو و".split())
-_WAFAT_MAKS = 2000
 _KURUNG_EDISI = re.compile(r"\(((?:ط|ت)\s*[._:\s][^()]+|تحقيق[^()]+)\)")
 _AWAL_ABU = re.compile(r"^اب[ايو](?= )")
 _PISAH_JUDUL = re.compile(r"\s*=\s*|\s+المسمى\s+|\s+المسمّى\s+")
@@ -224,8 +224,7 @@ def _nisbah_khas(nama):
     return out
 
 
-def _tahun_wafat_sah(w):
-    return w if isinstance(w, int) and 0 < w < _WAFAT_MAKS else None
+_tahun_wafat_sah = shamela.tahun_wafat_sah
 
 
 def cocok_pengarang(nama_a, nama_b, wafat_a=None, wafat_b=None):
@@ -298,7 +297,7 @@ def _indeks_shamela():
 
 def shamela_untuk_waqfeya(b):
     """Nomor kitab Shamela yang setara dengan entri Waqfeya `b` (judul pokok/alternatif + kecocokan pengarang
-    anti-kerabat/nisbah). Dipakai `waqfeya._di_shamela` dan `edisi`."""
+    anti-kerabat/nisbah). Dipakai `waqfeya.cari_katalog` dan `edisi`."""
     by_id, by_padat, _ = _indeks_shamela()
     if not by_id:
         return []
@@ -405,6 +404,8 @@ def cetak(kueri, pengarang="", maks=15, wq=None):
 
     # 1. Input nomor Shamela
     if q.isdecimal():
+        if not by_id:
+            raise SystemExit("Katalog kitab belum ada: " + perintah("siapkan"))
         sid = int(q)
         r = by_id.get(sid)
         if not r:
@@ -499,7 +500,7 @@ def cetak(kueri, pengarang="", maks=15, wq=None):
     for sid, r in sh_hits[:maks]:
         print(_baris_shamela(sid, r, lokal))
     if not sh_hits:
-        print("  (tidak ada)")
+        print("  (katalog Shamela belum diunduh)" if not by_id else "  (tidak ada)")
     print("\nWaqfeya (cadangan scan bila tidak ada di Shamela):")
     if wq is None or not wq.KATALOG.exists():
         print("  (katalog Waqfeya belum diunduh)")

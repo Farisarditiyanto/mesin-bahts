@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Penulisan berkas utuh dan nilai turunan isi berkas yang diingat; tanpa layanan luar."""
-import functools, json, os, tempfile
+import functools, json, mmap, os, tempfile, zlib
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -93,3 +93,50 @@ def sementara(tujuan):
         part.replace(tujuan)
     finally:
         part.unlink(missing_ok=True)
+
+
+def tutup_biner(mentah):
+    """Lepas peta berkas (mmap) yang tidak dipakai: di Windows berkas yang masih dipetakan tidak bisa diganti."""
+    if isinstance(mentah, mmap.mmap):
+        mentah.close()
+
+
+def baca_biner(f, n_bagian, *, peta=False, tulis=True, **syarat):
+    """(kepala, isi, awal isi sesudah baris kepala, panjang tiap potongan) berkas biner bercrc32, atau None kalau rusak/usang.
+    peta=True: isinya dipetakan (mmap), bukan disalin, dan crc32 yang cocok diingat per `cap` (`diingat`)."""
+    mentah = None
+    try:
+        with open(f, "rb") as h:
+            mentah = mmap.mmap(h.fileno(), 0, access=mmap.ACCESS_READ) if peta else h.read()
+            nl = mentah.find(b"\n", 0, 1 << 16)
+            if nl < 0:
+                return tutup_biner(mentah)
+            kepala = json.loads(mentah[:nl])
+            if not isinstance(kepala, dict):
+                return tutup_biner(mentah)
+            panjang = kepala.get("panjang")
+            if (any(kepala.get(k) != v for k, v in syarat.items())
+                    or type(panjang) is not list or len(panjang) != n_bagian
+                    or not all(type(n) is int and n >= 0 for n in panjang)):
+                return tutup_biner(mentah)
+            awal = nl + 1
+            if len(mentah) - awal != sum(panjang):
+                return tutup_biner(mentah)
+            crc = lambda _: zlib.crc32(memoryview(mentah)[awal:])
+            if (diingat(f, crc, tulis=tulis, fd=h.fileno()) if peta else crc(f)) != kepala.get("crc32"):
+                return tutup_biner(mentah)
+        return kepala, mentah, awal, panjang
+    except (OSError, ValueError, TypeError):
+        return tutup_biner(mentah)
+
+
+def tulis_biner(f, kepala, isi):
+    """Simpan berkas biner terverifikasi (satu baris kepala JSON + panjang + crc32, lalu potongan `isi`) secara atomik."""
+    crc = 0
+    for x in isi:
+        crc = zlib.crc32(x, crc)
+    lengkap = {**kepala, "panjang": [len(x) for x in isi], "crc32": crc}
+    with sementara(f) as part:
+        with open(part, "wb") as h:
+            h.write(json.dumps(lengkap, separators=(",", ":")).encode() + b"\n")
+            h.writelines(isi)

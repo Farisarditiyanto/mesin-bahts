@@ -3,17 +3,22 @@
 AuthenticIlm/Shamela4_Full_DB ke folder kitab/, lalu cari kutipan secara offline
 (tanpa kredit, tanpa internet). Dipanggil lewat bahts.py.
 """
-import array, bisect, collections, contextlib, functools, gzip, hashlib, itertools, json, mmap, operator, os, re, struct, sys, urllib.parse, zlib
+import array, bisect, collections, contextlib, functools, gzip, hashlib, itertools, json, mmap, operator, os, re, struct, sys, zlib
 from pathlib import Path
 
 import cocok, gelar, norma
-from berkas import diingat, sementara
+from berkas import baca_biner, diingat, sementara, tulis_biner as tulis_cache_biner, tutup_biner
 from dasar import angka, perintah
-from jaringan import buka, tulis_biner, unduh, unduh_kitab
 from norma import BAGIAN, HARAKAT, PENANDA, TAGS, BUKAN_ABJAD, per_halaman, ruas_halaman, norm, padat
 
 MESIN = Path(__file__).parent
 ROOT = MESIN.parent / "kitab"
+WAFAT_MAKS = 2000  # katalog menulis 99999 untuk pengarang hidup/kolektif/tak diketahui
+
+
+def tahun_wafat_sah(w):
+    """Tahun wafat hijriah yang sah (1..1999) dari metadata katalog Shamela, atau None."""
+    return w if isinstance(w, int) and 0 < w < WAFAT_MAKS else None
 
 
 REPO = "AuthenticIlm/Shamela4_Full_DB"
@@ -23,11 +28,19 @@ RAW = f"https://huggingface.co/datasets/{REPO}/resolve/main"
 
 @functools.cache  # daftar folder dataset tidak berubah selama satu perintah
 def _ls(path=""):
+    import urllib.parse
+    import jaringan
     url = API + ("/" + urllib.parse.quote(path) if path else "")
     out = []
     while url:
-        with buka(url) as r:
-            out += json.load(r)
+        with jaringan.buka(url) as r:
+            try:
+                bagian = json.load(r)
+            except ValueError as e:
+                raise ConnectionError(f"jawaban daftar Hugging Face {jaringan.JAWABAN_ASING}") from e
+            if not isinstance(bagian, list):
+                raise ConnectionError(f"jawaban daftar Hugging Face {jaringan.JAWABAN_ASING}")
+            out += bagian
             link = r.headers.get("Link")
         url = link.split(";")[0].strip("<> ") if link and 'rel="next"' in link else None
     return out
@@ -76,9 +89,10 @@ def siapkan():
     """Unduh katalog kitab (judul, pengarang, letak tiap kitab di dataset) kalau belum ada."""
     f = ROOT / KATALOG
     if not f.exists():
+        import jaringan
         f.parent.mkdir(parents=True, exist_ok=True)
         print("katalog kitab: mengunduh …", flush=True)
-        unduh(f"{RAW}/{KATALOG}", f, tulis_biner)
+        jaringan.unduh(f"{RAW}/{KATALOG}", f, jaringan.tulis_biner)
     print(f"katalog kitab: {len(isi_katalog())} judul")
 
 
@@ -135,47 +149,11 @@ def _hitung_asal(daftar):
     return {int(r["shamela_id"]): (str(r["main_author_id"]), r["group_id"]) for r in daftar}
 
 
-def _baca_biner(f, n_bagian, *, peta=False, **syarat):
-    """(isi, awal isi sesudah baris kepala, panjang tiap potongan) berkas biner bercrc32, atau None kalau rusak/usang.
-    peta=True: isinya dipetakan (mmap), bukan disalin, dan crc32 yang cocok diingat per `berkas.cap` (`berkas.diingat`):
-    `cari semua` yang berulang hanya membaca halaman yang disentuh pencariannya, bukan seluruh pustaka tiap kali."""
-    mentah = None
-    try:
-        with open(f, "rb") as h:
-            mentah = mmap.mmap(h.fileno(), 0, access=mmap.ACCESS_READ) if peta else h.read()
-            nl = mentah.find(b"\n", 0, 1 << 16)
-            if nl < 0:
-                return _tutup(mentah)
-            kepala = json.loads(mentah[:nl])
-            if not isinstance(kepala, dict):
-                return _tutup(mentah)
-            panjang = kepala.get("panjang")
-            if (any(kepala.get(k) != v for k, v in syarat.items())
-                    or type(panjang) is not list or len(panjang) != n_bagian
-                    or not all(type(n) is int and n >= 0 for n in panjang)):
-                return _tutup(mentah)
-            awal = nl + 1
-            if len(mentah) - awal != sum(panjang):
-                return _tutup(mentah)
-            crc = lambda _: zlib.crc32(memoryview(mentah)[awal:])
-            if (diingat(f, crc, tulis=not _BACA_SAJA, fd=h.fileno()) if peta else crc(f)) != kepala.get("crc32"):
-                return _tutup(mentah)
-        return mentah, awal, panjang
-    except (OSError, ValueError, TypeError):
-        return _tutup(mentah)
-
-
-def _tutup(mentah):
-    """Lepas peta berkas (mmap) yang tidak dipakai: di Windows berkas yang masih dipetakan tidak bisa diganti."""
-    if isinstance(mentah, mmap.mmap):
-        mentah.close()
-
-
 def _baca_katalog_bin(f_cache, sumber):
-    hasil = _baca_biner(f_cache, len(_KATALOG_BAGIAN), versi=KATALOG_VERSI, norma_versi=norma.VERSI, sumber=sumber)
+    hasil = baca_biner(f_cache, len(_KATALOG_BAGIAN), versi=KATALOG_VERSI, norma_versi=norma.VERSI, sumber=sumber)
     if hasil is None:
         return None
-    mentah, pos, panjang = hasil
+    _, mentah, pos, panjang = hasil
     potong = {}
     for nama, n in zip(_KATALOG_BAGIAN, panjang):
         potong[nama] = mentah[pos:pos + n]
@@ -193,16 +171,9 @@ def _tulis_katalog_bin(f_cache, sumber, daftar, jp, jpp, pk, asal_):
         enc([list(pk[1]), [sorted(v) for v in pk[2]]]),
         enc([[sid, aid, gid] for sid, (aid, gid) in asal_.items()]),
     )
-    crc = 0
-    for x in isi:
-        crc = zlib.crc32(x, crc)
-    kepala = {"versi": KATALOG_VERSI, "norma_versi": norma.VERSI, "sumber": sumber,
-              "panjang": [len(x) for x in isi], "crc32": crc}
+    kepala = {"versi": KATALOG_VERSI, "norma_versi": norma.VERSI, "sumber": sumber}
     try:
-        with sementara(f_cache) as part:
-            with open(part, "wb") as h:
-                h.write(json.dumps(kepala, separators=(",", ":")).encode() + b"\n")
-                h.writelines(isi)
+        tulis_cache_biner(f_cache, kepala, isi)
         for lama in f_cache.parent.glob("katalog-*.bin"):
             if lama != f_cache:
                 try:
@@ -586,10 +557,13 @@ def kartu(sid):
 def ambil(*sid):
     """Unduh kitab (sekali saja). Semua nomor dicoba; unduhan yang putus diulang sampai COBA kali.
     Kembalikan nomor yang gagal (kosong = semua ada); bahts.py yang memberi kode keluar."""
-    return unduh_kitab(sid, ambil_satu)
+    import jaringan
+    return jaringan.unduh_kitab(sid, ambil_satu)
 
 
 def ambil_satu(sid):
+    import urllib.parse
+    import jaringan
     if not str(sid).isdecimal():
         raise LookupError("bukan nomor kitab (nomornya dari `katalog` atau `temukan`)")
     sid = int(sid)
@@ -610,9 +584,9 @@ def ambil_satu(sid):
     for f in ("book_metadata.json", "toc.jsonl", "pages.jsonl"):
         url = f"{RAW}/{urllib.parse.quote(asal[0])}/{f}"
         if f.endswith(".jsonl"):
-            unduh(url, dst / (f + ".gz"), lambda q: gzip.open(q, "wb", compresslevel=6))  # 9: 4x lebih lambat, hemat 6% saja
+            jaringan.unduh(url, dst / (f + ".gz"), lambda q: gzip.open(q, "wb", compresslevel=6))  # 9: 4x lebih lambat, hemat 6% saja
         else:
-            unduh(url, dst / f, tulis_biner)
+            jaringan.unduh(url, dst / f, jaringan.tulis_biner)
     mb = (dst / "pages.jsonl.gz").stat().st_size / 1e6
     print(f"{sid}: menyiapkan indeks pencarian ({mb:.1f} MB) …", flush=True)
     padat_kitab(sid)  # sekarang, bukan saat `cari` pertama: kitab besar makan belasan detik
@@ -665,9 +639,9 @@ def _baca_padat_kena(sid, q, qb, sumber):
     tanpa menyalin/mengurai deret; berkas rusak/usang/hilang dibangun ulang lewat `padat_kitab`."""
     f = _berkas_padat(sid)
     deret_nama, jenis = norma.Padat.DERET, norma.Padat.JENIS
-    hasil = _baca_biner(f, len(BAGIAN) * (1 + len(deret_nama)), peta=True, sumber=sumber, urutan=sys.byteorder)
+    hasil = baca_biner(f, len(BAGIAN) * (1 + len(deret_nama)), peta=True, tulis=not _BACA_SAJA, sumber=sumber, urutan=sys.byteorder)
     if hasil is not None:
-        mentah, awal_isi, panjang = hasil
+        _, mentah, awal_isi, panjang = hasil
         mv = memoryview(mentah)[awal_isi:]
         teks_span, deret_span, pos, k, n_rek_0, sah = [], [], 0, 0, None, True
         for _ in BAGIAN:
@@ -696,16 +670,23 @@ def _baca_padat_kena(sid, q, qb, sumber):
         if sah:
             j_awal = [mentah.find(qb, awal_isi + a, awal_isi + z) for a, z in teks_span]
             if all(j < 0 for j in j_awal):
+                mv.release(); tutup_biner(mentah)
                 return None, None
             teks_ = [mv[a:z] for a, z in teks_span]
             deret = [{n: mv[a:z].cast(jenis[n]) for n, (a, z) in off.items()} for off in deret_span]
             gen = _kena_urut(mentah, awal_isi, teks_span, deret, qb, j_awal)
             pertama = next(gen, None)
             if pertama is None:
+                for x in teks_:
+                    x.release()
+                for off in deret:
+                    for x in off.values():
+                        x.release()
+                mv.release(); tutup_biner(mentah)
                 return None, None
             return norma.Padat(teks_, deret), itertools.chain((pertama,), gen)
         mv.release()
-        _tutup(mentah)
+        tutup_biner(mentah)
     padat_ = padat_kitab(sid, sumber=sumber)
     kena = padat_.kena(q)
     return (padat_, iter(kena)) if kena else (None, None)

@@ -168,7 +168,7 @@ def utama():
         # 1h. Draf dari kartu tanpa penerbit/kota/cetakan/tahun menulis «د.ن، د.م، د.ط، د.ت», kartu tanpa pengarang «المؤلف مجهول»,
         #     dan kitab berpengumpul «جمع وترتيب: …» (أبو سليمان ص85-86، 136، 175)
         def draf_11223(betaka, pengarang):
-            meta.update(betaka_text=betaka, main_author_name_ar=pengarang, death_year_hijri=None)
+            meta.update(betaka_text=betaka, main_author_name_ar=pengarang, main_author_death_hijri=None)
             meta_p.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf8")
             (f / "naskah.txt").write_text("@pustaka_gaya: judul\n" + dasar, encoding="utf8")
             kode, out = jalan("pustaka", "uji")
@@ -176,6 +176,17 @@ def utama():
             return next(s for s in out.splitlines() if s.startswith("رسالة في القضاء والقدر"))
         assert draf_11223("الكتاب: رسالة في القضاء والقدر\rالمؤلف: محمد بن صالح العثيمين\rالناشر: -", "") == \
             "رسالة في القضاء والقدر، محمد بن صالح العثيمين، د.ن، د.م، د.ط، د.ت."
+        # Regresi: tahun wafat diambil dari main_author_death_hijri (bukan kunci lama death_year_hijri), 99999 diabaikan
+        meta.update(betaka_text="الكتاب: رسالة في القضاء والقدر\rالمؤلف: محمد بن صالح العثيمين\rالناشر: دار الوطن",
+                    main_author_name_ar="محمد بن صالح العثيمين", main_author_death_hijri=1421)
+        meta_p.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf8")
+        (f / "naskah.txt").write_text("@pustaka_gaya: muallif\n" + dasar, encoding="utf8")
+        kode_w, out_w = jalan("pustaka", "uji")
+        assert kode_w == 0 and "(ت 1421هـ)" in out_w, out_w
+        meta["main_author_death_hijri"] = 99999
+        meta_p.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf8")
+        kode_w2, out_w2 = jalan("pustaka", "uji")
+        assert kode_w2 == 0 and "99999" not in out_w2, out_w2
         assert draf_11223("الكتاب: رسالة في القضاء والقدر\rالناشر: دار الوطن\rالطبعة: الأولى، ١٤٢٣هـ", "") == \
             "رسالة في القضاء والقدر، المؤلف مجهول، دار الوطن، د.م، الطبعة الأولى، ١٤٢٣هـ."
         for penerbit in ("دار الوطن - الرياض", "دار الوطن، الرياض", "المطبعة الرحمانية بمصر"):  # kota tertulis di kartu

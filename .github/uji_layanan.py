@@ -120,5 +120,14 @@ kode, out, err = jalankan("tafsir", "2:287")
 if kode != 1 or "286 ayat" not in out + err:
     gagal.append(f"tafsir 2:287: kode {kode}, ayat yang tidak ada tidak ditolak")
 
+# Regresi: kitab setengah terunduh (book_metadata.json ada, pages.jsonl.gz hilang) -> «belum diunduh», bukan «salah pakai»
+setengah = AKAR / "kitab" / "11223"
+setengah.mkdir(parents=True)
+(setengah / "book_metadata.json").write_text('{"betaka_text":"الكتاب: تجربة"}', encoding="utf8")
+for cmd in (("takhrij", "11223", "1", "1"), ("rawi", "11223", "1", "1"), ("akar", "11223", "شفع")):
+    kode, out, err = jalankan(*cmd)
+    if kode != 1 or "belum diunduh" not in (out + err) or "salah pakai" in (out + err):
+        gagal.append(f"{' '.join(cmd)} setengah terunduh: harus 'belum diunduh', bukan 'salah pakai': {out} {err}")
+
 print("\n".join(gagal) or "layanan: semua lolos")
 sys.exit(1 if gagal else 0)

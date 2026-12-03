@@ -447,10 +447,38 @@ def utama():
                 for sid in (99001, 99002)]}
             out = io.StringIO()
             with patch.object(shamela, "isi_katalog", return_value=rows), contextlib.redirect_stdout(out):
-                with patch.object(shamela, "_ls", side_effect=ls), patch.object(shamela, "unduh", side_effect=ambil), patch.object(shamela, "padat_kitab"):
+                with patch.object(shamela, "_ls", side_effect=ls), patch.object(jaringan, "unduh", side_effect=ambil), patch.object(shamela, "padat_kitab"):
                     shamela.ambil_satu(99001)
                 with patch.object(jaringan, "buka", side_effect=lambda *a: io.StringIO(json.dumps(jawaban))):
                     assert turath.temukan("نص البحث") == 2
+                # Regresi: jawaban HTML/JSON rusak turath.io dan HF _ls gagal bersih tanpa Traceback/salah pakai
+                for buruk in (b"<html>err</html>", b"{}"):
+                    try:
+                        with patch.object(jaringan, "buka", side_effect=lambda *a, b=buruk: io.BytesIO(b)):
+                            turath.temukan("نص البحث")
+                    except SystemExit as e:
+                        assert "bukan data yang dikenal mesin" in str(e), str(e)
+                    else:
+                        raise AssertionError(f"turath.temukan harus menolak {buruk!r}")
+                class Resp(io.BytesIO):
+                    headers = {}
+                for buruk in (b"<html>err</html>", b"\x1f\x8b\x00\x00rusak"):
+                    try:
+                        with patch.object(jaringan, "buka", side_effect=lambda *a, b=buruk, **kw: Resp(b)):
+                            turath._turath_buku(11223)
+                    except SystemExit as e:
+                        assert "bukan data yang dikenal mesin" in str(e), str(e)
+                    else:
+                        raise AssertionError(f"turath._turath_buku harus menolak {buruk!r}")
+                shamela._ls.cache_clear()
+                try:
+                    with patch.object(jaringan, "buka", side_effect=lambda *a: io.BytesIO(b"<html>err</html>")):
+                        shamela._ls()
+                except ConnectionError as e:
+                    assert "Hugging Face" in str(e), str(e)
+                else:
+                    raise AssertionError("shamela._ls harus menolak HTML sebagai ConnectionError")
+                shamela._ls.cache_clear()
             assert len(unduh) == 3 and all("/07__" in u and "/777__" in u for u in unduh), unduh
             assert "ج- ص9" in out.getvalue() and "ج1 ص9" in out.getvalue(), out.getvalue()
 

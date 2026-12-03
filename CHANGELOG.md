@@ -6,6 +6,7 @@ Rincian rilis lama yang diringkas ada di [rilis GitHub](https://github.com/Faris
 
 ## Belum dirilis
 
+- Perbaikan: `pustaka` kini membaca tahun wafat pengarang dari `main_author_death_hijri` Shamela (mengembalikan tahun wafat yang sebelumnya kosong di ratusan kitab); `takhrij`/`rawi`/`akar` memberi pesan «belum diunduh» pada kitab setengah terunduh; `turath`/`scan`/`ambil`/`dirasat`/`dirasat-cek`/`waqfeya` menolak jawaban HTML/gzip rusak/terputus tanpa Traceback; `edisi <sid>` tanpa katalog menyuruh `siapkan`; `dirasat` tidak lagi menggandakan `%2F` di DOI.
 - Perbaikan: `cek` kini memvalidasi `@kepala_letak` dan `@model` kosong, menolak `{H2:}` di catatan kaki, `<<w…>>` di luar catatan kaki, `#H`/`#Z`/`#N` berspasi sesudah `#R`, `#Q` tanpa kutipan matan, dan `#U` berpetik ganda; mencegah crash `@judul_sampul: //`, memperbaiki angka per sel `#J`/judul kotak/`{SJ:}`/`#- raqm`, pengantar «وفيه فصلان:» untuk «الباب», dan `@rujukan_ulang: halaman` tanpa spasi sesudah «،».
 - Perbaikan: `cek` kini menutup celah `{Q:}` karangan di ujung kutipan/«بتصرف», urutan halaman sebelum nomor hadits, pengecualian Shahihain untuk rawi «مسلم» atau «المستدرك على الصحيحين», dan harakat pada catatan kaki; juga membereskan salah tangkap kalimat hormat terpotong baris, halaman 1300–2099, «أجمعين», dan percepatan `cek` pada rekaman panjang.
 - `@nama: samaran` untuk mahasiswa yang belum mau memberi nama: sampul mencetak nama dan nomor mahasiswa samaran (محمد بن فلان الفلاني، ٤٤٦٠٠٠٠٠٠), dan `rakit` memberi PERINGATAN sampai nama asli ditulis.

@@ -214,6 +214,25 @@ if r.stdout.strip().splitlines()[-1:] != ['["1.pdf"]']:
     gagal.append(f"`ambil` kitab yang PDF-nya kosong tidak mengunduh ulang PDF itu saja: {r.stdout[-300:]} {r.stderr[-300:]}")
 (d / "1.pdf").write_bytes(pdf_utuh)
 (d / "kitab.json").write_bytes(utuh)
+# Regresi: HTTP 200 berisi HTML (bukan %PDF-) saat `ambil` Waqfeya ditolak tanpa mengganti berkas PDF
+(d / "1.pdf").unlink()
+HTML_PDF = f"""
+import io, sys, time, jaringan, waqfeya
+sys.stdout.reconfigure(encoding="utf-8")
+W = {W!r}
+class Resp(io.BytesIO):
+    headers = {{}}
+time.sleep = lambda _: None
+waqfeya.katalog = lambda: {{W: dict(judul="كتاب تجريبي", pengarang="x", kategori="x", halaman=4, folder="x",
+                                   berkas=[dict(nama=n, pdf="a.pdf", txt="a.txt") for n in ("الكتاب", "الواجهة")])}}
+jaringan.buka = lambda url, **kw: Resp(b"<html>login portal</html>")
+print("HASIL:", waqfeya.ambil(W))
+"""
+r = subprocess.run([sys.executable, "-c", HTML_PDF], cwd=AKAR / "mesin", capture_output=True, text=True, encoding="utf-8",
+                   errors="replace")
+if f"HASIL: [{W!r}]" not in r.stdout or "bukan PDF sah" not in r.stdout or (d / "1.pdf").exists():
+    gagal.append(f"`ambil` Waqfeya menerima HTML 200 sebagai PDF: {r.stdout[-300:]} {r.stderr[-300:]}")
+(d / "1.pdf").write_bytes(pdf_utuh)
 # potongan scan yang penulisannya putus tidak tertinggal sebagai cache «sudah ada»
 POTONG_PUTUS = f"""
 import waqfeya

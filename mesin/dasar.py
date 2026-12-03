@@ -158,8 +158,9 @@ ELIPSIS = re.compile(f"{DIPOTONG.pattern}|{AYAT_DI_KUTIPAN.pattern}")  # pemisah
 AYAT_KITAB = re.compile(r"﴿[^﴾]*﴾|\{[^{}]*\}")  # ayat bertanda di teks kitab Shamela
 RUJUKAN_AYAT = re.compile(r"\[(?=[^\[\]\n¬]{1,50}\])[^\[\]\n¬]*[ء-ي][^\[\]\n¬]*[0-9٠-٩][^\[\]\n¬]*\]")  # «[التكوير:٢٨]», «[آل عمران ١٥٢]»
 LUAR = "luar"  # <<luar>>: sumbernya bukan kitab Shamela (jurnal, PDF penelitian, kamus); tidak bisa dicek mesin
+WAQFEYA_ID = re.compile(r"w[0-9a-f]{8}")  # nomor kitab Waqfeya (w + 8 heksadesimal)
 WAQFEYA = re.compile(r"[wW][0-9a-zA-Z]*\|")  # bukti kitab Waqfeya <<w…|…>> (bentuknya diperiksa WAQFEYA_BUKTI)
-WAQFEYA_BUKTI = re.compile(r"(w[0-9a-f]{8})\|(\d+)\|(\d+(?:-\d+)?)")  # <<w…|berkas|hal PDF>>
+WAQFEYA_BUKTI = re.compile(rf"({WAQFEYA_ID.pattern})\|(\d+)\|(\d+(?:-\d+)?)")  # <<w…|berkas|hal PDF>>
 TIDAK_KETEMU = "teks TIDAK KETEMU di kitab {}"
 RENTANG_MAKS = 50  # halaman paling banyak satu bukti (dan satu rentang tercetak)
 HALAMAN_MAKS = 20  # halaman paling banyak sekali panggil `halaman` dan `takhrij`

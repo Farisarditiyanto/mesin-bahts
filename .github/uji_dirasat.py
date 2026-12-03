@@ -581,6 +581,21 @@ def utama():
                 assert "baris 3 [10.5555/reinstated]: ID DITEMUKAN" in out_f and "DICABUT" not in out_f, out_f
                 assert "beberapa pengenal di baris ini" in out_f, out_f
 
+        # Regresi: id_karya meng-unquote %2F dan IncompleteRead tidak menghentikan dirasat sebelum sumber lain
+        assert dirasat.id_karya("https://doi.org/10.1002/14651858.CD000001%2Fpub2") == (
+            "doi:10.1002/14651858.cd000001/pub2", "10.1002/14651858.cd000001/pub2"
+        )
+        import http.client
+        panggil_sumber = []
+        def buka_putus(url, *a, **kw):
+            panggil_sumber.append(url)
+            if "api.openalex.org" in url:
+                raise http.client.IncompleteRead(b"potong", 100)
+            return io.BytesIO(json.dumps({"total": 0, "results": []}).encode("utf8"))
+        with patch.object(dirasat, "_buka", side_effect=buka_putus):
+            kode_i, out_i, err_i = cli_dalam_proses(REPO, "dirasat", "fiqh")
+        assert kode_i == 0 and any("doaj.org" in u for u in panggil_sumber), (kode_i, panggil_sumber, out_i, err_i)
+
     print("lolos uji dirasat (tanggal, bahasa, urut kolam, biblio, dedup judul, info W/DOI, fallback OA PDF, dirasat-cek, keamanan)")
 
 

@@ -3,7 +3,7 @@
 100% offline dengan subset kitab CI."""
 import json, os, shutil, subprocess, sys, tempfile, zlib
 from pathlib import Path
-from bantu import salin_mesin
+from bantu import bahts, salin_mesin
 
 AKAR = Path(__file__).resolve().parent.parent
 sys.stdout.reconfigure(encoding="utf8")
@@ -173,6 +173,13 @@ def utama():
         assert kode == 0 and "إلا أنه ربما دلس" in out_r2 and "peringkat" not in out_r2, out_r2
         kode, out_r3 = jalan("rawi", "1681", "1", "72")
         assert kode == 0 and "(#1562) > [rawi tanpa nomor] > #1" in out_r3, out_r3
+
+        # 6. Regresi: `edisi <sid>` saat katalog Shamela belum diunduh menyebut `siapkan`, bukan «tidak ada di katalog»
+        with tempfile.TemporaryDirectory(prefix="bahts-edisi-kosong-") as tk:
+            kosong = Path(tk)
+            salin_mesin(kosong, (), huruf=False)
+            rk = bahts(kosong, "edisi", "11223", batas=60)
+            assert rk.returncode == 1 and "siapkan" in (rk.stdout + rk.stderr), rk.stdout + rk.stderr
 
         print("lolos uji peta, edisi lintas-katalog, dan tampilan sanad rawi")
 
