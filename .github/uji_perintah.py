@@ -8,7 +8,7 @@
 - `hadits` menandai riwayat yang kitabnya sudah diunduh dengan juz/halaman edisi lokal, hanya kalau matan layanan terbaca
   di hadits itu; nomor yang di edisi lokal hadits lain disebut LAFAZ TIDAK COCOK (layanan alminasa ditiru).
 Kitabnya kitab CI (baris `ambil` di tes.yml)."""
-import atexit, contextlib, io, json, os, re, runpy, subprocess, sys, tempfile
+import atexit, io, json, os, re, subprocess, sys, tempfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -19,13 +19,19 @@ REPO = Path(__file__).resolve().parent.parent
 SEMENTARA = tempfile.TemporaryDirectory(prefix="bahts-perintah-")
 atexit.register(SEMENTARA.cleanup)
 AKAR = Path(SEMENTARA.name)
-salin_mesin(AKAR, ("_meta", *map(str, kitab_ci())))
+salin_mesin(AKAR, ("_meta", *map(str, kitab_ci())), huruf=False)
+
+_SUB_PERNAH = False
 
 
 def jalankan(*a):
-    r = subprocess.run([sys.executable, str(AKAR / "mesin" / "bahts.py"), *a], cwd=AKAR, capture_output=True)
-    # «\r\n» = akhir baris konsol Windows; «\r» lain berasal dari teks kitab
-    return r.returncode, *(x.decode("utf8").replace("\r\n", "\n") for x in (r.stdout, r.stderr))
+    global _SUB_PERNAH
+    if not _SUB_PERNAH:  # smoke test subprocess penuh untuk \r mentah konsol Windows
+        _SUB_PERNAH = True
+        r = subprocess.run([sys.executable, str(AKAR / "mesin" / "bahts.py"), *a], cwd=AKAR, capture_output=True)
+        return r.returncode, *(x.decode("utf8").replace("\r\n", "\n") for x in (r.stdout, r.stderr))
+    kode, out, err = cli_dalam_proses(AKAR, *a)
+    return kode, out.replace("\r\n", "\n"), err.replace("\r\n", "\n")
 
 
 gagal = []
@@ -112,7 +118,7 @@ if os.name == "nt":
     # Nama huruf di daftar huruf Windows bisa berbentuk PostScript tanpa spasi («NotoNaskhArabic-Regular (TrueType)»):
     # profil «Noto Naskh Arabic» tetap terbaca terpasang. Daftarnya ditiru (runner tanpa huruf itu), periksa sungguhan
     sys.path.insert(0, str(AKAR / "mesin"))
-    import huruf
+    import dasar, huruf
     profil_jalur = AKAR / "mesin" / "format.json"
     profil_asli = profil_jalur.read_bytes()
     profil = json.loads(profil_asli)
@@ -120,10 +126,12 @@ if os.name == "nt":
     profil_jalur.write_text(json.dumps(profil, ensure_ascii=False), encoding="utf8")
     tiruan = [("NotoNaskhArabic-Regular", Path("NotoNaskhArabic-Regular.ttf")), ("Traditional Arabic", Path("trado.ttf"))]
     try:
+        dasar.profil_format.cache_clear()
         with patch.object(huruf, "terdaftar", lambda: iter(tiruan)):
             kode, out, err = cli_dalam_proses(AKAR, "periksa")
     finally:
         profil_jalur.write_bytes(profil_asli)
+        dasar.profil_format.cache_clear()
     baris_noto = [b for b in out.splitlines() if "Noto Naskh Arabic" in b]
     if not baris_noto or not baris_noto[0].startswith("SIAP"):
         gagal.append(f"periksa: «Noto Naskh Arabic» terdaftar sebagai «NotoNaskhArabic-Regular» harus SIAP; dapat {baris_noto!r} {err[-300:]!r}")
@@ -150,17 +158,11 @@ riwayat = [("صحيح البخاري", 1, NIYYA), ("صحيح البخاري", 85
 jawaban = {"hits": {"total": {"value": len(riwayat)}, "hits": [
     {"_id": str(i), "_source": {"book_name": k, "number": [n], "editions": [{"volume": 9, "page": 999, "edition": "طبعة أخرى"}],
                                 "matn": m}} for i, (k, n, m) in enumerate(riwayat)]}}
-keluar = io.StringIO()
-keluar.reconfigure = lambda **kw: None
-with patch.object(sys, "argv", [str(AKAR / "mesin" / "bahts.py"), "hadits", "إنما الأعمال بالنيات"]), \
-        patch.object(jaringan, "buka", side_effect=lambda *a, **kw: io.BytesIO(json.dumps(jawaban).encode("utf8"))), \
-        contextlib.redirect_stdout(keluar):
-    try:
-        runpy.run_path(str(AKAR / "mesin" / "bahts.py"), run_name="__main__")
-    except SystemExit as e:
-        if e.code:
-            gagal.append(f"hadits (layanan tiruan): keluar {e.code}")
-blok = keluar.getvalue().split("\n\n")
+with patch.object(jaringan, "buka", side_effect=lambda *a, **kw: io.BytesIO(json.dumps(jawaban).encode("utf8"))):
+    kode_h, keluar_h, _ = cli_dalam_proses(AKAR, "hadits", "إنما الأعمال بالنيات")
+    if kode_h:
+        gagal.append(f"hadits (layanan tiruan): keluar {kode_h}")
+blok = keluar_h.split("\n\n")
 lokal = lambda k, n: next((b for b in blok if b.startswith(f"{k}، رقم {n}،")), "")
 for k, n, harus in (("صحيح البخاري", 1, "edisi lokal 1681: 1/6"), ("صحيح البخاري", 856, "edisi lokal 1681: 1/171"),
                     ("صحيح مسلم", 1907, "edisi lokal 1727: 3/1515"),
@@ -179,8 +181,8 @@ for n in (2, 3):
 # matan pendek terbaca di ratusan hadits: tidak boleh menunjuk halaman hadits mana pun
 if "edisi lokal 1681:" in lokal("صحيح البخاري", 888888):
     gagal.append(f"hadits matan pendek: halaman hadits sembarang dicetak: {lokal('صحيح البخاري', 888888)!r}")
-if "SUDAH DIUNDUH" in lokal("مسند أحمد", 1) or "edisi lain" not in keluar.getvalue():
-    gagal.append(f"hadits: kitab yang belum diunduh ditandai, atau peringatan edisi lain hilang: {keluar.getvalue()[-600:]!r}")
+if "SUDAH DIUNDUH" in lokal("مسند أحمد", 1) or "edisi lain" not in keluar_h:
+    gagal.append(f"hadits: kitab yang belum diunduh ditandai, atau peringatan edisi lain hilang: {keluar_h[-600:]!r}")
 
 # Penolakan bendera duplikat/tak-dikenal, `baru` perangkat Windows, `--fasl --fasl`, `kartu` putus, `sumber_tertimpa` khulasah
 uji_cli = AKAR / "uji-cli"

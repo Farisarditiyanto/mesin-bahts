@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Pengujian perintah `pratinjau <folder> [halaman]` lewat CLI asli pada PDF contoh (tanpa Word)."""
-import importlib.util, os, shutil, subprocess, sys, tempfile, time
+import os, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 
 AKAR = Path(__file__).resolve().parent.parent
@@ -12,9 +12,6 @@ sys.stdout.reconfigure(encoding="utf8")
 
 
 def utama():
-    if not importlib.util.find_spec("pymupdf"):
-        print("lewati uji pratinjau: pymupdf belum terpasang")
-        return
     dibuat = []
     with tempfile.TemporaryDirectory(prefix="bahts-uji-pratinjau-") as t:
         akar = Path(t)

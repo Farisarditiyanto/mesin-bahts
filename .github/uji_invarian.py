@@ -237,11 +237,16 @@ class Teks(unittest.TestCase):
         sekali, dan angka di tautan tetap 0-9."""
         h = olah.hindi(s)
         self.assertEqual(len(h), len(s))
+        tautan = [t.span() for t in olah.TAUTAN.finditer(s)]
+        ada_latin = bool(re.search(f"[{dasar.HURUF_LATIN}]", s))
         for m in re.finditer(r"[0-9]+", s):
-            self.assertIn(h[m.start():m.end()], (m.group(), m.group().translate(dasar.AD)))
+            if not ada_latin and not any(a <= m.start() < z for a, z in tautan):
+                self.assertEqual(h[m.start():m.end()], m.group().translate(dasar.AD))
+            else:
+                self.assertIn(h[m.start():m.end()], (m.group(), m.group().translate(dasar.AD)))
         self.assertEqual(h.translate(dasar.ANGKA_LATIN), s.translate(dasar.ANGKA_LATIN))
-        for t in olah.TAUTAN.finditer(s):
-            self.assertEqual(h[t.start():t.end()], t.group())
+        for a, z in tautan:
+            self.assertEqual(h[a:z], s[a:z])
 
     @seed(BENIH)
     @ACAK
@@ -264,9 +269,13 @@ class Teks(unittest.TestCase):
     @ACAK
     @given(TEKS)
     def test_kata_rujukan(self, s):
-        """DIUJI: tiap kata `kata_rujukan` hanya angka, huruf Latin kecil, atau huruf ء-ي (yang dibandingkan `termuat`)."""
-        for k in cek_rujukan.kata_rujukan(s):
+        """DIUJI: tiap kata `kata_rujukan` hanya angka, huruf Latin kecil, atau huruf ء-ي (yang dibandingkan `termuat`),
+        dan tidak kosong bila masukan memuat angka, huruf Latin, atau huruf Arab yang tersisa di `norm`."""
+        hasil = cek_rujukan.kata_rujukan(s)
+        for k in hasil:
             self.assertRegex(k, r"^(?:[0-9]+|[a-z]+|[ء-ي]+)$")
+        if re.search(r"[0-9A-Za-z]", s.translate(dasar.ANGKA_LATIN)) or norma.norm(s):
+            self.assertTrue(hasil, s)
 
     @seed(BENIH)
     @ACAK
@@ -383,8 +392,8 @@ class FolderKerja(unittest.TestCase):
         FK = rakit.FolderKerja
         n = 0
         with tempfile.TemporaryDirectory(prefix="bahts-invarian-") as t:
-            for sementara, simpan, aksi in itertools.product(("tidak", "berkas", "folder"), repeat=2 + 0) if False else \
-                    itertools.product(("tidak", "berkas", "folder"), ("tidak", "berkas", "folder"), ("lihat", "buang", "simpan")):
+            for sementara, simpan, aksi in itertools.product(
+                    ("tidak", "berkas", "folder"), ("tidak", "berkas", "folder"), ("lihat", "buang", "simpan")):
                 d = Path(t) / f".rakit-{n}"
                 d.mkdir()
                 (d / "isi.docx").write_text("isi", encoding="utf8")
