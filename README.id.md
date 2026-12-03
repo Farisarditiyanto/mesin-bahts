@@ -103,7 +103,7 @@ Semua perintah = `python mesin/bahts.py <perintah>`. Daftar lengkap dan argumenn
 - Cara menukil (perhatian, bukan `GAGAL`): kalimat di luar tanda petik yang 8 kata atau lebih berurutan sama persis dengan halaman buktinya, nukilan makna tanpa «انظر:», kutipan lafaz yang hanya diantar «قال …:» tetapi dirujuk «انظر:», dan kutipan lebih dari 60 kata di luar kutipan blok `#Q`. Kutipan yang catatan kakinya berakhir «بتصرف» (lafaz diubah sedikit) dicocokkan menurut kemiripan, bukan per kata: terlalu jauh atau terlalu pendek = `GAGAL`. Batas kata = aturan repo. Apakah nukilan makna setia pada halaman buktinya tidak dinilai: bukti berpotongan hanya membuktikan potongannya.
 - Takhrij di luar Shahihain tanpa derajat (dan tanpa «ولم أقف على حكم …») = `GAGAL`.
 - Perhatian wajib ditangani: tiap baris dicetak dengan kodenya («! 3f9a2c baris …»), lalu dibereskan di naskah, atau diterima dengan `terima <kode> <alasan>` di `riset.txt` kalau memang tidak bisa dibereskan. Selama ada yang belum ditangani, `tahap` mencetak `NASKAH=PERHATIAN` dan `rakit` mencetak «BELUM SELESAI». Perhatian `riset.txt` tidak bisa diterima. Alasannya tidak dinilai mesin: itu tugas pemeriksa langkah 5.
-- Yang tidak bisa dinilai `cek` (pembicara, mu'tamad tidaknya kitab, kutipan tanpa catatan kaki): akhir «Alur kerja» di `AGENTS.md`. Itu tugas pemeriksa langkah 5.
+- Yang tidak bisa dinilai `cek` (pembicara, mu'tamad tidaknya kitab, kutipan tanpa catatan kaki): `dok/pemeriksaan.md` (batas `cek`). Itu tugas pemeriksa langkah 5.
 
 `cek` dan `rakit` tidak memakai internet atau connector: hasilnya harus sama tanpa jaringan.
 
@@ -111,7 +111,7 @@ Semua perintah = `python mesin/bahts.py <perintah>`. Daftar lengkap dan argumenn
 
 - Dasarnya «[القواعد المنظمة لتسجيل الرسالة العلمية وكتابتها وطباعتها وتقديمها](https://units.imamu.edu.sa/colleges/cmc/AcademicDepts/SiteAssets/Pages/d_j_e_p/%D8%A7%D9%84%D9%82%D9%88%D8%A7%D8%B9%D8%AF%20%D8%A7%D9%84%D9%85%D9%86%D8%B8%D9%85%D8%A9%20%D9%84%D8%AA%D8%B3%D8%AC%D9%8A%D9%84%20%D8%A7%D9%84%D8%B1%D8%B3%D8%A7%D9%84%D8%A9%20%D8%A7%D9%84%D8%B9%D9%84%D9%85%D9%8A%D8%A9.pdf)» (جامعة الإمام, 1442 H) dan catatan dosen bahts kelas معهد العلوم الإسلامية والعربية في جاكرتا. Asal tiap aturan: [`dok/standar.svg`](dok/standar.svg).
 - Bahts baru mulai dengan `@format: baku`: Traditional Arabic, matan 16, catatan kaki 12, ayat 14, judul 18, satu spasi, awal alinea 1,5 cm, tepi kanan 3 cm (pedoman «دليل كتابة خطة البحث والرسائل العلمية» كلية الآداب جامعة الملك سعود hlm. 26–28; ukuran ayat dan judul pilihan pemakai). Naskah tanpa `@format` tetap `imam` (matan 18, catatan kaki 14, judul 20, awal alinea 0,8 cm, tepi kanan 3,5 cm).
-- Dosen minta bentuk lain: lihat `AGENTS.md` «Sebelum tiap bahts» (`@format`, `@templat`, `@sampul`, `@spasi`, `@catatan_kaki`). Di folder pemakai jangan mengubah berkas `mesin/`; profil baru di `mesin/format.json` = perubahan mesin.
+- Dosen minta bentuk lain: lihat `dok/pengaturan-bahts.md` «Sebelum tiap bahts» (`@format`, `@templat`, `@sampul`, `@spasi`, `@catatan_kaki`). Di folder pemakai jangan mengubah berkas `mesin/`; profil baru di `mesin/format.json` = perubahan mesin.
 - Angka: aturan kampus dan catatan dosen tidak menyebut jenis angka. Contoh resmi kampus memakai ٠١٢٣ di nomor halaman, catatan kaki, rujukan, tahun, nomor ayat, dan فهرس: «[دليل إعداد وكتابة الرسائل العلمية](https://units.imamu.edu.sa/shis/sij/FilesLibrary/Documents/Guide%20to%20preparing%20and%20writing%20scientific%20theses.pdf)» (جامعة الإمام, cetakan kedua) dan «[مجلة العلوم الشرعية](https://journals.imamu.edu.sa/index.php/jis)». Jadi PDF mencetak ٠١٢٣ di semua tempat itu, apa pun angka yang diketik di naskah. Tautan dan DOI (`https://…`, `www.…`, `doi.org/…`, `10.xxxx/…`) dicetak kiri-ke-kanan apa adanya.
 - Huruf Latin di tengah teks Arab: dua sumber itu tidak menyebut ukurannya. Aturan 1442 hanya menyebut huruf Arabnya; [pedoman 2022](https://units.imamu.edu.sa/deanships/GRADUATE/circulations/Documents/Law3A.pdf) kampus itu mencetak risalah berbahasa Inggris dengan Times New Roman 14 (catatan kaki 12), dan risalah Arab dengan Sakkal Majalla 16 (catatan kaki 12). Pilihan mesin sendiri: kata Latin dicetak Times New Roman seukuran `latin` profil terhadap matan, dibulatkan ke atas (`imam`: matan 18 → 12, catatan kaki 14 → 10), karena di ukuran yang sama glyph Latin Traditional Arabic lebar dan tampak jauh lebih besar daripada huruf Arabnya.
 - Dosen minta 0123 → `@angka: latin`. Hanya nomor ayat di catatan kaki → `@angka_ayat: latin`.
@@ -121,7 +121,7 @@ Semua perintah = `python mesin/bahts.py <perintah>`. Daftar lengkap dan argumenn
 | Letak | Isi |
 |---|---|
 | `mesin/bahts.py` | satu-satunya pintu perintah |
-| `mesin/olah.py`, `naskah.py`, `cek_*.py`, dan modul pembantunya | `cek`; pembagian tiap berkas: `AGENTS.md` «Letak kode `cek`» |
+| `mesin/olah.py`, `naskah.py`, `cek_*.py`, dan modul pembantunya | `cek`; pembagian tiap berkas: `dok/mengubah-mesin.md` (letak kode `cek`) |
 | `mesin/quran_hafs_v22.json`, `nama_surah.json` | teks mushaf dan nama surat |
 | `mesin/shamela.py` | unduh kitab, katalog, `cari`, `teks`, `bab`, `halaman` |
 | `mesin/turath.py` | klien turath.io: `temukan`, `scan` |
@@ -144,7 +144,7 @@ Semua perintah = `python mesin/bahts.py <perintah>`. Daftar lengkap dan argumenn
 | `mesin/naskah_baru.txt`, `riset_baru.txt` | kerangka dari `baru` |
 | `contoh/` | `naskah.txt` + `riset.txt` contoh dan `jebakan/` untuk tes |
 | `.mcp.json`, `opencode.json` | daftar connector (`opencode.json` = salinan untuk OpenCode) |
-| `dok/` | [`pemakai-baru.md`](dok/pemakai-baru.md), [`pengaturan-bahts.md`](dok/pengaturan-bahts.md), [`riset-alat.md`](dok/riset-alat.md), [`pemeriksaan.md`](dok/pemeriksaan.md), [`penulisan-sumber.md`](dok/penulisan-sumber.md), [`audit.md`](dok/audit.md), [`mutamad.md`](dok/mutamad.md), [`mengubah-mesin.md`](dok/mengubah-mesin.md), [`standar.svg`](dok/standar.svg), [`uji-riset.md`](dok/uji-riset.md), [`takhrij.md`](dok/takhrij.md) |
+| `dok/` | [`pemakai-baru.md`](dok/pemakai-baru.md), [`pengaturan-bahts.md`](dok/pengaturan-bahts.md), [`riset-alat.md`](dok/riset-alat.md), [`pemeriksaan.md`](dok/pemeriksaan.md), [`penulisan-sumber.md`](dok/penulisan-sumber.md), [`audit.md`](dok/audit.md), [`mutamad.md`](dok/mutamad.md), [`mengubah-mesin.md`](dok/mengubah-mesin.md), [`standar.svg`](dok/standar.svg), [`uji-riset.md`](dok/uji-riset.md) |
 | `.github/` | `uji_*.py`, [`bantu.py`](.github/bantu.py), [`workflows/tes.yml`](.github/workflows/tes.yml), [`workflows/rilis.yml`](.github/workflows/rilis.yml), [`uji_word_startup.ps1`](.github/uji_word_startup.ps1), [`uji_pemeriksa/prompt.md`](.github/uji_pemeriksa/prompt.md) (`.github/uji_pemeriksa/`) |
 | `kitab/`, `bahts/`, `sampul_saya.txt`, `keluaran_saya.txt`, `kunci_openalex.txt` | data pemakai di komputernya, tidak di git |
 

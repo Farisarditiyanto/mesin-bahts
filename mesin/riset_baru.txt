@@ -1,6 +1,3 @@
-# Jejak langkah riset yang tidak meninggalkan bukti di kitab lokal (dibaca `cek`, lihat `python mesin/bahts.py tanda`).
-# Satu baris satu langkah, ditulis begitu langkahnya dijalankan: takhrij8 <kunci {H:}>, tafsir <surat:ayat>, khilaf <istilah>,
-# cari <istilah> | <catatan> (istilah kunci tiap مبحث di connector shamela; istilahnya tertulis di judul atau matan bagian itu).
-# Langkah yang tidak bisa dijalankan: «belum <langkah> <objek> <alasan>» («belum cari <istilah> | <alasan>»), lalu sebut di laporan akhir.
-# Sumber yang saling berbeda (penisbatan, derajat hadits, klaim ijmak): «bentrok <istilah> | <sumber> <sumber>», lalu sebut perbedaannya di naskah.
-# Perhatian `cek` yang memang tidak bisa dibereskan atau salah tangkap: «terima <kode dari `cek`> <alasan yang bisa diperiksa>».
+# Jejak langkah riset untuk `cek`; bentuk baris lengkap: `python mesin/bahts.py tanda` (lihat `dok/riset-alat.md`).
+# Baris: takhrij8 <kunci>, tafsir <s:a>, khilaf <istilah>, cari <istilah> | <catatan>,
+# belum <langkah> <objek> <alasan>, bentrok <istilah> | <sumber> <sumber>, terima <kode> <alasan>.

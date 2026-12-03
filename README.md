@@ -105,7 +105,7 @@ Every command = `python mesin/bahts.py <perintah>`. Full list with arguments: `p
 - Ways of quoting (perhatian, not `GAGAL`): a sentence outside quotation marks with 8 or more consecutive words identical to its evidence page, a paraphrase without «انظر:», a verbatim quotation only introduced by «قال …:» but referenced with «انظر:», and a quotation longer than 60 words outside a `#Q` block quotation. A quotation whose footnote ends «بتصرف» (wording slightly changed) is matched by similarity instead of word for word: too far or too short is `GAGAL`. The word limits are repository rules. Whether a paraphrase is faithful to its evidence page is not judged: evidence with a fragment only proves the fragment.
 - A takhrij outside the Sahihayn without a grade (and without «ولم أقف على حكم …») = `GAGAL`.
 - Every perhatian must be handled: each line is printed with its code («! 3f9a2c baris …»), then fixed in the manuscript, or accepted with `terima <kode> <alasan>` in `riset.txt` if it really cannot be fixed. While any is unhandled, `tahap` prints `NASKAH=PERHATIAN` and `rakit` prints «BELUM SELESAI». A perhatian from `riset.txt` cannot be accepted. The reason is not judged by the machine: that is the step 5 reviewer's job.
-- What `cek` cannot judge (the speaker, whether the book is mu'tamad, quotations without a footnote): the end of «Alur kerja» in `AGENTS.md`. That is the step 5 reviewer's job.
+- What `cek` cannot judge (the speaker, whether the book is mu'tamad, quotations without a footnote): `dok/pemeriksaan.md` (limits of `cek`). That is the step 5 reviewer's job.
 
 `cek` and `rakit` use neither the internet nor the connectors: their result must be the same without a network.
 
@@ -113,7 +113,7 @@ Every command = `python mesin/bahts.py <perintah>`. Full list with arguments: `p
 
 - The basis is «[القواعد المنظمة لتسجيل الرسالة العلمية وكتابتها وطباعتها وتقديمها](https://units.imamu.edu.sa/colleges/cmc/AcademicDepts/SiteAssets/Pages/d_j_e_p/%D8%A7%D9%84%D9%82%D9%88%D8%A7%D8%B9%D8%AF%20%D8%A7%D9%84%D9%85%D9%86%D8%B8%D9%85%D8%A9%20%D9%84%D8%AA%D8%B3%D8%AC%D9%8A%D9%84%20%D8%A7%D9%84%D8%B1%D8%B3%D8%A7%D9%84%D8%A9%20%D8%A7%D9%84%D8%B9%D9%84%D9%85%D9%8A%D8%A9.pdf)» (جامعة الإمام, Imam Muhammad ibn Saud Islamic University, 1442 AH) and the notes of the bahts class lecturer at معهد العلوم الإسلامية والعربية في جاكرتا. The origin of each rule: [`dok/standar.svg`](dok/standar.svg).
 - New bahts start with `@format: baku`: Traditional Arabic, body 16, footnotes 12, verses 14, headings 18, single spacing, first-line indent 1.5 cm, right margin 3 cm (the guide «دليل كتابة خطة البحث والرسائل العلمية» of كلية الآداب, King Saud University, pp. 26–28; verse and heading sizes chosen by the user). A manuscript without `@format` keeps `imam` (body 18, footnotes 14, headings 20, indent 0.8 cm, right margin 3.5 cm).
-- The lecturer asks for another layout: see `AGENTS.md` «Sebelum tiap bahts» (`@format`, `@templat`, `@sampul`, `@spasi`, `@catatan_kaki`). In the user's folder do not change files in `mesin/`; a new profile in `mesin/format.json` is a change to the machine.
+- The lecturer asks for another layout: see `dok/pengaturan-bahts.md` «Sebelum tiap bahts» (`@format`, `@templat`, `@sampul`, `@spasi`, `@catatan_kaki`). In the user's folder do not change files in `mesin/`; a new profile in `mesin/format.json` is a change to the machine.
 - Digits: the campus rules and the lecturer's notes do not name the kind of digits. The campus's official examples use ٠١٢٣ for page numbers, footnotes, references, years, verse numbers and فهرس: «[دليل إعداد وكتابة الرسائل العلمية](https://units.imamu.edu.sa/shis/sij/FilesLibrary/Documents/Guide%20to%20preparing%20and%20writing%20scientific%20theses.pdf)» (جامعة الإمام, second edition) and «[مجلة العلوم الشرعية](https://journals.imamu.edu.sa/index.php/jis)». So the PDF prints ٠١٢٣ in all those places, whatever digits are typed in the manuscript. Links and DOIs (`https://…`, `www.…`, `doi.org/…`, `10.xxxx/…`) are printed left-to-right as they are.
 - The lecturer asks for 0123 → `@angka: latin`. Only the verse numbers in footnotes → `@angka_ayat: latin`.
 - Latin letters inside Arabic text: neither source gives a size for them. The 1442 rules name only the Arabic typeface; the campus's [2022 guide](https://units.imamu.edu.sa/deanships/GRADUATE/circulations/Documents/Law3A.pdf) sets theses written in English in Times New Roman 14 (footnotes 12) against Sakkal Majalla 16 (footnotes 12) for Arabic ones. The machine's own choice: Latin words are printed in Times New Roman at the profile's `latin` size relative to the body, rounded up (`imam`: body 18 → 12, footnotes 14 → 10), because at the same size the Latin glyphs of Traditional Arabic are wide and look much larger than its Arabic letters.
@@ -123,7 +123,7 @@ Every command = `python mesin/bahts.py <perintah>`. Full list with arguments: `p
 | Location | Contents |
 |---|---|
 | `mesin/bahts.py` | the only command entry point |
-| `mesin/olah.py`, `naskah.py`, `cek_*.py`, and their helper modules | `cek`; what each file does: `AGENTS.md` «Letak kode `cek`» |
+| `mesin/olah.py`, `naskah.py`, `cek_*.py`, and their helper modules | `cek`; what each file does: `dok/mengubah-mesin.md` (letak kode `cek`) |
 | `mesin/quran_hafs_v22.json`, `nama_surah.json` | mushaf text and surah names |
 | `mesin/shamela.py` | book download, catalogue, `cari`, `teks`, `bab`, `halaman` |
 | `mesin/turath.py` | turath.io client: `temukan`, `scan` |
@@ -146,7 +146,7 @@ Every command = `python mesin/bahts.py <perintah>`. Full list with arguments: `p
 | `mesin/naskah_baru.txt`, `riset_baru.txt` | the outline made by `baru` |
 | `contoh/` | sample `naskah.txt` + `riset.txt` and `jebakan/` for tests |
 | `.mcp.json`, `opencode.json` | connector list (`opencode.json` = the copy for OpenCode) |
-| `dok/` | [`pemakai-baru.md`](dok/pemakai-baru.md), [`pengaturan-bahts.md`](dok/pengaturan-bahts.md), [`riset-alat.md`](dok/riset-alat.md), [`pemeriksaan.md`](dok/pemeriksaan.md), [`penulisan-sumber.md`](dok/penulisan-sumber.md), [`audit.md`](dok/audit.md), [`mutamad.md`](dok/mutamad.md), [`mengubah-mesin.md`](dok/mengubah-mesin.md), [`standar.svg`](dok/standar.svg), [`uji-riset.md`](dok/uji-riset.md), [`takhrij.md`](dok/takhrij.md) |
+| `dok/` | [`pemakai-baru.md`](dok/pemakai-baru.md), [`pengaturan-bahts.md`](dok/pengaturan-bahts.md), [`riset-alat.md`](dok/riset-alat.md), [`pemeriksaan.md`](dok/pemeriksaan.md), [`penulisan-sumber.md`](dok/penulisan-sumber.md), [`audit.md`](dok/audit.md), [`mutamad.md`](dok/mutamad.md), [`mengubah-mesin.md`](dok/mengubah-mesin.md), [`standar.svg`](dok/standar.svg), [`uji-riset.md`](dok/uji-riset.md) |
 | `.github/` | `uji_*.py`, [`bantu.py`](.github/bantu.py), [`workflows/tes.yml`](.github/workflows/tes.yml), [`workflows/rilis.yml`](.github/workflows/rilis.yml), [`uji_word_startup.ps1`](.github/uji_word_startup.ps1), [`uji_pemeriksa/prompt.md`](.github/uji_pemeriksa/prompt.md) (`.github/uji_pemeriksa/`) |
 | `kitab/`, `bahts/`, `sampul_saya.txt`, `keluaran_saya.txt`, `kunci_openalex.txt` | user data on their computer, not in git |
 

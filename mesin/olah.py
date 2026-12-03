@@ -330,7 +330,7 @@ TANDA_BERTAHAP = """Bahts dikumpulkan bertahap per فصل: tetap SATU naskah; ti
                       berhenti sebelum Word: tulis takhrij lengkap, atau sebut bagiannya dengan kata, di catatan kaki itu"""
 TANDA_RISET = """riset.txt (di folder bahts, di samping naskah.txt): jejak langkah riset yang tidak meninggalkan bukti di kitab lokal.
   takhrij8 <kunci>    `shamela_search_phrase` kategori 8 (التخريج والأطراف) sudah dijalankan untuk {H:…|kunci}
-  tafsir <s:a>        tafsir ayat sudah dibaca lewat connector `tafsir` (boleh rentang s:a-b)
+  tafsir <s:a>        tafsir ayat sudah dibaca (`tafsir <s:a>` mesin lalu `halaman`, atau connector `tafsir`; boleh rentang s:a-b)
   khilaf <istilah>    `shamela_research_scope` sudah dijalankan untuk satu masalah khilaf; satu baris per masalah
                       (masalah = bagian berjudul yang barisnya diawali «القول الأول», «الرأي الأول», atau «المذهب الأول»)
   cari <istilah> | <catatan>   istilah kunci satu مبحث sudah dicari di connector `shamela` (`shamela_search_phrase`)
@@ -357,9 +357,14 @@ TANDA_RISET = """riset.txt (di folder bahts, di samping naskah.txt): jejak langk
 TANDA_SISIPAN = "Sisipan #D (jenis = kata sesudah #D; kunci tiap baris isi dan bentuk nilainya):\n" + "\n".join(
     f"  {nama:<20}{m.URAIAN}\n" + "\n".join(f"{'':22}{baris}" for baris in m.CONTOH.splitlines())
     for nama, m in sisipan.JENIS.items())
-TANDA = "\n\n".join((TANDA_NASKAH, TANDA_SISIPAN, TANDA_BERTAHAP, TANDA_RISET))
 
 FORMAT = profil_format()  # huruf & ukuran tiap pedoman; dipilih dengan @format
+TANDA_FORMAT = "Profil @format (mesin/format.json; tanpa barisnya imam, kerangka bahts baru baku):\n" + "\n".join(
+    f"  {nama:<24}{p['huruf']}, matan {p['matan']}, catatan {p['catatan']}, ayat {p.get('ayat', p['matan'])}, "
+    f"judul {p['judul']}, spasi {p.get('spasi', 1)}, "
+    f"{'ulang/hal' if p['catatan_ulang_tiap_halaman'] else 'bersambung'}"
+    for nama, p in FORMAT.items())
+TANDA = "\n\n".join((TANDA_NASKAH, TANDA_FORMAT, TANDA_SISIPAN, TANDA_BERTAHAP, TANDA_RISET))
 # Kunci profil yang boleh tidak ditulis di format.json: nilai bawaannya, atau (IKUT_FORMAT) kunci lain yang nilainya dipakai.
 # rakit.ps1 tidak punya bawaan sendiri: ia membaca profil yang sudah lengkap (format_cetak)
 # garis_catatan = panjang garis pemisah catatan kaki (cm, di kanan); ukuran_kepala = teks dan nomor kepala/kaki halaman;
