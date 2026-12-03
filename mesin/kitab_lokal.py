@@ -246,11 +246,13 @@ def bagian_kitab(isi, bukti):
     sids = list(dict.fromkeys(b.sid for b in bukti))
     if len(sids) < 2:
         return [(isi, bukti)]
+    peta = [i for i, ch in enumerate(isi) if not norma.HARAKAT.match(ch)]
+    polos = "".join(isi[i] for i in peta)
     letak, terpakai = {}, {}
     data = {sid: shamela.info(sid) for sid in sids}
     # pengarang di dalam judul katalog bukan bagian judul: «المغني لابن قدامة» ditulis «المغني، ابن قدامة»
-    judul = {sid: shamela.kata_judul(data[sid]["title_ar"].split(" - ")[0]) for sid in sids}
-    cari = lambda teks, luar: next((m for m in re.finditer(rf"(?<!\w)و?{re.escape(teks)}(?!\w)", isi)  # «ورياض الصالحين»
+    judul = {sid: shamela.kata_judul(norma.HARAKAT.sub("", data[sid]["title_ar"]).split(" - ")[0]) for sid in sids}
+    cari = lambda teks, luar: next((m for m in re.finditer(rf"(?<!\w)و?{re.escape(teks)}(?!\w)", polos)  # «ورياض الصالحين»
                                     if not any(a <= m.start() < z for a, z in luar)), None)
     # judul terpanjang dulu: «زاد المستقنع» di dalam «الشرح الممتع على زاد المستقنع» bukan tempat kitab متن-nya
     for sid in sorted(sids, key=lambda x: -len(judul[x])):
@@ -258,16 +260,16 @@ def bagian_kitab(isi, bukti):
         for n in range(len(kata), min(2, len(kata)) - 1, -1):
             m = cari(" ".join(kata[:n]), terpakai.values())
             if m:
-                letak[sid] = m.start(); terpakai[sid] = m.span(); break
+                letak[sid] = peta[m.start()]; terpakai[sid] = m.span(); break
     # nama pengarang juga tempat kitabnya: takhrij «أخرجه البخاري، …، 7/2، ومسلم، …، 2/1020» (judul lengkapnya, kalau
     # ada, baru di data cetak di ujung), «المغني، ابن قدامة، …؛ والذخيرة، القرافي، …». Yang paling depan yang dipakai.
     # Pengarang yang sama untuk dua kitab di catatan kaki ini tidak menunjuk kitab mana pun.
-    nama = {sid: (data[sid].get("main_author_name_ar") or "").strip() for sid in sids}
+    nama = {sid: norma.HARAKAT.sub("", data[sid].get("main_author_name_ar") or "").strip() for sid in sids}
     for sid in sids:
         if nama[sid] and list(nama.values()).count(nama[sid]) == 1:
             m = cari(nama[sid], [z for s, z in terpakai.items() if s != sid])
-            if m and m.start() < letak.get(sid, len(isi)):
-                letak[sid] = m.start()
+            if m and peta[m.start()] < letak.get(sid, len(isi)):
+                letak[sid] = peta[m.start()]
     if len(letak) < len(sids):
         return [(isi, bukti)]
     urut = sorted(sids, key=letak.get)

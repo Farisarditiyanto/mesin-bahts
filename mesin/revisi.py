@@ -20,10 +20,9 @@ SALINAN_DIR = MESIN / "_tmp" / "revisi"
 MAKS_SALINAN = 50
 
 BUKTI = re.compile(r"<<[^<>\n]+>>")
-PENANDA_LAIN = re.compile(r"\{(?:Q|H2?|P|A):[^{}\n]*\}|\{X\}")
+PENANDA_LAIN = re.compile(r"\{(?:Q|H2?|P|A|AT|V|N|M|B|G|QB|SJ|U|F|W|MT):[^{}\n]*\}|\{X\}")
 BARIS_RUMUS = re.compile(r"(?m)^[ \t]*#E[ \t]+(.+)$")
 ANGKA = re.compile(r"\d+(?:[.,/%]\d+)?%?")
-SAMA_TABEL = str.maketrans(dict(norma.SAMA))
 
 # Syarat, pengecualian, dan kualifikasi fikih yang rawan terhapus diam-diam saat meringkas atau merevisi naskah.
 # Diurutkan dari frasa terpanjang agar «إلا إذا» tidak terhitung ganda dengan «إلا».
@@ -31,7 +30,7 @@ SYARAT_BAKU = (
     "إلا إذا", "إلا أن", "غير أن", "بشرط أن", "ما لم", "على الراجح", "في الأصح", "في الصحيح", "في المشهور",
     "عند الجمهور", "على خلاف", "في غير", "إلا", "بشرط", "شريطة", "سوى", "غالبا", "أحيانا", "قد",
 )
-_SYARAT_MAP = {norma.HARAKAT.sub("", s).translate(SAMA_TABEL): s for s in SYARAT_BAKU}
+_SYARAT_MAP = {norma.HARAKAT.sub("", s).translate(norma.SAMA_TABEL): s for s in SYARAT_BAKU}
 _SYARAT_POLA = re.compile(
     r"(?<![ء-ي])(" + "|".join(re.escape(k) for k in sorted(_SYARAT_MAP, key=len, reverse=True)) + r")(?![ء-ي])"
 )
@@ -105,7 +104,7 @@ def ekstrak_token(teks):
     prosa_angka = prosa.translate(ANGKA_LATIN).translate(str.maketrans("٪٫٬", "%.,"))
     angka = Counter(ANGKA.findall(prosa_angka))
 
-    prosa_arab = norma.HARAKAT.sub("", prosa).translate(SAMA_TABEL)
+    prosa_arab = norma.HARAKAT.sub("", prosa).translate(norma.SAMA_TABEL)
     syarat = Counter(_SYARAT_MAP[m.group(1)] for m in _SYARAT_POLA.finditer(prosa_arab))
     return {"bukti": bukti, "penanda": penanda, "angka": angka, "syarat": syarat}
 

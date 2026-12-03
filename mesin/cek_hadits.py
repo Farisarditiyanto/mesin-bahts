@@ -9,9 +9,10 @@ import shamela
 from dasar import ANGKA_LATIN, ELIPSIS, POTONGAN_MIN, TAKHRIJ_AWAL, ekor
 from kitab_lokal import bagian_kitab, bersih_hadits, kepala_hadits, rekaman, rekaman_urut
 
-# «رقم الحديث (2408)، 4/1873», «برقم 2205، 2/262», «رقم: 27، ص24» (kitab satu jilid): nomor tepat sebelum juz/halaman
-# tercetak, jadi bukan nomor riwayat kitab lain di takhrij itu. Dibaca sesudah angka Arab diganti 0-9.
+# «رقم الحديث (2408)، 4/1873», «برقم 2205، 2/262», «رقم: 27، ص24», atau terbalik «4/1873، رقم الحديث (2408)»
+# (kitab satu jilid: «ص24»): nomor yang menempel juz/halaman tercetak, jadi bukan nomor riwayat kitab lain di takhrij itu.
 TAKHRIJ = re.compile(r"رقم(?:\s+الحديث)?\s*:?\s*(?:\(\s*(\d+)[^()]*\)|(\d+))[،,\s]*(?:(\d+)\s*/\s*(\d+)|ص\.?\s*(\d+))")
+TAKHRIJ_BALIK = re.compile(r"(?:(\d+)\s*/\s*(\d+)|ص\.?\s*(\d+))[،,\s]*ب?رقم(?:\s+الحديث)?\s*:?\s*(?:\(\s*(\d+)[^()]*\)|(\d+))")
 # derajat hadits, kata utuh di teks `norm`: bentuk tertulis -> derajatnya. «صحيح البخاري», «ضعيف الجامع» = judul kitab;
 # «الحسن»/«الصحيح» (ber-ال) = nama atau «kitab sahih», bukan derajat
 DERAJAT = {"صحيح": "صحيح", "صححه": "صحيح", "حسن": "حسن", "حسنه": "حسن", "ضعيف": "ضعيف", "ضعفه": "ضعيف",
@@ -21,7 +22,11 @@ DITERIMA = frozenset(("صحيح", "حسن"))  # lawannya: ضعيف، موضوع�
 KATA_DERAJAT = re.compile(r"(?<![ء-ي])[وف]?(?:(%s)(?![ء-ي])(?!\s+(?:البخاري|مسلم|الجامع|سنن|ا?بن|ابي|الامام|الترمذي"
                           r"|النسا[يئ]ي|الترغيب|الادب|المسند|موارد))|(%s)(?![ء-ي]))"
                           % ("|".join(k for k in DERAJAT if not k.endswith("ه")), "|".join(k for k in DERAJAT if k.endswith("ه"))))
-SHAHIHAIN = re.compile(r"(?<![ء-ي])(?:البخاري|مسلم|الشيخان|الشيخين|الصحيحين|متفق عليه)(?![ء-ي])")  # teks `norm`
+SHAHIHAIN = re.compile(
+    r"(?<![ء-ي])(?:متفق عليه|الشيخان|الشيخين|(?<!علي )الصحيحين|صحيح البخاري|صحيح مسلم"
+    r"|[وف]?(?:اخرجه|رواه|عند|واللفظ ل|عزاه الي|نسبه الي)\s*(?:الامام\s+)?(?:البخاري|مسلم)"
+    r"|(?<!عن )و(?:البخاري|مسلم))(?!\s+بن(?![ء-ي]))(?![ء-ي])")  # teks `norm`
+SHAHIHAIN_KITAB = re.compile(r"(?<![ء-ي])(?:صحيح البخاري|صحيح مسلم)(?![ء-ي])")
 # «ولم أقف على حكم لأهل العلم على إسناده»: derajat yang memang tidak ditemukan, ditulis terus terang
 DERAJAT_TIDAK_ADA = re.compile(r"لم (?:اقف|اجد) علي (?:من )?(?:حكم|صحح|ضعف|درج)")
 MUNDUR_KEPALA = 3  # halaman ke belakang tempat kepala hadits yang dinukil masih dicari
@@ -87,8 +92,16 @@ def periksa_takhrij(isi, terbukti, kutipan):
     Hasilnya ({tempat bukti (Bukti.tempat): nomor takhrijnya} untuk periksa_derajat, [tiap nomor atau lafaz yang janggal])."""
     bernomor, janggal = {}, []
     for bagian, bb in bagian_kitab(isi, terbukti) if re.search("أخرج|رواه", norma.HARAKAT.sub("", isi)) else ():
-        for m in TAKHRIJ.finditer(norma.HARAKAT.sub("", bagian).translate(ANGKA_LATIN)):
-            nomor, juz, hal = m[1] or m[2], m[3], m[4] or m[5]  # «ص n» (juz None): kitab satu jilid, juz bukti apa saja
+        teks_b = norma.HARAKAT.sub("", bagian).translate(ANGKA_LATIN)
+        terpakai = []
+        temuan = []
+        for m in TAKHRIJ.finditer(teks_b):
+            terpakai.append(m.span())
+            temuan.append((m[1] or m[2], m[3], m[4] or m[5]))  # «ص n» (juz None): kitab satu jilid
+        for m in TAKHRIJ_BALIK.finditer(teks_b):
+            if not any(a < m.end() and m.start() < z for a, z in terpakai):
+                temuan.append((m[4] or m[5], m[1], m[2] or m[3]))
+        for nomor, juz, hal in temuan:
             for b in terbukti:
                 if juz not in (None, b.juz) or b.hal.partition("-")[0] != hal or b not in bb:
                     continue
@@ -117,8 +130,10 @@ def periksa_derajat(isi, terbukti, bernomor, galat, perhatian):
         return
     tulis = derajat(re.sub(r"<<[^>]*>>", " ", isi))
     if not tulis:
-        n = norma.norm(isi)
-        if not SHAHIHAIN.search(n) and not DERAJAT_TIDAK_ADA.search(n):
+        n = norma.norm(re.sub(r"<<[^>]*>>", " ", isi))
+        di_shahihain = SHAHIHAIN.search(n) or any(
+            SHAHIHAIN_KITAB.search(norma.norm(shamela.info(b.sid).get("title_ar") or "")) for b in terbukti)
+        if not di_shahihain and not DERAJAT_TIDAK_ADA.search(n):
             galat.append(f"derajat hadits belum ditulis: di luar Shahihain tulis derajatnya beserta siapa yang menghukumi "
                          f"(«وصححه الألباني»، «وقال الترمذي: حديث حسن») dari kitab yang dibaca sendiri, atau terus terang "
                          f"«ولم أقف على حكم لأهل العلم على إسناده»{ekor(isi)}")

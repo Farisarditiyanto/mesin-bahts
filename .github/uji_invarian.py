@@ -217,7 +217,9 @@ class Teks(unittest.TestCase):
         """TERBUKTI untuk daftar ini: «رحمة الله» (rahmat Allah, ة) bukan kalimat hormat «رحمه الله» (ه): tidak dibuang.
         Jadi ة/ه di kalimat hormat BUKAN invarian SAMA (dikecualikan di test_norm_sama)."""
         for teks, harap in (("السلام عليكم ورحمة الله وبركاته", "السلام عليكم ورحمه الله وبركاته"),
-                            ("برحمة الله تعالى", "برحمه الله تعالي"), ("قال رحمه الله", "قال")):
+                            ("برحمة الله تعالى", "برحمه الله تعالي"), ("قال رحمه الله", "قال"),
+                            ("عن أنس رضي الله\rعنه قال", "عن انس قال"),
+                            ("قال  صلى  الله\nعليه  وسلم  إنما", "قال انما")):
             self.assertEqual(norma.norm(teks), harap)
 
     @seed(BENIH)

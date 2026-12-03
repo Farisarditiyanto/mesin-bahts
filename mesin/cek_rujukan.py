@@ -57,6 +57,7 @@ def kitab_lain(isi, sid_bukti):
     data = [shamela.info(s) for s in dict.fromkeys(sid_bukti)]
     if not data:
         return None, None
+    isi = norma.HARAKAT.sub("", isi)
     pi = norma.padat(isi)
     nama = [_nama_kitab(m) for m in data]
     judul_disebut = any(x in pi for j, _ in nama for x in j)
@@ -135,14 +136,24 @@ def tercetak(isi, juz):
     isi = re.sub(r"\d+(?:\s*(?:[-–]|[،,]\s*و?|\s+و)\s*\d+)*\s*(?=من\s+(?:(?:هذا\s+)?البحث|هذه\s+(?:الرسالة|المذكرة)))",
                  " ", isi.translate(ANGKA_LATIN))
     rentang = r"\d+(?!\d)(?:\s*[-–]\s*\d+(?!\d))?"
-    tahun = r"(?:1[34]|19|20)\d\d(?!\d|\s*[-–])"  # «ص5، 1423»: tahun cetak tanpa هـ, bukan halaman kedua
     satu = rf"{rentang}(?![\d/]|(?:\s*[-–]\s*\d+)*\s*(?:/|هـ|ه(?!\w)|م(?!\w)))"
-    daftar = rf"(?:\s*(?:[،,]\s*و?|\s+و)\s*(?!{tahun}){satu})*"
+    daftar = rf"(?:\s*(?:[،,]\s*و?|\s+و)\s*{satu})*"
     if juz == "-":
         pola = rf"(?<![\wـ])(?:[وف]?ص|الصفحة)\s*[:.]?\s*({satu}{daftar})"
     else:
         pola = rf"(?<![\d/]){re.escape(juz)}\s*/\s*({satu}{daftar})"
-    return [(int(a), int(b or a)) for m in re.findall(pola, isi) for a, b in re.findall(r"(\d+)(?:\s*[-–]\s*(\d+))?", m)]
+    hasil = []
+    for m in re.findall(pola, isi):
+        sebelum = None
+        for a, b in re.findall(r"(\d+)(?:\s*[-–]\s*(\d+))?", m):
+            x, y = int(a), int(b or a)
+            # «ص5، 1423»: tahun cetak tanpa هـ (jauh dari halaman sebelumnya), bukan halaman kedua; «4/1999، 2000» tetap halaman
+            if (sebelum is not None and not b and (1300 <= x <= 1499 or 1900 <= x <= 2099)
+                    and abs(x - sebelum) > RENTANG_MAKS):
+                break
+            hasil.append((x, y))
+            sebelum = y
+    return hasil
 
 
 # «j/n» juz mana saja; bukan tanggal («12/5/1420», «1420هـ/2000م») atau cetakan («ط2/1420»)
@@ -172,7 +183,7 @@ def rujukan_halaman(isi):
     """Catatan kaki yang mencetak juz/halaman kitab («1/55», «ص55», «ج1، ص55») atau nomor hadits («رقم الحديث»):
     rujukan kitab, jadi buktinya bisa ditulis. Takhrij bernomor tanpa halaman juga: «أخرجه البخاري، رقم (1901)»,
     «أخرجه البخاري (1901)», «صحيح البخاري، حديث رقم: 1901». Rujukan ke halaman bahts sendiri tidak dihitung."""
-    t = juz_arab(RUJUKAN_DALAM.sub(" ", isi.translate(ANGKA_LATIN)))
+    t = juz_arab(RUJUKAN_DALAM.sub(" ", norma.HARAKAT.sub("", isi).translate(ANGKA_LATIN)))
     takhrij = re.search(r"أخرج|رواه|حديث|صحيح|سنن|مسند|البخاري|مسلم", t) and re.search(r"رقم\s*:?\s*\(?\s*\d|\(\s*\d+\s*\)", t)
     return bool(re.search(r"رقم\s+الحديث", t) or takhrij or tercetak(t, "-") or JUZ_TERCETAK.search(NOMOR_HADITS.sub(" ", t)))
 
@@ -203,17 +214,19 @@ class SalahHalaman(typing.NamedTuple):
     tanpa_bukti: bool  # ada halaman tercetak yang tidak punya bukti sama sekali
 
 
+POLA_LUAR = re.compile(rf"<<{LUAR}(?:\||>>)")
+POLA_SHAMELA = re.compile(r"<<\d+\|")
+
+
 def _saring_klausa_luar(isi):
     if "<<" not in isi:
         return isi
     bukti_tok = []
     bertanda = re.sub(r"<<[^>]*>>", lambda m: (bukti_tok.append(m.group(0)), f"\x00{len(bukti_tok) - 1}\x00")[1], isi)
-    pola_luar = re.compile(rf"<<{LUAR}(?:\||>>)")
-    pola_shamela = re.compile(r"<<\d+\|")
     klausa = []
     for k in re.split(r"[؛;]|(?<=\x00)\s*[،,.]\s*", bertanda):
         asli = re.sub(r"\x00(\d+)\x00", lambda m: bukti_tok[int(m.group(1))], k)
-        if pola_luar.search(asli) and not pola_shamela.search(asli):
+        if POLA_LUAR.search(asli) and not POLA_SHAMELA.search(asli):
             continue
         if bersih := re.sub(r"\s*<<[^>]*>>", "", asli).strip():
             klausa.append(bersih)
@@ -344,7 +357,7 @@ def kata_rujukan(teks):
     = «التنزيل»; angka dipisah dari huruf («1407هـ» = «1407» + «هـ»); kata Latin (judul penelitian, nomor fatwa
     «DSN-MUI») tanpa besar-kecil, di tempatnya (`norma.norm` membuang huruf Latin)."""
     kata = []
-    for k in re.findall(r"[0-9]+|[A-Za-z]+|[^\sA-Za-z0-9]+", teks.translate(ANGKA_LATIN).replace("ـ", "")):
+    for k in re.findall(r"[0-9]+|[A-Za-z]+|[^\sA-Za-z0-9]+", teks.translate(ANGKA_LATIN)):
         kata += [k.lower()] if k.isascii() and k.isalnum() else re.findall(r"[0-9]+|[ء-ي]+", norma.norm(k))
     return kata
 
@@ -539,10 +552,10 @@ def _padanan(penunjuk, pustaka_baris):
     return kitab, calon, ciri
 
 
-def kitab_tanpa_pustaka(penunjuk, pustaka_baris):
+def kitab_tanpa_pustaka(penunjuk, pustaka_baris, padanan=None):
     """Perhatian tiap kitab berbukti (<<sid|…>>, <<w…|…>>, <<luar|berkas|…>>) di catatan kaki yang tidak ada di baris #R
     (`pustaka_baris`: [(nomor, teks)] tanpa القرآن الكريم); padanannya: `_padanan`."""
-    kitab, calon, ciri = _padanan(penunjuk, pustaka_baris)
+    kitab, calon, ciri = padanan or _padanan(penunjuk, pustaka_baris)
     pengarang_baris = {n: _tanpa_al(_tanpa_judul(t)) for n, t in pustaka_baris}
     hasil = []
     for kunci, nn in calon.items():
@@ -576,17 +589,17 @@ def kitab_waqfeya(isi, kitab, *, cek_shamela=True):
 MUKHARRIJ_KATA = [kata_rujukan(b) for bb in MUKHARRIJ for b in bb]
 
 
-def pustaka_tak_dirujuk(penunjuk, pustaka_baris, catatan):
+def pustaka_tak_dirujuk(penunjuk, pustaka_baris, catatan, padanan=None):
     """Perhatian baris #R (`pustaka_baris`) yang tidak dirujuk catatan kaki mana pun (`catatan`: teks tiap catatan kaki):
     kitab yang «ليست لها صلة بالبحث؛ وإنما توضع لمجرد شهرتها» (أبو سليمان، كتابة البحث العلمي، ص203-204). Dirujuk = dipadankan ke kitab berbukti (`_padanan`),
     judulnya utuh, dua kata pertamanya (judul ringkas), atau empat kata berurutan darinya ada di sebuah catatan kaki,
     atau judulnya memuat nama
     mukharrij yang disebut catatan kaki takhrij («صحيح البخاري» untuk «أخرجه البخاري»). Satu kalimat untuk semua baris
     (gabung_kembar menjadikannya satu baris «baris n, m: …»)."""
-    _, calon, _ = _padanan(penunjuk, pustaka_baris)
+    _, calon, _ = padanan or _padanan(penunjuk, pustaka_baris)
     terpakai = set().union(*calon.values())
     kata_fn = [kata_rujukan(re.sub(r"<<[^<>]*>>", " ", t)) for t in catatan]
-    takhrij = [k for t, k in zip(catatan, kata_fn) if TAKHRIJ_AWAL.match(t)]
+    takhrij = [k for t, k in zip(catatan, kata_fn) if TAKHRIJ_AWAL.match(norma.HARAKAT.sub("", t))]
     mukharrij = [m for m in MUKHARRIJ_KATA if any(termuat(m, k) for k in takhrij)]
     hasil = []
     for n, t in pustaka_baris:

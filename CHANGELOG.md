@@ -6,6 +6,7 @@ Rincian rilis lama yang diringkas ada di [rilis GitHub](https://github.com/Faris
 
 ## Belum dirilis
 
+- Perbaikan: `cek` kini menutup celah `{Q:}` karangan di ujung kutipan/«بتصرف», urutan halaman sebelum nomor hadits, pengecualian Shahihain untuk rawi «مسلم» atau «المستدرك على الصحيحين», dan harakat pada catatan kaki; juga membereskan salah tangkap kalimat hormat terpotong baris, halaman 1300–2099, «أجمعين», dan percepatan `cek` pada rekaman panjang.
 - `@nama: samaran` untuk mahasiswa yang belum mau memberi nama: sampul mencetak nama dan nomor mahasiswa samaran (محمد بن فلان الفلاني، ٤٤٦٠٠٠٠٠٠), dan `rakit` memberi PERINGATAN sampai nama asli ditulis.
 - Perbaikan: pustaka Python yang terpasang beda versi dari patokan `requirements.txt` (mis. pyarud 2.0.0) kini disebut `periksa`, dan `#D` yang memakainya jadi GAGAL berpesan, bukan Traceback.
 - Perbaikan: bait `#V` bercatatan kaki boleh ditulis tanpa tanda petik; `cek` mencocokkan seluruh baitnya ke halaman bukti seperti kutipan, bukan menganggapnya nukilan makna tanpa «انظر».

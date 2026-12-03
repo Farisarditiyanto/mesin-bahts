@@ -28,9 +28,9 @@ KITAB_HADITS = 6  # kategori Shamela كتب السنة: data cetaknya di الم�
 
 
 def _kata(teks):
-    """Kata Arab tanpa harakat dan gelar, huruf yang sering ditulis beda disamakan (أإآ->ا، ة->ه، ى->ي)."""
+    """Kata Arab tanpa harakat dan gelar, huruf yang sering ditulis beda disamakan (`norma.SAMA_TABEL`)."""
     teks = GELAR.sub(" ", norma.HARAKAT.sub("", teks))
-    return re.findall(r"[ء-ي]+", re.sub("[أإآ]", "ا", teks).replace("ة", "ه").replace("ى", "ي"))
+    return re.findall(r"[ء-ي]+", teks.translate(norma.SAMA_TABEL))
 
 
 def _jejak(kata):

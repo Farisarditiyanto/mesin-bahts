@@ -17,8 +17,8 @@ MAZHAB = {  # mazhab -> (kategori Shamela, pola penyebutannya di kalimat)
     "شافعي": (16, r"الشافعية|الشافعي"),
     "حنبلي": (17, r"الحنابلة|الحنبلي|الإمام أحمد|أحمد بن حنبل|مذهب أحمد|قول أحمد|قال أحمد|رواية عن أحمد"),
 }
-IJMAK = re.compile(r"أجمع|الإجماع على|بالإجماع|إجماع العلماء|إجماع الفقهاء|اتفق|باتفاق|بالاتفاق|لا خلاف|بلا خلاف|الجمهور|جمهور")
 KATA = r"(?<![ء-ي])(?:{})(?![ء-ي])"  # kata utuh Arab (bukan potongan: «ذكر» bukan bagian «الذكر»)
+IJMAK = re.compile(KATA.format(r"أجمع|الإجماع على|بالإجماع|إجماع العلماء|إجماع الفقهاء|اتفق|باتفاق|بالاتفاق|لا خلاف|بلا خلاف|الجمهور|جمهور"))
 # perantara yang disebut di catatan kaki: «مقتبس من …» (istilah kitab 8350) atau «نقلا عن …», diikuti nama sumbernya,
 # bukan sekadar nama mazhab atau «غيره» («نقلا عن الحنفية» tidak menyebut kitab perantara mana pun)
 PERANTARA = re.compile(r"(?:نقلا|نقلًا) عن|مقتبس من")
@@ -44,7 +44,7 @@ def mutamad():
     return hasil
 
 
-def _kitab_mazhab(mz, sid, v):
+def kitab_mazhab(mz, sid, v):
     """Bukti dari kitab mazhab mz: kitab daftar mu'tamad, atau kitab lama (wafat < MODERN) di kategori mazhab itu."""
     return sid in mutamad().get(mz, ()) or (v["kategori"] == MAZHAB[mz][0] and v["wafat"] < MODERN)
 
@@ -58,7 +58,7 @@ def standar_sumber(penggal, isi, sid_bukti):
     meta = {sid: kitab_meta(sid) for sid in sid_bukti}
     if any(v is None for v in meta.values()):
         return None
-    ada = {mz for mz in MAZHAB for sid, v in meta.items() if _kitab_mazhab(mz, sid, v)}
+    ada = {mz for mz in MAZHAB for sid, v in meta.items() if kitab_mazhab(mz, sid, v)}
     teks = norma.HARAKAT.sub("", penggal)
     isi_polos = norma.HARAKAT.sub("", isi)
     perantara = any(not BUKAN_PERANTARA.match(isi_polos[m.end():]) for m in PERANTARA.finditer(isi_polos))

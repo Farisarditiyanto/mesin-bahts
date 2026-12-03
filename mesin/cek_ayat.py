@@ -75,9 +75,10 @@ def ayat_sama(spec, antara, rujukan):
     """Ayat kitab di celah {Q:} bisa ayat {Q:spec}: nama surat di rujukan [سورة: n] sama, atau teks salah satu ayat
     bertanda ﴿﴾ (atau seluruh celah) memuat sepotong ayat itu. False kalau keduanya ada dan tidak ada yang sama, atau
     kalau ayat bertanda di kitab lebih mirip dengan potongan ayat lain. Teks = lolos dengan perhatian itu."""
-    surat = {norma.padat(SURAH[int(x.split(":")[0]) - 1]) for x in spec}
-    nama = [norma.padat(re.sub(r"سورة|الآية|الآيات|آية", " ", x)) for x in rujukan]
-    if any(n and any(n in t or t in n for t in surat) for n in nama):
+    lepas_al = lambda s: s[2:] if s.startswith("ال") and len(s) > 3 else s
+    surat = {lepas_al(norma.padat(SURAH[int(x.split(":")[0]) - 1])) for x in spec}
+    nama = [lepas_al(norma.padat(re.sub(r"سورة|الآية|الآيات|آية|من", " ", x))) for x in rujukan]
+    if any(n and any(n == t or (len(t) >= 3 and len(n) >= 3 and (n in t or t in n)) for t in surat) for n in nama):
         return True
     sama = lambda a, b, n: b and len(b) <= 3000 and difflib.SequenceMatcher(None, a, b, autojunk=False).find_longest_match(
         0, len(a), 0, len(b)).size >= min(n, len(a), len(b))

@@ -14,7 +14,7 @@ from berkas import sementara
 from cek_seluruh import (KEPALA_PERHATIAN, RISET, kata_ganti_penulis, panjang_mulakhas, periksa_dirasat, periksa_khatimah,
                          periksa_muqaddimah, periksa_riset, porsi_kutipan)
 from cek_ayat import ayat
-from cek_rujukan import kitab_tanpa_pustaka, pustaka_tak_dirujuk, rujukan_halaman
+from cek_rujukan import _padanan, kitab_tanpa_pustaka, pustaka_tak_dirujuk, rujukan_halaman
 from cek_sumber import standar_baris
 from cek_tautsiq import gelar
 from dasar import (AD, ANGKA_LATIN, ANZHUR, BUKAN_RUJUKAN, HERE, HORMAT_CETAK, HURUF_LATIN, JUDUL_BAB, JUDUL_FIHRIS, JUDUL_ISI, LUAR,
@@ -1614,9 +1614,10 @@ def _cek_kitab_pustaka(ctx):
     if "pustaka" in daftar(ctx.meta, "tanpa") or not ctx.pustaka:
         return
     pustaka = [(n, t) for n, t in ctx.pustaka_baris if not adalah_mushaf(t)]
-    ctx.perhatian += kitab_tanpa_pustaka(ctx.penunjuk, pustaka)
+    padanan = _padanan(ctx.penunjuk, pustaka)
+    ctx.perhatian += kitab_tanpa_pustaka(ctx.penunjuk, pustaka, padanan)
     ctx.perhatian += pustaka_tak_dirujuk(ctx.penunjuk, pustaka,
-                                         ["".join(r.get("t") or "" for r in c["runs"]) for c in ctx.catatan])
+                                         ["".join(r.get("t") or "" for r in c["runs"]) for c in ctx.catatan], padanan)
 
 
 def kurang_halaman(meta, halaman):

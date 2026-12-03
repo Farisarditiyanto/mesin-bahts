@@ -119,6 +119,16 @@ def utama():
         r_git = bahts(akar, "ubah", "uji")
         assert r_git.returncode == 0 and "Tidak ada perubahan sejak git HEAD" in r_git.stdout, r_git.stdout + r_git.stderr
 
+        # 7. Regresi: {N:}, {AT:}, {U:} ikut dijaga sebagai penanda dan angka di URL {U:} tidak bocor ke angka prosa
+        lama_p = "@judul: تجربة\n@nama: طالب\n#K المقدمة\nقال {N:ابن عثيمين} و{AT:أثر مهم|عمر|athar} و{U:https://example.com/123}.\n"
+        baru_p = "@judul: تجربة\n@nama: طالب\n#K المقدمة\nقال هنا.\n"
+        (f / "lama_p.txt").write_text(lama_p, encoding="utf8")
+        (f / "naskah.txt").write_text(baru_p, encoding="utf8")
+        r_p = bahts(akar, "ubah", "uji", "lama_p.txt")
+        assert r_p.returncode == 0, r_p.stdout + r_p.stderr
+        assert "{N:ابن عثيمين}" in r_p.stdout and "{AT:أثر مهم|عمر|athar}" in r_p.stdout and "{U:https://example.com/123}" in r_p.stdout, r_p.stdout
+        assert "- angka: 123" not in r_p.stdout, r_p.stdout
+
     print("lolos uji revisi (diff baris, konservasi token, salinan rakit otomatis, dan galat pembanding)")
 
 
