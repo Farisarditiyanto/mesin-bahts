@@ -25,21 +25,27 @@ function Isi-Fihris {
     return $ubah
 }
 
-# satu baris «teks (kecil) ...... ص» tanpa tabel: titik-titik sampai nomor halaman di tepi kiri; $kecil (راوٍ/قائل) dalam
-# kurung sebesar catatan kaki
-function Baris-Titik($teks, $kecil, $k, $rentang) {
-    $lebar = $sec.PageSetup.PageWidth - $sec.PageSetup.LeftMargin - $sec.PageSetup.RightMargin
-    Para 3 0 0
-    $pf = $sel.ParagraphFormat; $pf.Alignment = 0; $pf.SpaceAfter = 6
-    $pf.TabStops.ClearAll(); [void]$pf.TabStops.Add($lebar, 2, 1)   # 2 = rata ujung (kiri di teks kanan-ke-kiri), 1 = titik-titik
-    Tulis $teks $TA $uMatan 0 0
-    if ($kecil) { Tulis (' (' + $kecil + ')') $TA $uCatatan 0 0 }
-    Tulis ' ' $TA $uMatan 0 0; TabTitik $uMatan 0; Tulis ' ' $TA $uMatan 0 0   # spasi di kedua sisi tab: titik-titik tidak menempel ke teks atau nomor
-    $awal = $sel.Start; Tulis (Angka '00') $TA $uMatan 0 0
+# akhiri baris bertitik-titik (spasi + tab titik + spasi + nomor halaman berbookmark + Catat-Isian + pindah baris)
+function Tutup-Titik($k, $rentang, $tebal = 0, $spasi = $true) {
+    if ($spasi) { Tulis ' ' $TA $uMatan $tebal 0 }
+    TabTitik $uMatan $tebal
+    if ($spasi) { Tulis ' ' $TA $uMatan $tebal 0 }
+    $awal = $sel.Start; Tulis (Angka '00') $TA $uMatan $tebal 0
     $bm = "fi_$($script:isian.Count)"
     [void]$doc.Bookmarks.Add($bm, $doc.Range($awal, $sel.Start))
     Catat-Isian $k $rentang @{ bm = $bm }
     $sel.TypeParagraph()
+}
+
+# satu baris «teks (kecil) ...... ص» tanpa tabel: titik-titik sampai nomor halaman di tepi kiri; $kecil (راوٍ/قائل) dalam
+# kurung sebesar catatan kaki
+function Baris-Titik($teks, $kecil, $k, $rentang) {
+    Para 3 0 0
+    $pf = $sel.ParagraphFormat; $pf.Alignment = 0; $pf.SpaceAfter = 6
+    $pf.TabStops.ClearAll(); [void]$pf.TabStops.Add($LEBAR_TEKS, 2, 1)   # 2 = rata ujung (kiri di teks kanan-ke-kiri), 1 = titik-titik
+    Tulis $teks $TA $uMatan 0 0
+    if ($kecil) { Tulis (' (' + $kecil + ')') $TA $uCatatan 0 0 }
+    Tutup-Titik $k $rentang
 }
 
 # judul kelompok di dalam فهرس tanpa tabel («حرف الهمزة»): tengah, tebal, menempel ke baris pertamanya
@@ -80,23 +86,11 @@ function Sel-Ayat($tbl, $r, $c, $pot, $ekor) {
 # surat lalu «﴿… n﴾ ...... ص»; baris_surah = الآية | رقمها | الصفحة dengan baris surat «٢- سورة البقرة» selebar tabel;
 # terbuka = kolom tabel tanpa garis tegak, garis hanya di atas/bawah kepala dan di akhir tabel
 function Fihris-Ayat($bg) {
-    $ay = @{}; $urut = New-Object System.Collections.ArrayList
-    foreach ($a in $DATA.ayat) {
-        $key = '{0:D3}:{1}' -f [int]$a.s, $a.a
-        if (-not $ay.ContainsKey($key)) { $ay[$key] = @{ t = $a.t; surah = $a.surah; a = $a.a; bm = @($a.k); s = [int]$a.s; n = [int](($a.a -split '-')[0]) }; [void]$urut.Add($key) }
-        else { $ay[$key].bm += $a.k; if ($a.t.Length -gt $ay[$key].t.Length) { $ay[$key].t = $a.t } }
-    }
-    $urut = @($urut | Sort-Object { $ay[$_].s }, { $ay[$_].n })
-    foreach ($key in $urut) {                            # potongan awal ayat: 4 kata (5 kalau kata ke-4 pendek), lalu « ...»
-        $kata = $ay[$key].t -split ' '
-        $nk = 4; if ($kata.Count -gt 5 -and $kata[3].Length -le 3) { $nk = 5 }
-        $ay[$key].pot = if ($kata.Count -gt $nk) { ($kata[0..($nk - 1)] -join ' ') + ' ...' } else { $ay[$key].t }
-    }
+    $urut = @($RENCANA.fihris_ayat)
     switch ($bg.bentuk) {
     'titik' {
         $sTadi = -1
-        foreach ($key in $urut) {
-            $a = $ay[$key]
+        foreach ($a in $urut) {
             if ($a.s -ne $sTadi) {                       # nama surat: tebal, menempel ke ayat pertamanya
                 Para 3 $(if ($sTadi -ge 0) { 12 } else { 0 }) 0
                 $sTadi = $a.s
@@ -104,10 +98,9 @@ function Fihris-Ayat($bg) {
                 Tulis ('سورة ' + $a.surah) $TA $uMatan 1 0
                 $sel.TypeParagraph()
             }
-            $lebar = $sec.PageSetup.PageWidth - $sec.PageSetup.LeftMargin - $sec.PageSetup.RightMargin
             Para 3 0 0
             $pf = $sel.ParagraphFormat; $pf.Alignment = 0; $pf.SpaceAfter = 4; $pf.RightIndent = $word.CentimetersToPoints(0.6)
-            $pf.TabStops.ClearAll(); [void]$pf.TabStops.Add($lebar, 2, 1)   # 2 = rata ujung (kiri di teks kanan-ke-kiri), 1 = titik-titik
+            $pf.TabStops.ClearAll(); [void]$pf.TabStops.Add($LEBAR_TEKS, 2, 1)   # 2 = rata ujung (kiri di teks kanan-ke-kiri), 1 = titik-titik
             # tanda akhir ayat di dalam potongan ayat rentang dibuang: nomornya dicetak sekali di ujung
             $pot = ($a.pot -replace '\s*[٠-٩۝]+(?=\s|$)', '') -replace '\s{2,}', ' '
             $nq = if ($pot.EndsWith(' ...')) { $pot.Length - 4 } else { $pot.Length }
@@ -120,19 +113,15 @@ function Fihris-Ayat($bg) {
                 if ($i) { Tulis ' - ' $TA $uMatan 0 0 }
                 Tulis $nomor[$i] $QF $uAyat 0 0
             }
-            Tulis '﴾ ' $TA $uMatan 0 0; TabTitik $uMatan 0; Tulis ' ' $TA $uMatan 0 0   # spasi di kedua sisi tab: titik-titik tidak menempel ke ﴾ atau nomor halaman
-            $awalNo = $sel.Start; Tulis (Angka '00') $TA $uMatan 0 0
-            $bm = "fi_$($script:isian.Count)"
-            [void]$doc.Bookmarks.Add($bm, $doc.Range($awalNo, $sel.Start))
-            Catat-Isian $a.bm $false @{ bm = $bm }
-            $sel.TypeParagraph()
+            Tulis '﴾' $TA $uMatan 0 0
+            Tutup-Titik $a.bm $false
         }
     }
     'surah' {
         $tAy = Tabel-Kepala $urut.Count @(2.6, 10.4, 2.0) @('السورة', 'الآية', 'الصفحة')
         $r = 1
-        foreach ($key in $urut) {
-            $r++; $a = $ay[$key]
+        foreach ($a in $urut) {
+            $r++
             Sel-Ayat $tAy $r 2 $a.pot (' الآية ' + (Angka $a.a))
             Huruf ($tAy.Cell($r, 2).Range.Font) $null $uCatatan   # contoh: sel ayat kecil (14)
             Sel $tAy $r 1 $a.surah 1 0
@@ -142,22 +131,21 @@ function Fihris-Ayat($bg) {
         Huruf ($tAy.Rows(1).Range.Font) $TJ
         $akhirS = $urut.Count + 1                        # gabung sel السورة yang sama, dari bawah supaya nomor baris tetap
         for ($r = $urut.Count + 1; $r -ge 2; $r--) {
-            $atas = if ($r -gt 2) { $ay[$urut[$r - 3]].s } else { -1 }
-            if ($atas -ne $ay[$urut[$r - 2]].s) {
+            $atas = if ($r -gt 2) { $urut[$r - 3].s } else { -1 }
+            if ($atas -ne $urut[$r - 2].s) {
                 if ($akhirS -gt $r) {
                     $tAy.Cell($r, 1).Merge($tAy.Cell($akhirS, 1))
-                    Sel $tAy $r 1 $ay[$urut[$r - 2]].surah 1 0
+                    Sel $tAy $r 1 $urut[$r - 2].surah 1 0
                 }
                 $tAy.Cell($r, 1).VerticalAlignment = 1; $akhirS = $r - 1
             }
         }
     }
     'baris_surah' {
-        $surat = @($urut | ForEach-Object { $ay[$_].s } | Select-Object -Unique)
+        $surat = @($urut | ForEach-Object { $_.s } | Select-Object -Unique)
         $tAy = Tabel-Kepala ($urut.Count + $surat.Count) @(10.0, 2.5, 2.5) @('الآية', 'رقمها', 'الصفحة')
         $r = 1; $sTadi = -1; $gabung = @()
-        foreach ($key in $urut) {
-            $a = $ay[$key]
+        foreach ($a in $urut) {
             if ($a.s -ne $sTadi) {                       # baris surat: digabung selebar tabel sesudah semua sel ditulis
                 $r++; $sTadi = $a.s; $gabung += , @($r, ((Angka $a.s) + '- سورة ' + $a.surah))
             }
@@ -177,8 +165,8 @@ function Fihris-Ayat($bg) {
         $tAy = Tabel ($urut.Count + 1) @(7.9, 2.6, 2.5, 2.0) $(if ($bg.bentuk -eq 'terbuka') { 0 } else { 1 })
         Sel $tAy 1 1 'الآية' 1 1; Sel $tAy 1 2 'السورة' 1 1; Sel $tAy 1 3 'رقمها' 1 1; Sel $tAy 1 4 'الصفحة' 1 1
         $r = 1
-        foreach ($key in $urut) {
-            $r++; $a = $ay[$key]
+        foreach ($a in $urut) {
+            $r++
             Sel-Ayat $tAy $r 1 $a.pot ''
             Sel $tAy $r 2 $a.surah 1 0; Sel $tAy $r 3 (Angka $a.a) 1 0
             Sel $tAy $r 4 (Angka '00') 1 0
@@ -242,7 +230,7 @@ function Fihris-Nama($bg) {
 }
 
 # فهرس الأشعار: م | صدر البيت | القافية | القائل | الصفحة, urut حرف الروي (olah._urutkan_fihris)
-function Fihris-Syir($bg) {
+function Fihris-Syir {
     $vs = @($DATA.syir)
     $tV = Tabel-Kepala $vs.Count @(1.0, 6.8, 2.4, 2.8, 2.0) @('م', 'صدر البيت', 'القافية', 'القائل', 'الصفحة')
     $r = 1

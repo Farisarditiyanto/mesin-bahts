@@ -66,9 +66,17 @@ Set-Content -LiteralPath $catatan -Encoding ASCII -Value $identitas
 $gagal = $false
 try { Bersihkan-WordRakit $catatan } catch { $gagal = $true }
 if (-not $gagal -or (Get-Content -LiteralPath $catatan) -ne $identitas) { throw 'A failed stop lost its ownership record.' }
+# Regresi: Catat-WordRakit berikutnya menambahkan baris (bukan menimpa catatan Word yatim yang gagal dihentikan)
+$dokumen.ActiveWindow.Hwnd = 999001
+$identitas2 = Catat-WordRakit ([pscustomobject]@{ Documents = $documents }) $catatan
+$dokumen.ActiveWindow.Hwnd = 999002
+$barisCatatan = @(Get-Content -LiteralPath $catatan)
+if ($barisCatatan.Count -ne 2 -or $barisCatatan[0] -ne $identitas -or $barisCatatan[1] -ne $identitas2) {
+    throw "Catat-WordRakit overwrote existing orphan record: [$barisCatatan]"
+}
 $global:ditolak = $false
 Bersihkan-WordRakit $catatan
-if ("$global:dihentikan" -ne '999002') { throw 'The next build could not recover the owned Word.' }
+if ("$global:dihentikan" -ne '999002 999001') { throw "The next build did not recover both owned Words: [$global:dihentikan]" }
 # rakit.ps1 must use these functions in order: recover old Word before creating one, record the new one, clean up in finally.
 $rakit = Join-Path $PSScriptRoot '..\mesin\rakit.ps1'
 $galat = $null

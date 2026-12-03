@@ -130,14 +130,7 @@ def sidik(dokumen):
     return hashlib.sha256("\n".join((dokumen, PUPPETEER, str(SKALA), POTRET.read_text(encoding="utf8"))).encode("utf8")).hexdigest()
 
 
-def belum_bisa():
-    """Kalimat syarat yang belum ada untuk menggambar (Node.js, browser), atau ""."""
-    if not diagram.npx():
-        return f"Node.js (npx) tidak ditemukan: pasang {diagram.PASANG_NODE}"
-    if not diagram.browser():
-        return (f"browser Chromium tidak ditemukan: pasang {diagram.PASANG_BROWSER}, "
-                "atau tulis jalur chrome.exe di variabel lingkungan BAHTS_CHROME")
-    return ""
+belum_bisa = diagram.belum_bisa
 
 
 def _dpi(png):
@@ -175,8 +168,7 @@ def gambar(kerja):
             r = proses.jalankan([diagram.npx(), "-y", "-p", PUPPETEER, "node", str(POTRET), str(t / "tugas.json")], 600,
                                 text=True, encoding="utf8", errors="replace",
                                 env={**os.environ, "npm_config_update_notifier": "false"})
-            pesan = (r.stderr or r.stdout).strip().splitlines()
-            umum = next((x for x in pesan if "rror" in x), pesan[-1] if pesan else "perender tidak menghasilkan PNG")
+            umum = diagram.galat_perender(r)
         except (OSError, subprocess.TimeoutExpired) as e:
             umum = "perender kehabisan waktu" if isinstance(e, subprocess.TimeoutExpired) else str(e)
         for (_, png), tg in zip(kerja, tugas):

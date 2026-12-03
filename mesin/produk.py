@@ -10,6 +10,8 @@ LAPORAN = "laporan.txt"  # laporan rakit seluruh naskah
 LAPORAN_FASL = "laporan-fasl"  # awal nama laporan potongan --fasl
 HALAMAN, KHULASAH, NASKAH, CETAK = "HALAMAN", "KHULASAH", "NASKAH_SHA256", "CETAK_SHA256"
 HITUNGAN = ("HALAMAN", "CATATAN_KAKI", "KATA")  # awal baris hitungan rakit.ps1 yang dicetak `rakit` sesudah hasil terpasang
+HURUF_TERLARANG_BERKAS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')  # huruf yang tidak boleh ada di nama berkas Windows
+PERANGKAT_WINDOWS = re.compile(r"(?i:CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|COM[1-9¹²³]|LPT[1-9¹²³]) *(?:\..*)?")
 
 
 def laporan(fasl=None):
@@ -45,7 +47,7 @@ def khulasah(berkas):
 
 def nama_potongan(berkas, label, fasl):
     """Nama berkas hasil `rakit --fasl`: «<@berkas> - <label potongan>» (dipakai `potong` dan `tahap`)."""
-    nama = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "-", label).strip(" .")
+    nama = HURUF_TERLARANG_BERKAS.sub("-", label).strip(" .")
     return f"{berkas} - {nama or 'fasl' + fasl}"
 
 
