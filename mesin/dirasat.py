@@ -675,9 +675,14 @@ def _tahun_berkas(berkas):
 
 
 def _tahun_pdf(folder, teks):
-    """Tahun Masehi yang tercetak di PDF `<<luar|berkas.pdf|…>>` yang disebut `teks`."""
-    return frozenset().union(*(_tahun_berkas(str(Path(folder) / nama))
-                               for nama in dict.fromkeys(PDF_LUAR_DI_TEKS.findall(teks))))
+    """Tahun Masehi yang tercetak di PDF `<<luar|berkas.pdf|…>>` di dalam folder bahts yang disebut `teks`."""
+    akar = Path(folder).resolve()
+    hasil = set()
+    for nama in dict.fromkeys(PDF_LUAR_DI_TEKS.findall(teks)):
+        p = (akar / nama.strip()).resolve()
+        if p.is_relative_to(akar):
+            hasil |= _tahun_berkas(str(p))
+    return frozenset(hasil)
 
 
 def _banding_rujukan(konteks, w, ringkas=False, tercetak=frozenset):

@@ -6,6 +6,7 @@ Rincian rilis lama yang diringkas ada di [rilis GitHub](https://github.com/Faris
 
 ## Belum dirilis
 
+- Perbaikan: `#D خط زمني` dengan label peristiwa panjang tidak lagi macet di `cek`, `@judul_fasl: pemisah` dengan sub-judul `#B الباب` kini mencetak pengantar «وفيه بابان:» tanpa galat, dan `dirasat-cek` hanya membaca PDF bukti `<<luar|…>>` di dalam folder bahts.
 - Perbaikan: rujukan surat `[المؤمنون: …]` dan `[الرحمن: …]` tidak lagi terpotong kata «من» di `ayat_sama`, dan kutipan «بتصرف» berayat `{Q:}` pada halaman kitab panjang (>3000 huruf) tidak lagi gagal palsu.
 - Perbaikan: `rakit` kini memisahkan setiap pasangan tabel berurutan (`#J`, `#N`, `#P`, `#E` bertag) agar tidak digabung Word, melaporkan nama skrip `.ps1` asli saat galat, mempertahankan catatan Word yatim yang gagal dihentikan, dan mencoba ulang kunci rakit bila berbenturan sesaat dengan `tahap`.
 - Perbaikan: `tanda` kini mencetak seluruh daftar profil `@format` langsung dari `mesin/format.json` (termasuk `dalil` dan seri `tatbiqi`), dan penunjuk antar-dokumen yang menunjuk judul bagian lama diperbaiki serta dijaga `uji_dok.py`.
