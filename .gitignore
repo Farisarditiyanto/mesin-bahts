@@ -6,6 +6,9 @@
 !/.gitignore
 !/.gitattributes
 !/.github/
+!/.hoplite/
+/.hoplite/*
+!/.hoplite/settings.json
 !/.mcp.json
 !/opencode.json
 !/AGENTS.md
