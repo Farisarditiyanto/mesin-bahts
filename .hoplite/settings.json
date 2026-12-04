@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "scripts": {
+    "setup": {
+      "enabled": true,
+      "command": "([ -x .venv/bin/python ] || python3 -m venv .venv) && .venv/bin/python -m pip install -q -r requirements.txt hypothesis==6.170.23 && .venv/bin/python mesin/bahts.py siapkan && .venv/bin/python mesin/bahts.py periksa && .venv/bin/python mesin/bahts.py ambil $(grep -v '^#' .github/kitab-ci.txt) && uvx ruff@0.17.5 --version >/dev/null"
+    },
+    "check": {
+      "enabled": true,
+      "command": "PATH=\"$PWD/.venv/bin:$PATH\" .venv/bin/python .github/uji_semua.py"
+    }
+  }
+}
