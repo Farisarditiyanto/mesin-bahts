@@ -1303,7 +1303,8 @@ def judul_dua_baris(blok):
 
 JUDUL_FASL_PEMISAH = ("pemisah", "pemisah_bingkai")  # @judul_fasl yang mencetak halaman pemisah (halaman_pemisah)
 # kata judul sub-bagian -> (tunggal, mutsanna, jamak, tamyiz 11-99, muannats): «وفيه مطلبان»، «وفيه ثلاثة مطالب»
-KATA_BAGIAN = {"فصل": ("فصل", "فصلان", "فصول", "فصلا", False), "مبحث": ("مبحث", "مبحثان", "مباحث", "مبحثا", False),
+KATA_BAGIAN = {"باب": ("باب", "بابان", "أبواب", "بابا", False),
+               "فصل": ("فصل", "فصلان", "فصول", "فصلا", False), "مبحث": ("مبحث", "مبحثان", "مباحث", "مبحثا", False),
                "مطلب": ("مطلب", "مطلبان", "مطالب", "مطلبا", False), "فرع": ("فرع", "فرعان", "فروع", "فرعا", False),
                "مسألة": ("مسألة", "مسألتان", "مسائل", "مسألة", True)}
 # bilangan 3-10 berlawanan jenis dengan ma'dudnya: mudzakkar (مطلب) -> ثلاثة، muannats (مسألة) -> ثلاث
@@ -1338,7 +1339,7 @@ def _kata_judul(judul):
     """Kata bagian di awal judul («المبحث الأول: …» -> «مبحث»), atau None."""
     awal = norma.HARAKAT.sub("", judul).split(maxsplit=1)[:1]
     kata = awal[0].removeprefix("ال") if awal else ""
-    return kata if kata in KATA_BAGIAN or kata == "باب" else None
+    return kata if kata in KATA_BAGIAN else None
 
 
 def halaman_pemisah(blok):

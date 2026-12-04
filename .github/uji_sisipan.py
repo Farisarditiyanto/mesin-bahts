@@ -243,6 +243,19 @@ class Sisipan(unittest.TestCase):
         label = [b["runs"][0]["t"].strip() for b in blok if b.get("daftar")]
         self.assertEqual(label, ["أولًا:", "أ-", "ب-", "ت-", "ث-", "ثانيًا:", "أ-", "ب-", "ج-", "د-", "هـ-", "أ-", "ب-"])
 
+    def test_khatt_zamani_label_panjang_tidak_macet(self):
+        """Label peristiwa panjang (>=60 huruf) pada `#D خط زمني` tidak boleh membuat `cek` masuk loop tak berujung."""
+        isi = ("#D خط زمني | الشكل (1): خط زمني\n"
+               "#D حدث: 132 | قيام الدولة العباسية\n"
+               "#D حدث: 256 | تأليف الإمام محمد بن إسماعيل البخاري كتابه الجامع الصحيح المسند المختصر\n"
+               "فقرة.\n")
+        (self.folder / "naskah.txt").write_text(KEPALA + isi, encoding="utf8")
+        env = dict(os.environ, PATH=tanpa_node())
+        r = bahts(self.akar, "cek", "bahts/uji", batas=10, env=env)
+        self.assertNotIn("Traceback", r.stderr)
+        self.assertNotIn("GALAT MESIN", r.stdout)
+        self.assertIn("belum tergambar: Node.js", r.stdout)
+
 
 class IsiGambar(unittest.TestCase):
     """Isi yang dihitung mesin untuk gambar #D (HTML sebelum dipotret), dari baris naskah seperti yang ditulis pemakai."""
@@ -301,6 +314,15 @@ class IsiGambar(unittest.TestCase):
         manhaj = dict(re.findall(r"#D منهج: (\S+) \| (.*)", tanda))
         self.assertEqual(manhaj["الجمهور"], "الجمع | النسخ | الترجيح | التوقف")
         self.assertEqual(manhaj["الحنفية"], "النسخ | الترجيح | الجمع | التساقط")
+
+    def test_khatt_zamani_label_panjang_poros_terbatas(self):
+        """Label panjang di `#D خط زمني` tetap menghasilkan poros dengan jumlah tanda tahun yang wajar."""
+        h = self.gambar(
+            "خط زمني",
+            "حدث: 132 | قيام الدولة العباسية",
+            "حدث: 256 | تأليف الإمام محمد بن إسماعيل البخاري كتابه الجامع الصحيح المسند المختصر",
+        )
+        self.assertLessEqual(h.count('class="ruas-t"'), 20)
 
 
 if __name__ == "__main__":
