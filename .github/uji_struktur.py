@@ -717,6 +717,11 @@ def utama():
         assert "tercetak sendirian" not in out_pem, out_pem
         bahan_p = json.loads((akar / "mesin" / "_tmp" / next(p.name for p in (akar / "mesin" / "_tmp").glob("*.json") if p.stat().st_mtime == max(q.stat().st_mtime for q in (akar / "mesin" / "_tmp").glob("*.json")))).read_text(encoding="utf8"))
         assert any(v["pengantar"] == "وفيه فصلان:" for v in bahan_p["cetak"]["pemisah"].values()), bahan_p["cetak"]["pemisah"]
+        cek("@judul_fasl pemisah dengan sub-judul #B الباب tidak crash KeyError",
+            "@judul_fasl: pemisah\n" + dasar.replace("#K المقدمة", "#F القسم الأول: الدراسة\n#B الباب الأول: التمهيد\nفقرة.\n#B الباب الثاني: التطبيق\nفقرة.\n#K المقدمة"),
+            False, "GAGAL: 0")
+        bahan_bab = json.loads((akar / "mesin" / "_tmp" / max((akar / "mesin" / "_tmp").glob("*.json"), key=lambda p: p.stat().st_mtime).name).read_text(encoding="utf8"))
+        assert any(v["pengantar"] == "وفيه بابان:" for v in bahan_bab["cetak"]["pemisah"].values()), bahan_bab["cetak"]["pemisah"]
         cek("baris #H berspasi sesudah #R ditolak", dasar + "  #H\n", True, "sesudah #R")
         cek("#Q tanpa kutipan di matan (petik hanya di fn) ditolak",
             dasar.replace("#K الخاتمة", '#Q 123 [^قال: "نص طويل" <<luar>>]\n#K الخاتمة'), True, "#Q hanya berisi kutipan")

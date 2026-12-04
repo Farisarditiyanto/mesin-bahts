@@ -581,6 +581,25 @@ def utama():
                 assert "baris 3 [10.5555/reinstated]: ID DITEMUKAN" in out_f and "DICABUT" not in out_f, out_f
                 assert "beberapa pengenal di baris ini" in out_f, out_f
 
+                # g) Path traversal pada <<luar|…>> di `dirasat-cek`: PDF di luar folder bahts tidak boleh dibaca
+                #    atau dipakai menutupi ketidakcocokan tahun katalog.
+                luar_pdf = akar_cek / "luar_folder.pdf"
+                doc_luar = pymupdf.open()
+                doc_luar.new_page().insert_text((50, 100), "Journal of Finance, Volume 5, 2022")
+                doc_luar.save(luar_pdf)
+                doc_luar.close()
+                kasus.write_text(
+                    "دراسة[^انظر: Islamic Finance Governance, Ali Hassan, 2022, doi:10.5555/cr1. "
+                    "<<luar|../luar_folder.pdf|1>>].\n"
+                    "دراسة[^انظر: Islamic Finance Governance, Ali Hassan, 2022, doi:10.5555/cr1. "
+                    f"<<luar|{luar_pdf}|1>>].\n",
+                    encoding="utf8",
+                )
+                kode, out_g, err = cli_dalam_proses(akar_cek, "dirasat-cek", uji_dir.name)
+                assert kode == 2, out_g + err
+                assert "baris 1: TIDAK COCOK (tahun di naskah (2022" in out_g, out_g
+                assert "baris 2: TIDAK COCOK (tahun di naskah (2022" in out_g, out_g
+
         # Regresi: id_karya meng-unquote %2F dan IncompleteRead tidak menghentikan dirasat sebelum sumber lain
         assert dirasat.id_karya("https://doi.org/10.1002/14651858.CD000001%2Fpub2") == (
             "doi:10.1002/14651858.cd000001/pub2", "10.1002/14651858.cd000001/pub2"
