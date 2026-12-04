@@ -57,4 +57,3 @@ Dilarang mengarang nomor halaman, lafaz, penisbatan pendapat, atau derajat hadit
 
 ## Untuk yang mengubah mesin
 Mengubah apa pun di `mesin/`, `.github/`, README, atau berkas ini → baca dulu `dok/mengubah-mesin.md` (tes, CHANGELOG, letak kode, salinan terpaksa).
-`.hoplite/settings.json` adalah salinan perintah persiapan dan tes untuk sandbox Hoplite: ubah perintah tes atau persiapan di `.github/workflows/tes.yml` → ubah juga di situ.
