@@ -38,9 +38,12 @@ def html(d, angka):
     a, b = awal // langkah * langkah, -(-akhir // langkah) * langkah
     if a == b:
         b = a + langkah
-    # label mulai dari garis penunjuknya ke kiri: ujung kiri poros diperpanjang sampai label terkiri kira-kira muat
+    # label mulai dari garis penunjuknya ke kiri: ujung kiri poros diperpanjang seperlunya sampai label terkiri kira-kira
+    # muat, tetapi dibatasi agar label panjang tidak membuat loop tak berujung
     # (lebar huruf ditaksir; gambar.js tetap menjepit label yang meleset ke dalam poros)
-    while any((b - t) / (b - a) * POROS_PX < len(teks) * HURUF_PX + 60 for t, _, teks in d):
+    for _ in range(8):
+        if not any((b - t) / (b - a) * POROS_PX < min(len(teks) * HURUF_PX + 60, POROS_PX // 2) for t, _, teks in d):
+            break
         b += langkah
     x = lambda t: (t - a) / (b - a)
     tanda = "".join(f'<div class="ruas-t" style="right:{x(t) * 100:.4f}%"><span>{angka(t)}</span></div>'
