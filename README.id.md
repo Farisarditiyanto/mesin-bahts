@@ -54,7 +54,7 @@ Kebutuhan komputer dan cara membereskannya ada di satu tempat: `python mesin/bah
 
 - Perintah mendaftarkan dan masuk `shamela` per agent: `dok/pemakai-baru.md` langkah 4 (satu-satunya tempat).
 - Model gratis lebih sering salah langkah, jadi pemeriksa langkah 5 makin penting.
-- Connector: `shamela` wajib; `qurangallery`, `turath`, `hadithunlocked`, `tafsir`, `quran` tanpa akun; `qaf` (pencarian menurut makna) perlu akun Qaf gratis. Gunanya dan urutan cadangannya: `dok/pemakai-baru.md` langkah 4-5 dan `AGENTS.md` Alur kerja langkah 2. Angka uji tiap connector, termasuk MCP resmi shamela.ws yang sengaja tidak dipasang: [`dok/uji-riset.md`](dok/uji-riset.md).
+- Connector: `shamela` wajib; `qurangallery`, `turath`, `hadithunlocked`, `tafsir`, `quran` tanpa akun; `qaf` (pencarian menurut makna) perlu akun Qaf gratis. Gunanya, urutan cadangan, dan batas tiap connector (termasuk alasan MCP resmi shamela.ws tidak dipasang): `dok/pemakai-baru.md` langkah 4-5 dan [`dok/riset-alat.md`](dok/riset-alat.md).
 - Semua connector hanya penunjuk jalan: kitabnya tetap di-`ambil`, kutipannya tetap harus lolos `cek`.
 
 ### Sampaikan ke pemakai
@@ -82,7 +82,7 @@ Kebutuhan komputer dan cara membereskannya ada di satu tempat: `python mesin/bah
 | Data cetak | `kartu <id>`, `pustaka <folder>` | rujukan pertama dan draf المصادر dari kitab berbukti |
 | Baca teks | `cari`, `teks`, `bab`, `halaman` | teks lokal untuk disalin persis |
 | Periksa | `cek <folder>` (`--jejak` untuk kutipan yang tidak ketemu); cek DOI online: `dirasat-cek <folder>` | `GAGAL: n`, perhatian, `NASKAH_SHA256` |
-| Pemeriksa | opsional `peta <folder>`, `bukti <folder> [awal-akhir]`, `ubah <folder> [pembanding]` | peta struktur/sumber/busur argumen offline ([`dok/audit.md`](dok/audit.md)), teks halaman di sekitar tiap catatan kaki (Shamela, Waqfeya, dan PDF penelitian), paragraf isi tanpa catatan kaki, dan diff revisi beserta konservasi token |
+| Pemeriksa | opsional `peta <folder>`, `bukti <folder> [awal-akhir]`, `ubah <folder> [pembanding]` | peta struktur/sumber/busur argumen offline ([`dok/pemeriksaan.md`](dok/pemeriksaan.md)), teks halaman di sekitar tiap catatan kaki (Shamela, Waqfeya, dan PDF penelitian), paragraf isi tanpa catatan kaki, dan diff revisi beserta konservasi token |
 | Rakit | `rakit <folder> [--fasl n]` (Windows + Word) | `.docx` + `.pdf` (sampul, catatan kaki, المصادر والمراجع, الفهارس), `HALAMAN_ISI`, `HALAMAN` |
 | Status | `tahap <folder>` | `NASKAH=`, `HASIL=`, `RAKIT=`, `BERIKUTNYA` |
 | Diagram | `diagram <folder>` (Node.js + Chrome/Edge) | tiap `<nama>.mmd` (Mermaid) jadi `<nama>.png`, dicetak lewat `#G` |
@@ -144,7 +144,7 @@ Semua perintah = `python mesin/bahts.py <perintah>`. Daftar lengkap dan argumenn
 | `mesin/naskah_baru.txt`, `riset_baru.txt` | kerangka dari `baru` |
 | `contoh/` | `naskah.txt` + `riset.txt` contoh dan `jebakan/` untuk tes |
 | `.mcp.json`, `opencode.json` | daftar connector (`opencode.json` = salinan untuk OpenCode) |
-| `dok/` | [`pemakai-baru.md`](dok/pemakai-baru.md), [`pengaturan-bahts.md`](dok/pengaturan-bahts.md), [`riset-alat.md`](dok/riset-alat.md), [`pemeriksaan.md`](dok/pemeriksaan.md), [`penulisan-sumber.md`](dok/penulisan-sumber.md), [`audit.md`](dok/audit.md), [`mutamad.md`](dok/mutamad.md), [`mengubah-mesin.md`](dok/mengubah-mesin.md), [`standar.svg`](dok/standar.svg), [`uji-riset.md`](dok/uji-riset.md) |
+| `dok/` | [`pemakai-baru.md`](dok/pemakai-baru.md), [`pengaturan-bahts.md`](dok/pengaturan-bahts.md), [`riset-alat.md`](dok/riset-alat.md), [`pemeriksaan.md`](dok/pemeriksaan.md), [`penulisan-sumber.md`](dok/penulisan-sumber.md), [`mutamad.md`](dok/mutamad.md), [`mengubah-mesin.md`](dok/mengubah-mesin.md), [`standar.svg`](dok/standar.svg) |
 | `.github/` | `uji_*.py`, [`bantu.py`](.github/bantu.py), [`workflows/tes.yml`](.github/workflows/tes.yml), [`workflows/rilis.yml`](.github/workflows/rilis.yml), [`uji_word_startup.ps1`](.github/uji_word_startup.ps1), [`uji_pemeriksa/prompt.md`](.github/uji_pemeriksa/prompt.md) (`.github/uji_pemeriksa/`) |
 | `kitab/`, `bahts/`, `sampul_saya.txt`, `keluaran_saya.txt`, `kunci_openalex.txt` | data pemakai di komputernya, tidak di git |
 

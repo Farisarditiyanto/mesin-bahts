@@ -62,7 +62,7 @@ python mesin/bahts.py periksa
 
 - أوامر تسجيل `shamela` والدخول لكل وكيل: `dok/pemakai-baru.md` الخطوة 4 (وهو مكانها الوحيد).
 - النماذج المجانية أكثر خطأً في الخطوات، فالمراجِع في الخطوة 5 أهم.
-- الموصِّلات: `shamela` إلزامي؛ و`qurangallery`، `turath`، `hadithunlocked`، `tafsir`، `quran` بلا حساب؛ و`qaf` (البحث بالمعنى) يحتاج حساب Qaf مجانيًا. فائدتها وترتيب البدائل: `dok/pemakai-baru.md` الخطوتان 4-5 و`AGENTS.md` «Alur kerja» الخطوة 2. أرقام اختبار كل موصِّل، ومنها خادم MCP الرسمي لـshamela.ws الذي لم يُثبَّت عمدًا: [`dok/uji-riset.md`](dok/uji-riset.md).
+- الموصِّلات: `shamela` إلزامي؛ و`qurangallery`، `turath`، `hadithunlocked`، `tafsir`، `quran` بلا حساب؛ و`qaf` (البحث بالمعنى) يحتاج حساب Qaf مجانيًا. فائدتها وترتيب البدائل وحدود كل موصِّل (ومنها سبب عدم تثبيت خادم MCP الرسمي لـshamela.ws): `dok/pemakai-baru.md` الخطوتان 4-5 و[`dok/riset-alat.md`](dok/riset-alat.md).
 - كل الموصِّلات دلالة على الطريق فقط: الكتاب يُنزَّل بـ`ambil`، والنقل يجب أن يجتاز `cek`.
 
 ### بلِّغ المستخدم
@@ -90,7 +90,7 @@ python mesin/bahts.py periksa
 | بيانات النشر | `kartu <id>`، `pustaka <folder>` | التوثيق الأول ومسودة قائمة المصادر من الكتب الموثقة |
 | قراءة النص | `cari`، `teks`، `bab`، `halaman` | نص محلي يُنسخ كما هو |
 | الفحص | `cek <folder>` (و`--jejak` للنقل غير الموجود)؛ وفحص DOI بالشبكة: `dirasat-cek <folder>` | `GAGAL: n`، تنبيهات، `NASKAH_SHA256` |
-| المراجِع | `peta <folder>` اختياريًّا، `bukti <folder> [awal-akhir]`، `ubah <folder> [pembanding]` | خريطة الهيكل والمصادر وقوس الحجاج دون إنترنت ([`dok/audit.md`](dok/audit.md))، ونص الصفحة حول كل حاشية (الشاملة، والوقفية، وملفات PDF البحثية)، والفقرات التي بلا حاشية، وفروق التعديل مع التحقق من بقاء الأدلة والعلامات والقيود |
+| المراجِع | `peta <folder>` اختياريًّا، `bukti <folder> [awal-akhir]`، `ubah <folder> [pembanding]` | خريطة الهيكل والمصادر وقوس الحجاج دون إنترنت ([`dok/pemeriksaan.md`](dok/pemeriksaan.md))، ونص الصفحة حول كل حاشية (الشاملة، والوقفية، وملفات PDF البحثية)، والفقرات التي بلا حاشية، وفروق التعديل مع التحقق من بقاء الأدلة والعلامات والقيود |
 | الإخراج | `rakit <folder> [--fasl n]` (Windows + Word) | `.docx` + `.pdf` (الغلاف، الحواشي، المصادر والمراجع، الفهارس)، `HALAMAN_ISI`، `HALAMAN` |
 | الحالة | `tahap <folder>` | `NASKAH=`، `HASIL=`، `RAKIT=`، `BERIKUTNYA` |
 | المخططات | `diagram <folder>` (Node.js + Chrome/Edge) | كل `<nama>.mmd` (Mermaid) يصير `<nama>.png`، ويطبع بـ`#G` |
@@ -152,7 +152,7 @@ python mesin/bahts.py periksa
 | `mesin/naskah_baru.txt`، `riset_baru.txt` | الهيكل الذي يُنشئه `baru` |
 | `contoh/` | `naskah.txt` و`riset.txt` نموذجيان، و`jebakan/` للاختبار |
 | `.mcp.json`، `opencode.json` | قائمة الموصِّلات (`opencode.json` نسخة لـOpenCode) |
-| `dok/` | [`pemakai-baru.md`](dok/pemakai-baru.md)، [`pengaturan-bahts.md`](dok/pengaturan-bahts.md)، [`riset-alat.md`](dok/riset-alat.md)، [`pemeriksaan.md`](dok/pemeriksaan.md)، [`penulisan-sumber.md`](dok/penulisan-sumber.md)، [`audit.md`](dok/audit.md)، [`mutamad.md`](dok/mutamad.md)، [`mengubah-mesin.md`](dok/mengubah-mesin.md)، [`standar.svg`](dok/standar.svg)، [`uji-riset.md`](dok/uji-riset.md) |
+| `dok/` | [`pemakai-baru.md`](dok/pemakai-baru.md)، [`pengaturan-bahts.md`](dok/pengaturan-bahts.md)، [`riset-alat.md`](dok/riset-alat.md)، [`pemeriksaan.md`](dok/pemeriksaan.md)، [`penulisan-sumber.md`](dok/penulisan-sumber.md)، [`mutamad.md`](dok/mutamad.md)، [`mengubah-mesin.md`](dok/mengubah-mesin.md)، [`standar.svg`](dok/standar.svg) |
 | `.github/` | `uji_*.py`، [`bantu.py`](.github/bantu.py)، [`workflows/tes.yml`](.github/workflows/tes.yml)، [`workflows/rilis.yml`](.github/workflows/rilis.yml)، [`uji_word_startup.ps1`](.github/uji_word_startup.ps1)، [`uji_pemeriksa/prompt.md`](.github/uji_pemeriksa/prompt.md) (`.github/uji_pemeriksa/`) |
 | `kitab/`، `bahts/`، `sampul_saya.txt`، `keluaran_saya.txt`، `kunci_openalex.txt` | بيانات المستخدم على حاسوبه، خارج git |
 
