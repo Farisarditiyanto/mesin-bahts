@@ -601,8 +601,11 @@ def tanda():
 
 
 if __name__ == "__main__":
-    sys.stdout.reconfigure(encoding="utf-8")
-    sys.stderr.reconfigure(encoding="utf-8")  # pesan galat memuat «» dan huruf Arab; konsol Windows tidak bisa mencetaknya
+    import io
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(encoding="utf-8")
+    if isinstance(sys.stderr, io.TextIOWrapper):
+        sys.stderr.reconfigure(encoding="utf-8")  # pesan galat memuat «» dan huruf Arab; konsol Windows tidak bisa mencetaknya
     cmd, *a = sys.argv[1:] or [""]
     if cmd in ("", "-h", "--help", "bantuan"):
         print(bantuan()); sys.exit(0)
@@ -625,6 +628,7 @@ if __name__ == "__main__":
             sys.exit(f"Argumen perintah «{cmd}» tidak dikenal atau berlebih: {lebih}"
                      + (f" (perintah «{cmd}» tidak punya bendera {', '.join(bendera)})" if bendera else "")
                      + f"\nBentuknya:\n{bentuk}")
+        assert p.jalankan is not None
         p.jalankan(a, **k)
     except SystemExit:  # keluar biasa (mis. `cek` GAGAL): jangan sampai menilai `_gagal_jaringan()` (memuat http.client)
         raise

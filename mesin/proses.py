@@ -10,7 +10,7 @@ penjaga membaca pipa yang ujung tulisnya hanya dipegang Python ini, dan pipa itu
 dibunuh SIGKILL: penjaga lalu membunuh grup itu dan tiap turunannya."""
 import os, subprocess, sys
 
-if os.name == "nt":
+if sys.platform == "win32":
     import ctypes
     from ctypes import wintypes
 
@@ -162,5 +162,5 @@ def jalankan(argv, batas, **kw):
     return subprocess.CompletedProcess(argv, p.returncode, keluar, galat)
 
 
-if __name__ == "__main__":
+if __name__ == "__main__" and sys.platform != "win32":
     _jaga(sys.argv[1:])

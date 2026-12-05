@@ -261,6 +261,7 @@ def _tanding_nomor(nomor, b):
             w = a[i:i + len(kb)]
             n = (Levenshtein.distance(w, kb, score_cutoff=milik[0] if milik else None), w)
             milik = min(milik, n) if milik else n
+    assert milik is not None
     beda, saingan = milik[0], None
     bentuk = _quran_bentuk_map()
     jarak = lambda k: min(_jarak_ayat(x, b) for x in bentuk[k])

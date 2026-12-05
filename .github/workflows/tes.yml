@@ -123,6 +123,9 @@ jobs:
       # gerbang bug (aturan di .ruff.toml; `ruff check` tanpa --config memakainya juga)
       - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
       - run: uvx ruff@0.17.5 check --no-cache .
+      # gerbang tipe statis (aturan di ty.toml; cek cabang win32 dan linux sekaligus)
+      - name: ty check (win32 + linux)
+        run: python -c "import shutil, subprocess, sys; ty = [shutil.which('uvx') or 'uvx', 'ty@1.2.0', 'check', '--python', sys.executable]; sys.exit(next((r for p in ('win32', 'linux') if (r := subprocess.call(ty + ['--python-platform', p]))), 0))"
       # rakit.ps1 (dan skrip yang di-dot-source-nya) tidak bisa dijalankan tanpa Word; minimal harus terurai oleh Windows PowerShell 5.1 milik pemakai
       - name: urai rakit.ps1
         if: runner.os == 'Windows'

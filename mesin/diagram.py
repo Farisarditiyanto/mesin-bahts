@@ -32,7 +32,7 @@ def npx():
 
 def browser():
     """Jalur Chrome/Edge/Chromium untuk mermaid-cli: BAHTS_CHROME, lalu yang terpasang, lalu Chromium Playwright."""
-    calon = [os.environ.get("BAHTS_CHROME", "")]
+    calon: list[str | Path] = [os.environ.get("BAHTS_CHROME", "")]
     for akar in (os.environ.get("PROGRAMFILES", ""), os.environ.get("PROGRAMFILES(X86)", ""), os.environ.get("LOCALAPPDATA", "")):
         if akar:
             calon += [Path(akar) / "Google/Chrome/Application/chrome.exe", Path(akar) / "Microsoft/Edge/Application/msedge.exe"]

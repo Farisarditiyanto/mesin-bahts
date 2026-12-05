@@ -8,7 +8,7 @@ Setiap cek gagal dengan pesan yang menyebut pelanggaran dan perbaikannya:
 4. Perintah luring (`cek`, `cari`, `tanda`, `tahap`, `bukti`, `peta`) tidak memuat `http.client`, `urllib.request`, atau `xml.sax.saxutils`.
 5. Perender luar (`diagram.py`, `sisipan/*.py`) memakai `proses.jalankan`, bukan `subprocess.run`/`Popen`.
 6. Semua `mesin/*.ps1` berhuruf non-ASCII memakai UTF-8 BOM (terjaga di Linux maupun Windows).
-7. `.hoplite/settings.json` sejalan dengan `.github/workflows/tes.yml` (versi ruff, hypothesis, langkah setup, uji_semua).
+7. `.hoplite/settings.json` sejalan dengan `.github/workflows/tes.yml` (versi ruff, ty, hypothesis, langkah setup, uji_semua).
 8. Konstanta laporan `produk.py` dan rumus `$uTabel` sel `#J` sejalan dengan `mesin/rakit.ps1` dan `olah._render_rumus`.
 9. Semua nilai non-bawaan `olah.GAYA` tertangani di kode cetak (di luar deklarasi `GAYA`/`TANDA_NASKAH`/`MODEL`), semua `olah.TIMPA` menunjuk kunci format sah tanpa bentrok `dasar.DICABUT`, dan semua `@kunci` (`olah.DATA`) + profil `format.json` tercetak oleh `bahts.py tanda`.
 10. `mesin/sisipan/tema.css` tidak memakai pemilih kelas telanjang `.mod` yang bentrok dengan nama modul `sisipan/*.py`; peta `rihlah` mencetak atribusi CC BY 4.0.
@@ -199,6 +199,12 @@ def cek_sinkron_hoplite(akar=AKAR):
     ruff_hp = re.search(r"ruff@([0-9.]+)", setup)
     assert ruff_ci and ruff_hp and ruff_ci.group(1) == ruff_hp.group(1), (
         f"Versi ruff beda antara tes.yml ({ruff_ci and ruff_ci.group(1)}) dan .hoplite/settings.json ({ruff_hp and ruff_hp.group(1)}). "
+        "Samakan keduanya."
+    )
+    ty_ci = re.search(r"ty@([0-9.]+)", tes_yml)
+    ty_hp = re.search(r"ty@([0-9.]+)", setup)
+    assert ty_ci and ty_hp and ty_ci.group(1) == ty_hp.group(1), (
+        f"Versi ty beda antara tes.yml ({ty_ci and ty_ci.group(1)}) dan .hoplite/settings.json ({ty_hp and ty_hp.group(1)}). "
         "Samakan keduanya."
     )
     hyp_ci = re.search(r"hypothesis==([0-9.]+)", tes_yml)

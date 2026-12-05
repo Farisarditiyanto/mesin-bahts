@@ -60,6 +60,7 @@ def urai(n_kepala, baris):
         raise Salah(n, f"«{fiil}» tidak dikenali Qutrub sebagai fi'il maadhi: tulis maadhi lengkap berharakat")
     f = classverb.VerbClass(fiil, not lazim, harakat or "َ")
     f.conjugate_all_tenses()
+    assert f.conj_display is not None
     tabel = f.conj_display.tab_conjug
     zaman = ZAMAN[:3] if lazim else ZAMAN
     isi = [[bentuk(tabel, z, d) for z, _ in zaman] for d, _ in DHAMIR]

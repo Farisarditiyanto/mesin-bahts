@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Penulisan berkas utuh dan nilai turunan isi berkas yang diingat; tanpa layanan luar."""
-import functools, json, mmap, os, tempfile, zlib
+import functools, json, mmap, os, sys, tempfile, zlib
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -8,6 +8,7 @@ from pathlib import Path
 @functools.cache
 def _win32():
     """(ctypes, msvcrt, FILE_BASIC_INFO, GetFileInformationByHandleEx), dimuat saat dipakai (ctypes ±6 ms impor)."""
+    assert sys.platform == "win32"
     import ctypes, msvcrt
     from ctypes import wintypes
 
@@ -21,7 +22,7 @@ def _win32():
 
 
 def _waktu_ubah(fd):
-    if os.name != "nt":
+    if sys.platform != "win32":
         return os.fstat(fd).st_ctime_ns
     ctypes, msvcrt, InfoDasar, baca = _win32()
     info = InfoDasar()

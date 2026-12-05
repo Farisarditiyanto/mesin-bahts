@@ -153,7 +153,9 @@ def cek_waqfeya(bukti, kutipan, galat, isi):
     kutipan yang benar sering tidak terbaca persis; lafaz dan nomor cetak dinilai pemeriksa dari scan (`bukti` menunjuk
     halamannya beserta hasil OCR), bukan jadi perhatian yang harus diterima satu per satu."""
     tanda = f"<<{bukti}>>"
-    w, n, hal = WAQFEYA_BUKTI.fullmatch(bukti).groups()
+    m_wq = WAQFEYA_BUKTI.fullmatch(bukti)
+    assert m_wq is not None
+    w, n, hal = m_wq.groups()
     try:
         keadaan, rinci = waqfeya.periksa_kutipan(w, int(n), hal, bagian_kutipan(kutipan))
     except ValueError as e:
@@ -332,7 +334,7 @@ def cek_tasarruf(b, pot, perhatian):
             aln = fuzz.partial_ratio_alignment(" ".join(k), h[pos:])
             skor = aln.score if aln else 0
             skor_min = min(skor_min, skor)
-            if skor < TASARRUF_MIRIP:
+            if aln is None or skor < TASARRUF_MIRIP:
                 cocok_semua = False
                 break
             pos += aln.dest_end
@@ -724,7 +726,9 @@ def _nilai_susunan(raw, angka, letak, bagian, celah, ujung, mulai, akhir, di_hal
         # angka/rujukan di ujung bagian ikut dicocokkan: teks kitab sampai huruf terdekat, tidak melewati baris baru
         # atau kurung yang menutup ujung itu
         a, z = mulai(j), akhir(k)
-        kepala, ekor = re.match(r"[^ء-ي]*", b).group(), re.search(r"[^ء-ي]*$", b).group()
+        m_kepala, m_ekor = re.match(r"[^ء-ي]*", b), re.search(r"[^ء-ي]*$", b)
+        assert m_kepala is not None and m_ekor is not None
+        kepala, ekor = m_kepala.group(), m_ekor.group()
         lebih = 0  # angka kitab di depan kutipan yang tidak ikut disalin («١٩/ ٤٧ - وعن» dikutip «47 - وعن»)
         if re.search(r"[\d٠-٩۰-۹\[(]", kepala):
             luar = re.split(r"[\r\n]", raw[akhir(j):a])[-1]

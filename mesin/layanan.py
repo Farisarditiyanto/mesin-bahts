@@ -676,7 +676,7 @@ def _bentuk_akar(akar):
     memuat kata yang sama persis dengan akarnya, mis. «قرض», «شفع»). Kosong kalau akarnya tidak ada di kamus."""
     import pyarrow.compute as pc
     token, akar_ = _kamus_akar()
-    baris = pc.unique(pc.filter(pc.list_parent_indices(akar_), pc.equal(pc.list_flatten(akar_), akar)))
+    baris = pc.unique(pc.filter(pc.list_parent_indices(akar_), pc.equal(pc.list_flatten(akar_), akar)))  # ty: ignore[missing-attribute]
     bentuk = {}
     for t, r in zip(pc.take(token, baris).to_pylist(), pc.take(akar_, baris).to_pylist()):
         bentuk.setdefault(norma.norm(t), set()).update(r)

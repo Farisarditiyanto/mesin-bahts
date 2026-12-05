@@ -418,7 +418,8 @@ class Pengurai:
         if not QR.fullmatch(url):
             raise TandaRusak(f"{tok}: alamatnya diawali http:// atau https://, tanpa spasi")
         # tanda baca tepat sesudah {U:} («{U:…}.») ikut alamatnya, sebelum kode QR: sesudah QR ia jatuh sendirian di baris baru
-        tanda = re.match(r"[.,،;؛:)]*", self.teks[self.i:])[0]
+        m_tanda = re.match(r"[.,،;؛:)]*", self.teks[self.i:])
+        tanda = m_tanda[0] if m_tanda else ""
         self.i += len(tanda)
         self.runs += [{"t": url + tanda, "b": False}, {"t": " ", "b": False}, {"qr": url}]
         self.polos += url + tanda
@@ -765,7 +766,7 @@ class Pengurai:
             for b in c.wq:
                 cek_waqfeya(b, mk, galat, isi)
             if c.wq:
-                perhatian += kitab_waqfeya(isi, dict.fromkeys(WAQFEYA_BUKTI.fullmatch(b)[1] for b in c.wq),
+                perhatian += kitab_waqfeya(isi, dict.fromkeys(m[1] for b in c.wq if (m := WAQFEYA_BUKTI.fullmatch(b))),
                                            cek_shamela=not c.shamela)
         elif not c.shamela and mk is not None and not c.dikecualikan and not c.salah_takhrij:
             if c.di_luar:

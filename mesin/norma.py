@@ -199,13 +199,14 @@ class Padat:
                 for a, z, h1, h2 in batas:
                     d["awal"].append(a); d["akhir"].append(z)
                     d["h1"].append(TANPA_HAL if h1 is None else h1); d["h2"].append(TANPA_HAL if h2 is None else h2)
+        hasil_deret = []
         for s, d in enumerate(deret):
             d["mulai"].append(panjang[s]); d["ruas"].append(len(d["awal"]))
             try:
-                deret[s] = {n: array.array(cls.JENIS[n], x) for n, x in d.items()}
+                hasil_deret.append({n: array.array(cls.JENIS[n], x) for n, x in d.items()})
             except (OverflowError, TypeError):  # halaman yang bukan bilangan 64 bit: tetap list
-                pass
-        return cls([b"".join(x) for x in potong], deret)
+                hasil_deret.append(d)
+        return cls([b"".join(x) for x in potong], hasil_deret)
 
     def tulis(self, f, sumber):
         """Simpan: satu baris kepala JSON (sidik sumber, panjang tiap deret, crc32 isi), lalu isi apa adanya."""

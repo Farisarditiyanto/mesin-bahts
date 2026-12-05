@@ -149,7 +149,8 @@ def _khatt(d, tulis):
 def html(d, angka):
     tulis = _tulis(angka)
     w = d["wahdah"]
+    nau = d["nau"]
     # angka di nama seri dan label kategori (mis. tahun) mengikuti @angka; satuan ditulis berspasi kecuali tanda persen
     d = {**d, "silsilah": [angka(s) for s in d["silsilah"]], "shufuf": [(angka(lb), v) for lb, v in d["shufuf"]],
          "wahdah": w if w in ("", "٪", "%") else f" {w}"}
-    return {"أعمدة": _amdah, "نسبة": _nisbah, "خط": _khatt}[d["nau"]](d, tulis)
+    return {"أعمدة": _amdah, "نسبة": _nisbah, "خط": _khatt}[nau](d, tulis)

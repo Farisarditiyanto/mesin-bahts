@@ -72,7 +72,7 @@ def _baca_katalog(ringkas=False):
     i_pages = hdr.index(b"pages")
     i_pdf = hdr.index(b"pdf_paths")
     i_txt = hdr.index(b"txt_paths")
-    out = {}
+    out: dict = {}
 
     def _tambah(judul, pengarang, kategori, halaman, pdf, txt):
         if not pdf or len(pdf) != len(txt):
@@ -443,7 +443,7 @@ def halaman(w, n, hal):
 
 def _letak(teks_norm, q):
     """Letak q (`padat`) di teks `norm` (berspasi): spasi di antara huruf diabaikan, seperti `cek`."""
-    return re.search(r"\s*".join(map(re.escape, q)), teks_norm)
+    return re.search(r"\s*".join(re.escape(ch) for ch in q), teks_norm)
 
 
 def _mirip(q, teks_padat):
