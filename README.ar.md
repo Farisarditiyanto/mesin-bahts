@@ -138,8 +138,10 @@ python mesin/bahts.py periksa
 | `mesin/hadits.py`، `dirasat.py` | دلالة التخريج، الدراسات السابقة، والتحقق من DOI والأبحاث المسحوبة (`dirasat-cek`) |
 | `mesin/pustaka.py` | توليد مسودة قائمة المصادر `#R` من الكتب الموثقة (`pustaka`) |
 | `mesin/layanan.py` | `tafsir` و`takhrij` و`rawi` و`akar` دون إنترنت (جداول خدمات الشاملة في `kitab/_meta`) |
-| `mesin/diagram.py` | تحويل مخططات Mermaid إلى PNG (`diagram`) |
+| `mesin/diagram.py`، `proses.py` | تحويل مخططات Mermaid إلى PNG (`diagram`) وتشغيل عمليات التصوير الخارجية بأمان بلا عمليات يتيمة |
+| `mesin/sisipan/` | إدراجات `#D` المبنية على البيانات على طريقة الكتب المطبوعة القديمة (قياس، خلاف، مواريث، رحلة، تقطيع، تصريف…) بصيغة PNG بدقة 300 DPI عبر `puppeteer-core` |
 | `mesin/rumus.py` | تحويل معادلات LaTeX (`#E` و`{E:…}`) إلى معادلات Word OMML أصلية دون TeX |
+| `mesin/peta.py`، `edisi.py`، `revisi.py`، `rujukan_ulang.py` | خريطة البحث دون إنترنت (`peta`) ومطابقة الطبعات (`edisi`) وفروق التعديل (`ubah`) وتكرار التوثيق الكامل في كل صفحة (`@rujukan_ulang: halaman`) |
 | `mesin/pratinjau.py` | تحويل صفحات PDF إلى صور شبكية 2×2 بصيغة PNG في TEMP (`pratinjau`) |
 | `mesin/tahap.py`، `rakit.py`، `produk.py` | حالة البحث؛ جانب Python من `rakit` (القفل، مجلدات `.rakit-*`، تثبيت النتائج)؛ أسماء ملفات النتائج وأسطر التقرير |
 | `mesin/rakit.ps1`، `word.ps1`، `teks_pdf.py` | مُخرِج Word/PDF، هوية عملية Word التابعة له، ونص PDF |
@@ -152,6 +154,7 @@ python mesin/bahts.py periksa
 | `mesin/naskah_baru.txt`، `riset_baru.txt` | الهيكل الذي يُنشئه `baru` |
 | `contoh/` | `naskah.txt` و`riset.txt` نموذجيان، و`jebakan/` للاختبار |
 | `.mcp.json`، `opencode.json` | قائمة الموصِّلات (`opencode.json` نسخة لـOpenCode) |
+| `.ruff.toml`، `ty.toml` | إعدادات فاحص الأخطاء (`ruff`) وفاحص الأنواع الساكن (`ty` على `win32` و`linux`) |
 | `dok/` | [`pemakai-baru.md`](dok/pemakai-baru.md)، [`pengaturan-bahts.md`](dok/pengaturan-bahts.md)، [`riset-alat.md`](dok/riset-alat.md)، [`pemeriksaan.md`](dok/pemeriksaan.md)، [`penulisan-sumber.md`](dok/penulisan-sumber.md)، [`mutamad.md`](dok/mutamad.md)، [`standar.svg`](dok/standar.svg) |
 | `.github/` | `uji_*.py`، [`bantu.py`](.github/bantu.py)، [`workflows/tes.yml`](.github/workflows/tes.yml)، [`workflows/rilis.yml`](.github/workflows/rilis.yml)، [`uji_word_startup.ps1`](.github/uji_word_startup.ps1)، [`uji_pemeriksa/prompt.md`](.github/uji_pemeriksa/prompt.md) (`.github/uji_pemeriksa/`) |
 | `kitab/`، `bahts/`، `sampul_saya.txt`، `keluaran_saya.txt`، `kunci_openalex.txt` | بيانات المستخدم على حاسوبه، خارج git |
@@ -159,7 +162,7 @@ python mesin/bahts.py periksa
 ### تعديل الآلة
 
 - القواعد: [`AGENTS.md`](AGENTS.md) («Mengubah mesin») و`.github/uji_arsitektur.py`.
-- الاختبار: `python .github/uji_semua.py` (القائمة تُقرأ من `.github/workflows/tes.yml`؛ كتب الاختبار في سطر `ambil` منه).
+- الاختبار وبوابات الفحص: `python .github/uji_semua.py` (يقرأ `.github/workflows/tes.yml` بما فيها `.github/uji_arsitektur.py` و`ruff` و`ty`؛ كتب الاختبار في `.github/kitab-ci.txt`).
 - التغيير الذي يحسه المستخدم يُكتب في [`CHANGELOG.md`](CHANGELOG.md) قسم «Belum dirilis».
 - هذا الملف و[`README.id.md`](README.id.md) ترجمتان لـ[`README.md`](README.md): تُعدَّل الثلاثة معًا (`.github/uji_readme.py` يطابق بينها).
 - المشكلات: issue فيه ناتج `periksa` والأمر والرسالة.

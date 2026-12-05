@@ -12,7 +12,7 @@ from pathlib import Path
 import proses
 from berkas import sementara
 
-MERMAID_CLI = "@mermaid-js/mermaid-cli@11.4.2"  # versi dikunci: hasil sama di komputer lain
+MERMAID_CLI = "@mermaid-js/mermaid-cli@12.2.0"  # versi dikunci: hasil sama di komputer lain
 # Tema hitam-putih untuk cetak; huruf Arab sama dengan matan bahts (cadangan: Arial)
 # Jarak antarkotak dirapatkan: diagram dikecilkan rakit agar muat di halaman (paling tinggi 70%), jadi makin rapat makin
 # besar hurufnya di kertas (jarak bawaan Mermaid 50 px membuat huruf diagram tinggi ±5 pt di PDF)

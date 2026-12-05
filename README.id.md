@@ -130,8 +130,10 @@ Semua perintah = `python mesin/bahts.py <perintah>`. Daftar lengkap dan argumenn
 | `mesin/pustaka.py` | penyusun draf `#R` dari kitab berbukti (`pustaka`) |
 | `mesin/waqfeya.py` | kitab Waqfeya: katalog, `ambil w…`, OCR, potongan scan (PDF/PNG) |
 | `mesin/layanan.py` | `tafsir`, `takhrij`, `rawi`, dan `akar` tanpa internet (tabel layanan Shamela di `kitab/_meta`) |
-| `mesin/diagram.py` | diagram Mermaid jadi PNG (`diagram`) |
+| `mesin/diagram.py`, `proses.py` | diagram Mermaid jadi PNG (`diagram`) dan pelari proses perender luar aman tanpa proses yatim |
+| `mesin/sisipan/` | sisipan berdata `#D` bergaya kitab cetak lama (قياس، خلاف، مواريث، رحلة، تقطيع، تصريف, …) jadi PNG 300 DPI lewat `puppeteer-core` |
 | `mesin/rumus.py` | pengurai rumus LaTeX (`#E` / `{E:…}`) menjadi persamaan OMML Word asli, tanpa TeX |
+| `mesin/peta.py`, `edisi.py`, `revisi.py`, `rujukan_ulang.py` | peta naskah offline (`peta`), pembanding edisi lintas katalog (`edisi`), diff revisi (`ubah`), dan rujukan lengkap per halaman (`@rujukan_ulang: halaman`) |
 | `mesin/pratinjau.py` | halaman PDF jadi gambar grid PNG 2×2 di TEMP (`pratinjau`) |
 | `mesin/tahap.py`, `rakit.py`, `produk.py` | keadaan bahts; alur `rakit` sisi Python (kunci, folder `.rakit-*`, pemasangan hasil); nama berkas hasil dan baris laporannya |
 | `mesin/rakit.ps1`, `word.ps1`, `teks_pdf.py` | perakit Word/PDF, identitas proses Word miliknya, dan teks PDF |
@@ -144,6 +146,7 @@ Semua perintah = `python mesin/bahts.py <perintah>`. Daftar lengkap dan argumenn
 | `mesin/naskah_baru.txt`, `riset_baru.txt` | kerangka dari `baru` |
 | `contoh/` | `naskah.txt` + `riset.txt` contoh dan `jebakan/` untuk tes |
 | `.mcp.json`, `opencode.json` | daftar connector (`opencode.json` = salinan untuk OpenCode) |
+| `.ruff.toml`, `ty.toml` | konfigurasi pemeriksa bug (`ruff`) dan pemeriksa tipe statis (`ty`, `win32` + `linux`) |
 | `dok/` | [`pemakai-baru.md`](dok/pemakai-baru.md), [`pengaturan-bahts.md`](dok/pengaturan-bahts.md), [`riset-alat.md`](dok/riset-alat.md), [`pemeriksaan.md`](dok/pemeriksaan.md), [`penulisan-sumber.md`](dok/penulisan-sumber.md), [`mutamad.md`](dok/mutamad.md), [`standar.svg`](dok/standar.svg) |
 | `.github/` | `uji_*.py`, [`bantu.py`](.github/bantu.py), [`workflows/tes.yml`](.github/workflows/tes.yml), [`workflows/rilis.yml`](.github/workflows/rilis.yml), [`uji_word_startup.ps1`](.github/uji_word_startup.ps1), [`uji_pemeriksa/prompt.md`](.github/uji_pemeriksa/prompt.md) (`.github/uji_pemeriksa/`) |
 | `kitab/`, `bahts/`, `sampul_saya.txt`, `keluaran_saya.txt`, `kunci_openalex.txt` | data pemakai di komputernya, tidak di git |
@@ -151,7 +154,7 @@ Semua perintah = `python mesin/bahts.py <perintah>`. Daftar lengkap dan argumenn
 ### Mengubah mesin
 
 - Aturannya: [`AGENTS.md`](AGENTS.md) («Mengubah mesin») dan `.github/uji_arsitektur.py`.
-- Tes: `python .github/uji_semua.py` (daftar dibaca dari `.github/workflows/tes.yml`; kitab tes: baris `ambil` di berkas itu).
+- Tes & gerbang cek: `python .github/uji_semua.py` (membaca `.github/workflows/tes.yml`, termasuk `.github/uji_arsitektur.py`, `ruff`, dan `ty`; kitab tes: `.github/kitab-ci.txt`).
 - Perubahan yang dirasakan pemakai masuk [`CHANGELOG.md`](CHANGELOG.md) bagian «Belum dirilis».
 - Berkas ini dan [`README.ar.md`](README.ar.md) = terjemahan [`README.md`](README.md): ubah ketiganya bersamaan (`.github/uji_readme.py` mencocokkannya).
 - Masalah: issue berisi keluaran `periksa`, perintahnya, dan pesannya.
