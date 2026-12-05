@@ -132,8 +132,10 @@ Every command = `python mesin/bahts.py <perintah>`. Full list with arguments: `p
 | `mesin/pustaka.py` | `#R` bibliography draft generator from cited books (`pustaka`) |
 | `mesin/waqfeya.py` | Waqfeya books: catalogue, `ambil w…`, OCR, scan cut-outs (PDF/PNG) |
 | `mesin/layanan.py` | `tafsir`, `takhrij`, `rawi`, and `akar` without internet (Shamela service tables in `kitab/_meta`) |
-| `mesin/diagram.py` | Mermaid diagrams to PNG (`diagram`) |
+| `mesin/diagram.py`, `proses.py` | Mermaid diagrams to PNG (`diagram`) and process-tree safe external renderer runner |
+| `mesin/sisipan/` | data-driven `#D` classical figures (قياس، خلاف، مواريث، رحلة، تقطيع، تصريف, …) rendered to 300 DPI PNG via `puppeteer-core` |
 | `mesin/rumus.py` | LaTeX math parser (`#E` / `{E:…}`) to native Word OMML equations, without TeX |
+| `mesin/peta.py`, `edisi.py`, `revisi.py`, `rujukan_ulang.py` | offline manuscript map (`peta`), cross-catalogue edition matcher (`edisi`), revision diff (`ubah`), and per-page full references (`@rujukan_ulang: halaman`) |
 | `mesin/pratinjau.py` | PDF pages to 2×2 PNG visual grids in TEMP (`pratinjau`) |
 | `mesin/tahap.py`, `rakit.py`, `produk.py` | state of a bahts; the Python side of `rakit` (lock, `.rakit-*` folders, installing the results); result file names and report lines |
 | `mesin/rakit.ps1`, `word.ps1`, `teks_pdf.py` | Word/PDF builder, the identity of its own Word process, and PDF text |
@@ -146,6 +148,7 @@ Every command = `python mesin/bahts.py <perintah>`. Full list with arguments: `p
 | `mesin/naskah_baru.txt`, `riset_baru.txt` | the outline made by `baru` |
 | `contoh/` | sample `naskah.txt` + `riset.txt` and `jebakan/` for tests |
 | `.mcp.json`, `opencode.json` | connector list (`opencode.json` = the copy for OpenCode) |
+| `.ruff.toml`, `ty.toml` | bug linter (`ruff`) and static type checker (`ty`, `win32` + `linux`) configuration |
 | `dok/` | [`pemakai-baru.md`](dok/pemakai-baru.md), [`pengaturan-bahts.md`](dok/pengaturan-bahts.md), [`riset-alat.md`](dok/riset-alat.md), [`pemeriksaan.md`](dok/pemeriksaan.md), [`penulisan-sumber.md`](dok/penulisan-sumber.md), [`mutamad.md`](dok/mutamad.md), [`standar.svg`](dok/standar.svg) |
 | `.github/` | `uji_*.py`, [`bantu.py`](.github/bantu.py), [`workflows/tes.yml`](.github/workflows/tes.yml), [`workflows/rilis.yml`](.github/workflows/rilis.yml), [`uji_word_startup.ps1`](.github/uji_word_startup.ps1), [`uji_pemeriksa/prompt.md`](.github/uji_pemeriksa/prompt.md) (`.github/uji_pemeriksa/`) |
 | `kitab/`, `bahts/`, `sampul_saya.txt`, `keluaran_saya.txt`, `kunci_openalex.txt` | user data on their computer, not in git |
@@ -153,7 +156,7 @@ Every command = `python mesin/bahts.py <perintah>`. Full list with arguments: `p
 ### Changing the machine
 
 - The rules: [`AGENTS.md`](AGENTS.md) («Mengubah mesin») and `.github/uji_arsitektur.py`.
-- Tests: `python .github/uji_semua.py` (the list is read from `.github/workflows/tes.yml`; test books: the `ambil` line in that file).
+- Tests & checks: `python .github/uji_semua.py` (reads `.github/workflows/tes.yml`, including `.github/uji_arsitektur.py`, `ruff`, and `ty`; test books: `.github/kitab-ci.txt`).
 - Changes the user notices go into [`CHANGELOG.md`](CHANGELOG.md), section «Belum dirilis».
 - [`README.id.md`](README.id.md) and [`README.ar.md`](README.ar.md) are translations of this file: change all three together (`.github/uji_readme.py` compares them).
 - Problems: an issue with the output of `periksa`, the command, and its message.

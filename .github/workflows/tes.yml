@@ -23,7 +23,7 @@ jobs:
         with:
           python-version: "3.12"
           cache: "pip"  # requirements.txt di akar; unduhan pip di-cache antar putaran
-      - run: pip install -r requirements.txt hypothesis==6.170.23
+      - run: pip install -r requirements.txt hypothesis==6.170.28
       - run: python mesin/bahts.py siapkan
       - run: python mesin/bahts.py periksa
       # Daftar kitab CI ada di .github/kitab-ci.txt (dipakai juga uji_semua.kitab_ci)
@@ -122,7 +122,7 @@ jobs:
       - run: python .github/uji_arsitektur.py
       # gerbang bug (aturan di .ruff.toml; `ruff check` tanpa --config memakainya juga)
       - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
-      - run: uvx ruff@0.17.5 check --no-cache .
+      - run: uvx ruff@0.17.6 check --no-cache .
       # gerbang tipe statis (aturan di ty.toml; cek cabang win32 dan linux sekaligus)
       - name: ty check (win32 + linux)
         run: python -c "import shutil, subprocess, sys; ty = [shutil.which('uvx') or 'uvx', 'ty@1.2.0', 'check', '--python', sys.executable]; sys.exit(next((r for p in ('win32', 'linux') if (r := subprocess.call(ty + ['--python-platform', p]))), 0))"

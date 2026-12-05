@@ -41,7 +41,6 @@ def satuan(teks):
 def taqthi(n, paruh, analisis, pyarud):
     """[(tulisan 'arudhi, lambang, taf'ilah, zihaf)] tiap taf'ilah satu paruh. Huruf dan sakin/mutaharrik-nya dari pyarud
     (yang membuang hamzah washl dan lam syamsiyah); harakat tiap huruf dari huruf yang sama di teks asal."""
-    from pyarud.processor import TAFEELA_VARIATION_MAP
     polos, pola = pyarud.ArudiConverter().prepare_text(paruh)
     polos = polos.replace("ةن", "تن")
     if len(polos.replace(" ", "")) == len(pola) + 1 and polos[-1] == polos[-2]:
@@ -61,7 +60,6 @@ def taqthi(n, paruh, analisis, pyarud):
         m = harakat.get(k, "")
         u.append((h, SUKUN if pola[k] == "0" else (m if m in HARAKAT else "")))
         k += 1
-    salim = {v[0]: k[0] for k, v in TAFEELA_VARIATION_MAP.items() if k[0] == k[1]}  # taf'ilah salim -> polanya
     hasil, i = [], 0
     for kaki in analisis.feet:
         sisa, tulis = len(kaki.actual_segment), ""
@@ -72,8 +70,7 @@ def taqthi(n, paruh, analisis, pyarud):
             i += 1
         while i < len(u) and u[i][0] == " ":
             tulis, i = tulis + " ", i + 1
-        nama = TAFEELA_VARIATION_MAP.get((salim.get(kaki.base_tafeela), kaki.actual_segment), (0, kaki.actual_tafeela))[1]
-        hasil.append((tulis.strip(), "".join("/" if b == "1" else "٥" for b in kaki.actual_segment), nama,
+        hasil.append((tulis.strip(), "".join("/" if b == "1" else "٥" for b in kaki.actual_segment), kaki.actual_tafeela,
                       kaki.zihaf_name_ar.split(" (")[0]))
     return hasil
 

@@ -17,7 +17,7 @@ from pathlib import Path
 import diagram, proses
 from berkas import sementara
 
-PUPPETEER = "puppeteer-core@24.39.1"  # versi dikunci: hasil sama di komputer lain
+PUPPETEER = "puppeteer-core@26.0.0"  # versi dikunci: hasil sama di komputer lain
 DPI = 300
 SKALA = DPI / 96  # piksel PNG per piksel CSS; DPI ditulis di PNG (pHYs): Word menyisipkannya seukuran rancangan (pt)
 FOLDER = ".sisipan"

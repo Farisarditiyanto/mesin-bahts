@@ -6,6 +6,10 @@ Rincian rilis lama yang diringkas ada di [rilis GitHub](https://github.com/Faris
 
 ## Belum dirilis
 
+## 14.3.0 — 2026-12-05
+
+- Pembaruan ketergantungan: `#D تقطيع` kini memakai `pyarud` 2.0.0 lewat API publik, perender `#D` memakai `puppeteer-core` 26.0.0, dan `diagram` memakai `@mermaid-js/mermaid-cli` 12.2.0.
+- Pembaruan dokumentasi dan gerbang CI: dokumen aturan agent (`AGENTS.md` dan `dok/`) dipangkas 70% berbasis ablasi, dengan 12 penjaga arsitektur otomatis (`.github/uji_arsitektur.py`) dan pemeriksaan tipe statis `ty` lintas Windows dan Linux.
 - Perbaikan: `#D خط زمني` dengan label peristiwa panjang tidak lagi macet di `cek`, `@judul_fasl: pemisah` dengan sub-judul `#B الباب` kini mencetak pengantar «وفيه بابان:» tanpa galat, dan `dirasat-cek` hanya membaca PDF bukti `<<luar|…>>` di dalam folder bahts.
 - Perbaikan: rujukan surat `[المؤمنون: …]` dan `[الرحمن: …]` tidak lagi terpotong kata «من» di `ayat_sama`, dan kutipan «بتصرف» berayat `{Q:}` pada halaman kitab panjang (>3000 huruf) tidak lagi gagal palsu.
 - Perbaikan: `rakit` kini memisahkan setiap pasangan tabel berurutan (`#J`, `#N`, `#P`, `#E` bertag) agar tidak digabung Word, melaporkan nama skrip `.ps1` asli saat galat, mempertahankan catatan Word yatim yang gagal dihentikan, dan mencoba ulang kunci rakit bila berbenturan sesaat dengan `tahap`.
