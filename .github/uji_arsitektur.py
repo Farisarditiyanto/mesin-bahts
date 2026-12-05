@@ -10,9 +10,10 @@ Setiap cek gagal dengan pesan yang menyebut pelanggaran dan perbaikannya:
 6. Semua `mesin/*.ps1` berhuruf non-ASCII memakai UTF-8 BOM (terjaga di Linux maupun Windows).
 7. `.hoplite/settings.json` sejalan dengan `.github/workflows/tes.yml` (versi ruff, hypothesis, langkah setup, uji_semua).
 8. Konstanta laporan `produk.py` dan rumus `$uTabel` sel `#J` sejalan dengan `mesin/rakit.ps1` dan `olah._render_rumus`.
-9. Semua nilai `olah.GAYA` tertangani di kode cetak, dan semua `@kunci` (`olah.DATA`) + profil `format.json` tercetak oleh `bahts.py tanda`.
+9. Semua nilai non-bawaan `olah.GAYA` tertangani di kode cetak (di luar deklarasi `GAYA`/`TANDA_NASKAH`/`MODEL`), semua `olah.TIMPA` menunjuk kunci format sah tanpa bentrok `dasar.DICABUT`, dan semua `@kunci` (`olah.DATA`) + profil `format.json` tercetak oleh `bahts.py tanda`.
 10. `mesin/sisipan/tema.css` tidak memakai pemilih kelas telanjang `.mod` yang bentrok dengan nama modul `sisipan/*.py`; peta `rihlah` mencetak atribusi CC BY 4.0.
-11. `CLAUDE.md` menunjuk `@AGENTS.md`, `requirements.txt` memuat `rapidfuzz`, dan `git ls-files` bebas berkas pribadi pemakai.
+11. Berkas Python tidak bercampur akhir baris CRLF dan LF (`.gitattributes` memakai `* -text`).
+12. `CLAUDE.md` menunjuk `@AGENTS.md`, `requirements.txt` memuat `rapidfuzz`, dan `git ls-files` bebas berkas pribadi pemakai.
 """
 import ast
 import json
@@ -115,20 +116,30 @@ def cek_perintah_luring_tanpa_jaringan(akar=AKAR):
             "import runpy, sys\n"
             f"sys.path.insert(0, {str(akar / 'mesin')!r})\n"
             f"sys.argv = ['mesin/bahts.py'] + {arg!r}\n"
+            "rc = 0\n"
             "try:\n"
             f"    runpy.run_path({str(akar / 'mesin' / 'bahts.py')!r}, run_name='__main__')\n"
-            "except SystemExit:\n"
-            "    pass\n"
+            "except SystemExit as e:\n"
+            "    rc = 0 if e.code in (None, 0) else e.code\n"
+            "if rc != 0:\n"
+            "    print(f'KELUAR:{rc}')\n"
+            "    sys.exit(1)\n"
             f"kena = [m for m in {MODUL_JARINGAN!r} if m in sys.modules]\n"
             "if kena:\n"
             "    print('TERMUAT:' + ','.join(kena))\n"
+            "else:\n"
+            "    print('OK_LURING')\n"
         )
         r = subprocess.run([sys.executable, "-c", kode], cwd=akar, capture_output=True, text=True, encoding="utf-8")
-        for baris in r.stdout.splitlines():
-            if baris.startswith("TERMUAT:"):
-                salah.append(f"{' '.join(arg)} memuat {baris.removeprefix('TERMUAT:')}")
+        baris_keluar = r.stdout.splitlines()
+        termuat = [b.removeprefix("TERMUAT:") for b in baris_keluar if b.startswith("TERMUAT:")]
+        if termuat:
+            salah.append(f"{' '.join(arg)} memuat {','.join(termuat)}")
+        elif r.returncode != 0 or "OK_LURING" not in baris_keluar:
+            detail = (r.stderr or r.stdout).strip().splitlines()[-1:] or [f"rc={r.returncode}"]
+            salah.append(f"{' '.join(arg)} gagal dijalankan (rc={r.returncode}): {detail[0]}")
     assert not salah, (
-        "Perintah luring memuat modul jaringan (tunda impor di dalam fungsi daring): " + "; ".join(salah)
+        "Perintah luring gagal atau memuat modul jaringan (tunda impor di dalam fungsi daring): " + "; ".join(salah)
     )
 
 
@@ -137,15 +148,30 @@ def cek_perender_pakai_proses(folder_mesin=MESIN):
     salah = []
     for p in target:
         pohon = ast.parse(p.read_text(encoding="utf-8"), str(p))
+        alias_mod = set()
+        alias_fn = {}
         for simpul in ast.walk(pohon):
+            if isinstance(simpul, ast.Import):
+                for a in simpul.names:
+                    if a.name == "subprocess":
+                        alias_mod.add(a.asname or a.name)
+            elif isinstance(simpul, ast.ImportFrom) and simpul.module == "subprocess":
+                for a in simpul.names:
+                    if a.name in PANGGILAN_SUBPROSES_TERLARANG:
+                        alias_fn[a.asname or a.name] = a.name
+        for simpul in ast.walk(pohon):
+            if not isinstance(simpul, ast.Call):
+                continue
+            rel = p.relative_to(folder_mesin.parent).as_posix()
             if (
-                isinstance(simpul, ast.Call)
-                and isinstance(simpul.func, ast.Attribute)
+                isinstance(simpul.func, ast.Attribute)
                 and isinstance(simpul.func.value, ast.Name)
-                and simpul.func.value.id == "subprocess"
+                and simpul.func.value.id in alias_mod
                 and simpul.func.attr in PANGGILAN_SUBPROSES_TERLARANG
             ):
-                salah.append(f"{p.relative_to(folder_mesin.parent).as_posix()}:{simpul.lineno} memanggil subprocess.{simpul.func.attr}")
+                salah.append(f"{rel}:{simpul.lineno} memanggil subprocess.{simpul.func.attr}")
+            elif isinstance(simpul.func, ast.Name) and simpul.func.id in alias_fn:
+                salah.append(f"{rel}:{simpul.lineno} memanggil subprocess.{alias_fn[simpul.func.id]}")
     assert not salah, (
         "Perender luar harus memakai `proses.jalankan` agar pohon proses Node/Chrome mati bersih: " + "; ".join(salah)
     )
@@ -204,17 +230,32 @@ def cek_sinkron_produk_dan_tabel(folder_mesin=MESIN):
     )
 
 
+def _olah_tanpa_deklarasi_gaya(olah_src):
+    """Kembalikan isi `mesin/olah.py` tanpa blok deklarasi `GAYA`, `TANDA_NASKAH`, dan `MODEL` agar cek penanganan
+    nilai `GAYA` tidak lolos tautologis hanya dari deklarasinya sendiri."""
+    baris = olah_src.splitlines(keepends=True)
+    pohon = ast.parse(olah_src)
+    lewati = set()
+    for simpul in pohon.body:
+        if isinstance(simpul, ast.Assign):
+            nama = [t.id for t in simpul.targets if isinstance(t, ast.Name)]
+            if any(n in ("GAYA", "TANDA_NASKAH", "MODEL") for n in nama):
+                lewati.update(range(simpul.lineno, simpul.end_lineno + 1))
+    return "".join(b for i, b in enumerate(baris, 1) if i not in lewati)
+
+
 def cek_cakupan_gaya_dan_tanda(akar=AKAR):
     folder_mesin = akar / "mesin"
     ps1_semua = "\n".join(p.read_text(encoding="utf-8-sig") for p in sorted(folder_mesin.glob("*.ps1")))
-    olah_py = (folder_mesin / "olah.py").read_text(encoding="utf-8")
-    kode_cetak = ps1_semua + "\n" + olah_py
+    olah_logika = _olah_tanpa_deklarasi_gaya((folder_mesin / "olah.py").read_text(encoding="utf-8"))
+    kode_cetak = ps1_semua + "\n" + olah_logika
     kurang_gaya = []
     for kunci, nilai_semua in olah.GAYA.items():
-        for v in nilai_semua:
+        # indeks 0 adalah nilai bawaan (fallthrough); tiap nilai non-bawaan wajib tertangani di kode cetak
+        for v in nilai_semua[1:]:
             if v != "-" and f"'{v}'" not in kode_cetak and f'"{v}"' not in kode_cetak:
                 kurang_gaya.append(f"{kunci}={v}")
-    assert not kurang_gaya, f"Nilai olah.GAYA tidak tertangani di kode cetak (olah.py / *.ps1): {kurang_gaya}"
+    assert not kurang_gaya, f"Nilai non-bawaan olah.GAYA tidak tertangani di kode cetak (olah.py / *.ps1): {kurang_gaya}"
 
     tanda = subprocess.run(
         [sys.executable, str(folder_mesin / "bahts.py"), "tanda"],
