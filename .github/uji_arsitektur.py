@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Penjaga arsitektur dan sinkronisasi mesin yang sebelumnya hanya tertulis sebagai prosa di dok/mengubah-mesin.md.
+"""Penjaga arsitektur dan sinkronisasi mesin yang menggantikan aturan prosa dengan pemeriksaan otomatis di CI.
 
 Setiap cek gagal dengan pesan yang menyebut pelanggaran dan perbaikannya:
 1. Graf impor antar-modul `mesin/*.py` bebas siklus.
@@ -25,6 +25,7 @@ AKAR = Path(__file__).resolve().parent.parent
 MESIN = AKAR / "mesin"
 sys.path.insert(0, str(MESIN))
 
+import dasar
 import olah
 import produk
 from sisipan import rihlah as sisipan_rihlah
@@ -229,6 +230,29 @@ def cek_cakupan_gaya_dan_tanda(akar=AKAR):
     kurang_profil = [k for k in profil if k not in tanda]
     assert not kurang_profil, f"Profil mesin/format.json belum disebut di keluaran `bahts.py tanda`: {kurang_profil}"
 
+    # Pastikan tiap kunci TIMPA menunjuk kunci format sah dan nilai-nilainya tidak bentrok dengan DICABUT
+    sah_fmt = {"huruf", "matan", "catatan", "judul", "catatan_ulang_tiap_halaman"} | set(olah.BAWAAN_FORMAT) | set(olah.IKUT_FORMAT)
+    for k, (target_fmt, peta) in olah.TIMPA.items():
+        assert target_fmt in sah_fmt, f"olah.TIMPA[{k!r}] menunjuk kunci format tak dikenal: {target_fmt!r}"
+        assert peta, f"olah.TIMPA[{k!r}] tidak punya nilai sah"
+    bentrok_dicabut = [k for k in dasar.DICABUT if k.startswith("@") and k[1:] in olah.DATA]
+    assert not bentrok_dicabut, f"Kunci ada di dasar.DICABUT sekaligus olah.DATA: {bentrok_dicabut}"
+
+
+def cek_akhir_baris_konsisten(akar=AKAR):
+    """Berkas Python (.py) jangan bercampur CRLF dan LF dalam satu berkas (.gitattributes memakai `* -text`)."""
+    campur = []
+    for pola in ("mesin/*.py", "mesin/sisipan/*.py", ".github/uji_*.py"):
+        for p in sorted(akar.glob(pola)):
+            b = p.read_bytes()
+            crlf = b.count(b"\r\n")
+            lf = b.count(b"\n") - crlf
+            if crlf and lf:
+                campur.append(p.relative_to(akar).as_posix())
+    assert not campur, (
+        "Berkas Python bercampur CRLF dan LF (pakai alat sunting yang menjaga akhir baris): " + ", ".join(campur)
+    )
+
 
 def cek_sisipan_css_dan_atribusi(folder_mesin=MESIN):
     sisipan_dir = folder_mesin / "sisipan"
@@ -277,8 +301,9 @@ def main():
     cek_sinkron_produk_dan_tabel()
     cek_cakupan_gaya_dan_tanda()
     cek_sisipan_css_dan_atribusi()
+    cek_akhir_baris_konsisten()
     cek_claude_dan_repo_publik()
-    print("lolos uji arsitektur: 11 penjaga (impor, luring, proses, BOM, hoplite, produk/uTabel, GAYA/tanda, CSS/rihlah, repo publik)")
+    print("lolos uji arsitektur: 12 penjaga (impor, luring, proses, BOM, hoplite, produk/uTabel, GAYA/TIMPA/tanda, CSS/rihlah, akhir baris, repo publik)")
 
 
 if __name__ == "__main__":

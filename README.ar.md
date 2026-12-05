@@ -129,7 +129,7 @@ python mesin/bahts.py periksa
 | الموضع | المحتوى |
 |---|---|
 | `mesin/bahts.py` | المدخل الوحيد للأوامر |
-| `mesin/olah.py`، `naskah.py`، `cek_*.py` وما يعينها | `cek`؛ تقسيم الملفات: `dok/mengubah-mesin.md` (letak kode `cek`) |
+| `mesin/olah.py`، `naskah.py`، `cek_*.py` وما يعينها | `cek` (قيود البنية يتحقق منها `.github/uji_arsitektur.py`) |
 | `mesin/quran_hafs_v22.json`، `nama_surah.json` | نص المصحف وأسماء السور |
 | `mesin/shamela.py` | تنزيل الكتب، فهرس الكتب، `cari`، `teks`، `bab`، `halaman` |
 | `mesin/turath.py` | الاتصال بموقع turath.io: `temukan`، `scan` |
@@ -152,13 +152,13 @@ python mesin/bahts.py periksa
 | `mesin/naskah_baru.txt`، `riset_baru.txt` | الهيكل الذي يُنشئه `baru` |
 | `contoh/` | `naskah.txt` و`riset.txt` نموذجيان، و`jebakan/` للاختبار |
 | `.mcp.json`، `opencode.json` | قائمة الموصِّلات (`opencode.json` نسخة لـOpenCode) |
-| `dok/` | [`pemakai-baru.md`](dok/pemakai-baru.md)، [`pengaturan-bahts.md`](dok/pengaturan-bahts.md)، [`riset-alat.md`](dok/riset-alat.md)، [`pemeriksaan.md`](dok/pemeriksaan.md)، [`penulisan-sumber.md`](dok/penulisan-sumber.md)، [`mutamad.md`](dok/mutamad.md)، [`mengubah-mesin.md`](dok/mengubah-mesin.md)، [`standar.svg`](dok/standar.svg) |
+| `dok/` | [`pemakai-baru.md`](dok/pemakai-baru.md)، [`pengaturan-bahts.md`](dok/pengaturan-bahts.md)، [`riset-alat.md`](dok/riset-alat.md)، [`pemeriksaan.md`](dok/pemeriksaan.md)، [`penulisan-sumber.md`](dok/penulisan-sumber.md)، [`mutamad.md`](dok/mutamad.md)، [`standar.svg`](dok/standar.svg) |
 | `.github/` | `uji_*.py`، [`bantu.py`](.github/bantu.py)، [`workflows/tes.yml`](.github/workflows/tes.yml)، [`workflows/rilis.yml`](.github/workflows/rilis.yml)، [`uji_word_startup.ps1`](.github/uji_word_startup.ps1)، [`uji_pemeriksa/prompt.md`](.github/uji_pemeriksa/prompt.md) (`.github/uji_pemeriksa/`) |
 | `kitab/`، `bahts/`، `sampul_saya.txt`، `keluaran_saya.txt`، `kunci_openalex.txt` | بيانات المستخدم على حاسوبه، خارج git |
 
 ### تعديل الآلة
 
-- القواعد: `dok/mengubah-mesin.md`.
+- القواعد: [`AGENTS.md`](AGENTS.md) («Mengubah mesin») و`.github/uji_arsitektur.py`.
 - الاختبار: `python .github/uji_semua.py` (القائمة تُقرأ من `.github/workflows/tes.yml`؛ كتب الاختبار في سطر `ambil` منه).
 - التغيير الذي يحسه المستخدم يُكتب في [`CHANGELOG.md`](CHANGELOG.md) قسم «Belum dirilis».
 - هذا الملف و[`README.id.md`](README.id.md) ترجمتان لـ[`README.md`](README.md): تُعدَّل الثلاثة معًا (`.github/uji_readme.py` يطابق بينها).

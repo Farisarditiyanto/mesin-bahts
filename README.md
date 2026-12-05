@@ -123,7 +123,7 @@ Every command = `python mesin/bahts.py <perintah>`. Full list with arguments: `p
 | Location | Contents |
 |---|---|
 | `mesin/bahts.py` | the only command entry point |
-| `mesin/olah.py`, `naskah.py`, `cek_*.py`, and their helper modules | `cek`; what each file does: `dok/mengubah-mesin.md` (letak kode `cek`) |
+| `mesin/olah.py`, `naskah.py`, `cek_*.py`, and their helper modules | `cek` (architecture invariants enforced by `.github/uji_arsitektur.py`) |
 | `mesin/quran_hafs_v22.json`, `nama_surah.json` | mushaf text and surah names |
 | `mesin/shamela.py` | book download, catalogue, `cari`, `teks`, `bab`, `halaman` |
 | `mesin/turath.py` | turath.io client: `temukan`, `scan` |
@@ -146,13 +146,13 @@ Every command = `python mesin/bahts.py <perintah>`. Full list with arguments: `p
 | `mesin/naskah_baru.txt`, `riset_baru.txt` | the outline made by `baru` |
 | `contoh/` | sample `naskah.txt` + `riset.txt` and `jebakan/` for tests |
 | `.mcp.json`, `opencode.json` | connector list (`opencode.json` = the copy for OpenCode) |
-| `dok/` | [`pemakai-baru.md`](dok/pemakai-baru.md), [`pengaturan-bahts.md`](dok/pengaturan-bahts.md), [`riset-alat.md`](dok/riset-alat.md), [`pemeriksaan.md`](dok/pemeriksaan.md), [`penulisan-sumber.md`](dok/penulisan-sumber.md), [`mutamad.md`](dok/mutamad.md), [`mengubah-mesin.md`](dok/mengubah-mesin.md), [`standar.svg`](dok/standar.svg) |
+| `dok/` | [`pemakai-baru.md`](dok/pemakai-baru.md), [`pengaturan-bahts.md`](dok/pengaturan-bahts.md), [`riset-alat.md`](dok/riset-alat.md), [`pemeriksaan.md`](dok/pemeriksaan.md), [`penulisan-sumber.md`](dok/penulisan-sumber.md), [`mutamad.md`](dok/mutamad.md), [`standar.svg`](dok/standar.svg) |
 | `.github/` | `uji_*.py`, [`bantu.py`](.github/bantu.py), [`workflows/tes.yml`](.github/workflows/tes.yml), [`workflows/rilis.yml`](.github/workflows/rilis.yml), [`uji_word_startup.ps1`](.github/uji_word_startup.ps1), [`uji_pemeriksa/prompt.md`](.github/uji_pemeriksa/prompt.md) (`.github/uji_pemeriksa/`) |
 | `kitab/`, `bahts/`, `sampul_saya.txt`, `keluaran_saya.txt`, `kunci_openalex.txt` | user data on their computer, not in git |
 
 ### Changing the machine
 
-- The rules: `dok/mengubah-mesin.md`.
+- The rules: [`AGENTS.md`](AGENTS.md) («Mengubah mesin») and `.github/uji_arsitektur.py`.
 - Tests: `python .github/uji_semua.py` (the list is read from `.github/workflows/tes.yml`; test books: the `ambil` line in that file).
 - Changes the user notices go into [`CHANGELOG.md`](CHANGELOG.md), section «Belum dirilis».
 - [`README.id.md`](README.id.md) and [`README.ar.md`](README.ar.md) are translations of this file: change all three together (`.github/uji_readme.py` compares them).

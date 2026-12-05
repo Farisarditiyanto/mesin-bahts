@@ -11,7 +11,6 @@ Daftar perintah: `python mesin/bahts.py`. Daftar tanda dan semua `@opsi`/`@forma
 - `dok/penulisan-sumber.md` — standar sumber (أبو سليمان), takhrij, khilaf, 7 cara menukil, الدراسات السابقة.
 - `dok/pemeriksaan.md` — penanganan `perhatian`/`terima`, prosedur pemeriksa langkah 5 (Fokus A Isi & Sumber + Fokus B Visual), batas `cek`.
 - `dok/mutamad.md` — daftar kitab mu'tamad 4 mazhab (juga dibaca `cek_sumber.py`).
-- `dok/mengubah-mesin.md` — aturan mengubah `mesin/`, `.github/`, README, atau `AGENTS.md`.
 
 ## Sebelum tiap bahts
 
@@ -38,3 +37,8 @@ Sesi baru atau status tidak jelas → jalankan `python mesin/bahts.py tahap <fol
 
 - Pakai sumber asli tertua (kitab mu'tamad mazhab di `dok/mutamad.md`, penukil ijmak tertua, kitab ulama sendiri, kitab asal hadits + derajat muhaddits, tafsir, معاجم, keputusan lembaga asli). Perantara hanya bila asalnya tidak bisa didapat dan ditandai «مقتبس من …» / «نقلا عن …».
 - Dilarang mengarang nomor halaman, lafaz, penisbatan pendapat, atau derajat hadits. Kitab Waqfeya disalin dari scan, bukan OCR. Perubahan isi selalu lewat `naskah.txt`, bukan `.docx`.
+
+## Mengubah mesin (repo ini sendiri)
+
+- Kerjakan di cabang `agent/<topik>` baru dari `main` lalu gabung lewat PR squash; sebelum push jalankan `python .github/uji_semua.py` (invarian arsitektur dijaga `.github/uji_arsitektur.py` dan `.github/uji_dok.py`). Putusan `cek` dan `rakit` wajib tetap bekerja tanpa internet.
+- Celah `cek` → tambah baris `#S GAGAL`/`#S lolos` di `contoh/jebakan/naskah.txt`; ubah aturan pemeriksa langkah 5 → ukur sebelum/sesudah dengan `python .github/uji_pemeriksa.py jalan`. Perubahan yang dirasakan pemakai masuk `CHANGELOG.md` «Belum dirilis»; `README.md`, `README.id.md`, dan `README.ar.md` diubah bersamaan.
