@@ -41,7 +41,7 @@ def satuan(teks):
 def taqthi(n, paruh, analisis, pyarud):
     """[(tulisan 'arudhi, lambang, taf'ilah, zihaf)] tiap taf'ilah satu paruh. Huruf dan sakin/mutaharrik-nya dari pyarud
     (yang membuang hamzah washl dan lam syamsiyah); harakat tiap huruf dari huruf yang sama di teks asal."""
-    from pyarud.processor import TAFEELA_VARIATION_MAP  # ty: ignore[missing-module-member]
+    from pyarud.processor import TAFEELA_VARIATION_MAP
     polos, pola = pyarud.ArudiConverter().prepare_text(paruh)
     polos = polos.replace("ةن", "تن")
     if len(polos.replace(" ", "")) == len(pola) + 1 and polos[-1] == polos[-2]:
