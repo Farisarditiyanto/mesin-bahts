@@ -5,6 +5,8 @@
 /*
 !/.gitignore
 !/.gitattributes
+!/.ruff.toml
+!/ty.toml
 !/.github/
 !/.hoplite/
 /.hoplite/*

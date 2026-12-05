@@ -252,7 +252,7 @@ def _pola_istilah(istilah):
     kata_ = norma.norm(istilah).split()
     if kata_[0].startswith("ال") and len(kata_[0]) >= 4 and kata_[0] != "الله":
         kata_[0] = kata_[0][2:]
-    return re.compile(r"(?<![ء-ي])(?:[وفبكل]{0,2}ال|لل|[وفبكل]{0,2})" + r"\s+".join(map(re.escape, kata_)) + r"(?![ء-ي])")
+    return re.compile(r"(?<![ء-ي])(?:[وفبكل]{0,2}ال|لل|[وفبكل]{0,2})" + r"\s+".join(re.escape(k) for k in kata_) + r"(?![ء-ي])")
 
 
 # kata urutan di depan judul («المبحث الأول:», «فصل:»): bukan istilah bagian itu, dan ada di hampir tiap judul

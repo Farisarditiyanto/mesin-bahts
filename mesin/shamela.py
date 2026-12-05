@@ -215,7 +215,10 @@ def _ambil_katalog(root, baca_saja, bagian, urai, hitung=None):
     if s[0] == "siap":
         return s[1][bagian]
     if s[0] == "daftar":
-        return s[1] if bagian == "baris" else hitung(s[1])
+        if bagian == "baris":
+            return s[1]
+        assert hitung is not None
+        return hitung(s[1])
     try:
         return urai(json.loads(s[4][bagian]))
     except (ValueError, KeyError, TypeError):
@@ -223,7 +226,10 @@ def _ambil_katalog(root, baca_saja, bagian, urai, hitung=None):
         if not baca_saja:
             _katalog_sumber.cache_clear()
             return _bangun_katalog(s[2], s[3], daftar)[bagian]
-        return daftar if bagian == "baris" else hitung(daftar)
+        if bagian == "baris":
+            return daftar
+        assert hitung is not None
+        return hitung(daftar)
 
 
 def _urai_baris(raw):
@@ -673,7 +679,7 @@ def _baca_padat_kena(sid, q, qb, sumber):
                 mv.release(); tutup_biner(mentah)
                 return None, None
             teks_ = [mv[a:z] for a, z in teks_span]
-            deret = [{n: mv[a:z].cast(jenis[n]) for n, (a, z) in off.items()} for off in deret_span]
+            deret = [{n: mv[a:z].cast(jenis[n]) for n, (a, z) in off.items()} for off in deret_span]  # ty: ignore[no-matching-overload]
             gen = _kena_urut(mentah, awal_isi, teks_span, deret, qb, j_awal)
             pertama = next(gen, None)
             if pertama is None:
@@ -1410,6 +1416,7 @@ def rekaman_di(sid, nomor):
 def berisi(sid, q, *, padat_=None, rekaman_=None):
     """Rekaman kitab sid yang memuat q (sudah `padat`), urut berkas, dengan cache `padat`-nya. Rekaman lain tidak diurai."""
     if rekaman_ is not None:
+        assert padat_ is not None
         for i, p in rekaman_:
             yield padat_.isi(p, i)
         return

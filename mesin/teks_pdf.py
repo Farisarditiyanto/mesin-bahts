@@ -39,7 +39,7 @@ def _isi_glyph(basefont, daftar):
                 if not (nama_ps.startswith(ps) or ps.startswith(nama_ps)):
                     continue
                 kode, teks = {}, {}
-                for k, g in sorted(t.getBestCmap().items()):
+                for k, g in sorted((t.getBestCmap() or {}).items()):
                     kode.setdefault(g, chr(k))
                     teks.setdefault(g, set()).add(_baca(chr(k)))
                 sub = []
@@ -334,7 +334,9 @@ def betulkan(pdf):
     w = pypdf.PdfWriter(clone_from=pypdf.PdfReader(pdf))
     sudah, ubah = set(), 0
     for hal in w.pages:
-        for f in (hal["/Resources"].get("/Font") or {}).values():
+        res = hal["/Resources"]
+        fonts = res.get("/Font") if isinstance(res, dict) else None
+        for f in (fonts or {}).values():
             f = f.get_object()
             tu = f.raw_get("/ToUnicode") if f.get("/Subtype") == "/Type0" else None
             if tu is None or tu.idnum in sudah:

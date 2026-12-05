@@ -973,6 +973,7 @@ def _baris_daftar(ctx, n, k, t):
     if salah:
         ctx.galat.append(f"{salah} :: {b}")
         return
+    assert label is not None
     runs = _urai_aman(ctx, sisa.strip())
     if runs is not None:
         gantung = jenis != "tartib"
@@ -2122,7 +2123,7 @@ def _blok_tempel(blok, ihda):
 
 def _fihris_ayat(daftar_ayat):
     """Daftar ayat unik untuk فهرس الآيات, urut mushaf, lengkap dengan potongan 4/5 kata (`pot`)."""
-    ay = {}
+    ay: dict[str, dict] = {}
     for a in daftar_ayat:
         s = int(a["s"])
         kunci = f"{s:03d}:{a['a']}"

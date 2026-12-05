@@ -1,0 +1,8 @@
+# Gerbang tipe statis Python (Astral ty; dibaca sendiri oleh `ty check` dari akar repo, juga di
+# .github/workflows/tes.yml). Menjaga kode produksi `mesin/` lintas Windows dan Linux.
+[environment]
+python-version = "3.12"
+extra-paths = ["mesin"]
+
+[src]
+include = ["mesin"]

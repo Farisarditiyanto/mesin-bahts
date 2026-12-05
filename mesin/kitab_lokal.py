@@ -226,7 +226,7 @@ def gabung(sid, juz, p1, p2):
     Rekaman diurutkan menurut halamannya (urutan berkas Shamela bisa melompat: mukadimah diselipkan di tengah, dua
     rangkaian halaman berselang-seling), dan hanya rekaman yang halamannya bersambung (sama atau +1) yang dirangkai:
     teks dua halaman yang tidak bersambung tidak boleh jadi satu kutipan."""
-    hasil = []
+    hasil: list[dict] = []
     for r in rekaman_urut(sid, juz, p1, p2):
         n = r.get("page_num")
         if hasil and n and hasil[-1]["akhir_rekaman"] <= n <= hasil[-1]["akhir_rekaman"] + 1:
@@ -272,7 +272,7 @@ def bagian_kitab(isi, bukti):
                 letak[sid] = peta[m.start()]
     if len(letak) < len(sids):
         return [(isi, bukti)]
-    urut = sorted(sids, key=letak.get)
+    urut = sorted(sids, key=letak.__getitem__)
     if len(set(letak.values())) < len(sids):
         return [(isi, bukti)]
     batas = [0] + [letak[s] for s in urut[1:]] + [len(isi)]
@@ -345,7 +345,7 @@ def tempat_kitab(rangkaian, bagian):
             lebar = (h2 or 0) - (h1 or 0)
             if lebar <= RENTANG_MAKS and (terbaik is None or lebar < terbaik[0]):
                 terbaik = lebar, shamela.nama_juz(juz), (h1, h2), tanda
-            if lebar == 0:
+            if lebar == 0 and terbaik is not None:
                 return terbaik[1:]
     return terbaik[1:] if terbaik else None
 

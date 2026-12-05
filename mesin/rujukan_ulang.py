@@ -35,8 +35,12 @@ def _belah(teks, pemisah):
 def _urai(sumber):
     """(awalan, kunci, data cetak, sisa, akhiran) satu sumber, atau None kalau bukan rujukan kitab yang dikenali.
     Semua bagian teks asli: awalan + kunci + data + sisa + akhiran = sumber."""
-    a = AWAL.match(sumber).end()
-    z = AKHIR.search(sumber, a).start()
+    m_awal = AWAL.match(sumber)
+    assert m_awal is not None
+    a = m_awal.end()
+    m_akhir = AKHIR.search(sumber, a)
+    assert m_akhir is not None
+    z = m_akhir.start()
     bidang = _belah(sumber[a:z], "،")
     i = next((n for n, b in enumerate(bidang) if DATA.match(b.strip()) or LETAK.match(b.strip())), None)
     if not i:  # tanpa kunci di depan, atau tanpa data/letak: catatan biasa
@@ -64,7 +68,7 @@ def susun(catatan):
     {"t": teks tetap} dan {"k": kunci, "r": ringkas, "l": lengkap, "a": bentuk di naskah lengkap?}; teks potongan
     yang dipilih menurut bentuk di naskah = teks catatan kaki itu. Hanya catatan kaki berteks polos (tanpa tebal,
     ayat, {P:}, rumus): yang lain tidak disentuh."""
-    polos = [all(set(r) <= {"t", "b"} and not r.get("b") for r in c["runs"]) and c["runs"] for c in catatan]
+    polos = [c["runs"] if all(set(r) <= {"t", "b"} and not r.get("b") for r in c["runs"]) else None for c in catatan]
     urai = [[(s, _urai(s)) for s in _belah("".join(r["t"] for r in p), "؛")] if p else [] for p in polos]
     data = {}  # kunci lengkap -> (kunci seperti ditulis, data cetak) dari rujukan lengkap pertamanya
     for _, u in (x for sumber in urai for x in sumber):

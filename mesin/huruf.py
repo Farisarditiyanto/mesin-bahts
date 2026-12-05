@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Huruf Windows: daftar huruf terpasang (registry), font mushaf, dan huruf profil @format. Ditanya `periksa`, `siapkan`,
 `rakit`, dan pembetul teks PDF."""
-import os, re
+import os, re, sys
 from pathlib import Path
 
 # Font mushaf «KFGQPC HAFS Uthmanic Script» milik مجمع الملك فهد: tidak ikut repo (lihat NOTICE), diunduh oleh `siapkan`.
@@ -19,6 +19,8 @@ def terdaftar():
     """(nama, berkas) tiap huruf di daftar huruf Windows (registry), semua akun dulu, lalu akun ini. nama = nama
     terdaftar tanpa keterangan jenis, mis. «Traditional Arabic» atau «Cambria & Cambria Math» (dari «… (TrueType)»).
     Daftar yang tidak terbaca dilewati."""
+    if sys.platform != "win32":
+        return
     import winreg
     for akar, folder in ((winreg.HKEY_LOCAL_MACHINE, FONT_SISTEM), (winreg.HKEY_CURRENT_USER, FONT_PEMAKAI)):
         try:
@@ -74,6 +76,8 @@ def font_terpasang():
 def pasang_font(sumber):
     """Pasang font mushaf dari berkas `sumber` untuk akun ini: sama dengan klik kanan > Install (salin ke folder font
     pemakai + daftarkan), tanpa hak admin."""
+    if sys.platform != "win32":
+        raise RuntimeError("pasang_font hanya untuk Windows")
     import ctypes, winreg
     FONT_PEMAKAI.mkdir(parents=True, exist_ok=True)
     (FONT_PEMAKAI / FONT).write_bytes(sumber.read_bytes())

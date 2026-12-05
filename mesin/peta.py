@@ -58,7 +58,9 @@ def _kumpul_struktur(blok):
 
 def _timpang_catatan(blok):
     """Daftar ringkas bagian setingkat (#F, atau #B di bawah satu #F) yang panjangnya timpang >=5x (maks >=500 kata)."""
-    daftar_f, cur_f, cur_b = [], None, None
+    daftar_f: list[dict] = []
+    cur_f: dict | None = None
+    cur_b: dict | None = None
     for b in blok:
         k = b["k"]
         if k == "R":
