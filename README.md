@@ -56,7 +56,7 @@ Computer requirements and how to fix them are in one place: `python mesin/bahts.
 
 - Commands to register `shamela` and sign in, per agent: `dok/pemakai-baru.md` step 4 (the only place).
 - Free models take wrong steps more often, so the step 5 reviewer matters even more.
-- Connectors: `shamela` is required; `qurangallery`, `turath`, `hadithunlocked`, `tafsir`, `quran` need no account; `qaf` (search by meaning) needs a free Qaf account. What each is for and the fallback order: `dok/pemakai-baru.md` steps 4-5 and `AGENTS.md` «Alur kerja» (workflow) step 2. Test figures for each connector, including the official shamela.ws MCP that is deliberately not installed: [`dok/uji-riset.md`](dok/uji-riset.md).
+- Connectors: `shamela` is required; `qurangallery`, `turath`, `hadithunlocked`, `tafsir`, `quran` need no account; `qaf` (search by meaning) needs a free Qaf account. What each is for, fallback order, and connector limits (including why the official shamela.ws MCP is not installed): `dok/pemakai-baru.md` steps 4-5 and [`dok/riset-alat.md`](dok/riset-alat.md).
 - Every connector is only a signpost: the book is still downloaded with `ambil`, and the quotation must still pass `cek`.
 
 ### Tell the user
@@ -84,7 +84,7 @@ Computer requirements and how to fix them are in one place: `python mesin/bahts.
 | Publication data | `kartu <id>`, `pustaka <folder>` | first reference and المصادر draft from cited books |
 | Read the text | `cari`, `teks`, `bab`, `halaman` | local text to copy exactly |
 | Check | `cek <folder>` (`--jejak` for quotations that are not found); online DOI check: `dirasat-cek <folder>` | `GAGAL: n`, perhatian, `NASKAH_SHA256` |
-| Reviewer | optional `peta <folder>`, `bukti <folder> [awal-akhir]`, `ubah <folder> [pembanding]` | offline structure/source/claim-arc overview ([`dok/audit.md`](dok/audit.md)), the page text around each footnote (Shamela, Waqfeya, and research PDFs), body paragraphs without a footnote, and revision diff with token conservation |
+| Reviewer | optional `peta <folder>`, `bukti <folder> [awal-akhir]`, `ubah <folder> [pembanding]` | offline structure/source/claim-arc overview ([`dok/pemeriksaan.md`](dok/pemeriksaan.md)), the page text around each footnote (Shamela, Waqfeya, and research PDFs), body paragraphs without a footnote, and revision diff with token conservation |
 | Build | `rakit <folder> [--fasl n]` (Windows + Word) | `.docx` + `.pdf` (cover, footnotes, المصادر والمراجع, الفهارس), `HALAMAN_ISI`, `HALAMAN` |
 | Status | `tahap <folder>` | `NASKAH=`, `HASIL=`, `RAKIT=`, `BERIKUTNYA` |
 | Diagrams | `diagram <folder>` (Node.js + Chrome/Edge) | each `<nama>.mmd` (Mermaid) becomes `<nama>.png`, printed through `#G` |
@@ -123,7 +123,7 @@ Every command = `python mesin/bahts.py <perintah>`. Full list with arguments: `p
 | Location | Contents |
 |---|---|
 | `mesin/bahts.py` | the only command entry point |
-| `mesin/olah.py`, `naskah.py`, `cek_*.py`, and their helper modules | `cek`; what each file does: `dok/mengubah-mesin.md` (letak kode `cek`) |
+| `mesin/olah.py`, `naskah.py`, `cek_*.py`, and their helper modules | `cek` (architecture invariants enforced by `.github/uji_arsitektur.py`) |
 | `mesin/quran_hafs_v22.json`, `nama_surah.json` | mushaf text and surah names |
 | `mesin/shamela.py` | book download, catalogue, `cari`, `teks`, `bab`, `halaman` |
 | `mesin/turath.py` | turath.io client: `temukan`, `scan` |
@@ -146,13 +146,13 @@ Every command = `python mesin/bahts.py <perintah>`. Full list with arguments: `p
 | `mesin/naskah_baru.txt`, `riset_baru.txt` | the outline made by `baru` |
 | `contoh/` | sample `naskah.txt` + `riset.txt` and `jebakan/` for tests |
 | `.mcp.json`, `opencode.json` | connector list (`opencode.json` = the copy for OpenCode) |
-| `dok/` | [`pemakai-baru.md`](dok/pemakai-baru.md), [`pengaturan-bahts.md`](dok/pengaturan-bahts.md), [`riset-alat.md`](dok/riset-alat.md), [`pemeriksaan.md`](dok/pemeriksaan.md), [`penulisan-sumber.md`](dok/penulisan-sumber.md), [`audit.md`](dok/audit.md), [`mutamad.md`](dok/mutamad.md), [`mengubah-mesin.md`](dok/mengubah-mesin.md), [`standar.svg`](dok/standar.svg), [`uji-riset.md`](dok/uji-riset.md) |
+| `dok/` | [`pemakai-baru.md`](dok/pemakai-baru.md), [`pengaturan-bahts.md`](dok/pengaturan-bahts.md), [`riset-alat.md`](dok/riset-alat.md), [`pemeriksaan.md`](dok/pemeriksaan.md), [`penulisan-sumber.md`](dok/penulisan-sumber.md), [`mutamad.md`](dok/mutamad.md), [`standar.svg`](dok/standar.svg) |
 | `.github/` | `uji_*.py`, [`bantu.py`](.github/bantu.py), [`workflows/tes.yml`](.github/workflows/tes.yml), [`workflows/rilis.yml`](.github/workflows/rilis.yml), [`uji_word_startup.ps1`](.github/uji_word_startup.ps1), [`uji_pemeriksa/prompt.md`](.github/uji_pemeriksa/prompt.md) (`.github/uji_pemeriksa/`) |
 | `kitab/`, `bahts/`, `sampul_saya.txt`, `keluaran_saya.txt`, `kunci_openalex.txt` | user data on their computer, not in git |
 
 ### Changing the machine
 
-- The rules: `dok/mengubah-mesin.md`.
+- The rules: [`AGENTS.md`](AGENTS.md) («Mengubah mesin») and `.github/uji_arsitektur.py`.
 - Tests: `python .github/uji_semua.py` (the list is read from `.github/workflows/tes.yml`; test books: the `ambil` line in that file).
 - Changes the user notices go into [`CHANGELOG.md`](CHANGELOG.md), section «Belum dirilis».
 - [`README.id.md`](README.id.md) and [`README.ar.md`](README.ar.md) are translations of this file: change all three together (`.github/uji_readme.py` compares them).

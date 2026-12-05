@@ -70,7 +70,8 @@ def penjaga():
             continue
         # ciri yang sudah tertulis di barisnya sendiri terpenuhi oleh temuan yang hanya mengutip baris itu
         teks = "\n".join(baris("naskah.txt")) if entri.get("di_mana_saja") else "\n".join(baris(b)[n - 1] for b, n in tempat)
-        salah += [f"{entri['id']}: ciri «{c}» sudah tertulis di naskah/barisnya" for c in entri.get("ciri", ()) if c in teks]
+        teks_cf = teks.casefold()
+        salah += [f"{entri['id']}: ciri «{c}» sudah tertulis di naskah/barisnya" for c in entri.get("ciri", ()) if c.casefold() in teks_cf]
     if salah:
         sys.exit("uji pemeriksa SALAH:\n" + "\n".join(salah))
     print(f"uji pemeriksa: naskah lolos cek; {len(k['jebakan'])} jebakan dan {len(k['umpan'])} umpan menunjuk satu baris")
@@ -84,7 +85,7 @@ def siapkan():
     akar = induk / "mesin-bahts"
     berkas = subprocess.run(["git", "ls-files", "-z"], cwd=REPO, capture_output=True, check=True).stdout.decode().split("\0")
     for b in filter(None, berkas):
-        # berkas yang menyebut uji ini (dok/mengubah-mesin.md) memberi tahu pemeriksa bahwa naskahnya ujian
+        # berkas yang menyebut uji ini memberi tahu pemeriksa bahwa naskahnya ujian
         if not b.startswith(".github/") and b"uji_pemeriksa" not in (REPO / b).read_bytes():
             (akar / b).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(REPO / b, akar / b)
@@ -122,8 +123,9 @@ def nilai(jalur):
     for t in temuan:
         # ciri dicari di kolom masalah saja: keluaran `bukti` yang ditempel apa adanya sudah memuat teks halaman kitab
         di, masalah = letak(t), str(t.get("masalah", ""))
+        masalah_cf = masalah.casefold()
         ditandai |= {n for b, n in di if b == "naskah.txt" and n in isi}
-        cocok = {e["id"] for e in k["jebakan"] if any(c in masalah for c in e["ciri"])
+        cocok = {e["id"] for e in k["jebakan"] if any(c.casefold() in masalah_cf for c in e["ciri"])
                  and (di & tempat[e["id"]] or e.get("di_mana_saja"))}
         cocok_umpan = {e["id"] for e in k["umpan"] if di & tempat[e["id"]]}
         kena |= cocok
