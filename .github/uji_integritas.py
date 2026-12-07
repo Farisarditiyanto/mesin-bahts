@@ -143,13 +143,20 @@ def utama():
                 print("GAGAL:", nama, type(e).__name__, str(e)[-1000:])
 
         def cache_usang():
+            f = akar / "uji-cache-usang"
+            def cek_salah_hal(frasa):
+                naskah(f)
+                with open(f / "naskah.txt", "a", encoding="utf8") as h:
+                    h.write(f"هذا معنى العبارة[^انظر: رسالة في القضاء والقدر، ص1. <<11223|-|1|{frasa}>>].\n")
+                return jalan(akar, "cek", f)
             sumber(pages)
-            assert jalan(akar, "cari", "11223", "كلمات قديمة للبحث").returncode == 0
+            r = cek_salah_hal("كلمات قديمة للبحث")
+            assert r.returncode == 1 and "ص2" in r.stdout, r.stdout + r.stderr
             stamp = pages.stat()
             sumber(pages, True)
             os.utime(pages, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
-            r = jalan(akar, "cari", "11223", "كلمات جديدة للبحث")
-            assert r.returncode == 0, r.stdout + r.stderr
+            r = cek_salah_hal("كلمات جديدة للبحث")
+            assert r.returncode == 1 and "ص3" in r.stdout, r.stdout + r.stderr
 
         def indeks_usang():
             f = akar / "uji-indeks"
@@ -170,7 +177,12 @@ def utama():
 
         def cache_rusak():
             sumber(pages, True)
-            assert jalan(akar, "cari", "11223", "كلمات جديدة للبحث").returncode == 0
+            fc = akar / "uji-cache-rusak"
+            naskah(fc)
+            with open(fc / "naskah.txt", "a", encoding="utf8") as h:
+                h.write("هذا معنى العبارة[^انظر: رسالة في القضاء والقدر، ص1. <<11223|-|1|كلمات جديدة للبحث>>].\n")
+            r0 = jalan(akar, "cek", fc)
+            assert r0.returncode == 1 and "ص3" in r0.stdout, r0.stdout + r0.stderr
             f, = kitab.glob("padat-*.bin")
             utuh = f.read_bytes()
             kepala, _, isi = utuh.partition(b"\n")
@@ -179,8 +191,8 @@ def utama():
                             kepala.replace(b'"crc32"', b'"brc32"') + b"\n" + isi,
                             utuh[:len(utuh) // 2], utuh + b"\0", utuh[:-3] + bytes([utuh[-3] ^ 1]) + utuh[-2:]):
                 f.write_bytes(payload)
-                r = jalan(akar, "cari", "11223", "كلمات جديدة للبحث")
-                assert r.returncode == 0, repr(payload[:80]) + r.stdout + r.stderr
+                r = jalan(akar, "cek", fc)
+                assert r.returncode == 1 and "ص3" in r.stdout, repr(payload[:80]) + r.stdout + r.stderr
                 assert f.read_bytes() == utuh, "berkas padat rusak tidak dibuat ulang"
 
         def indeks_rusak():
@@ -371,13 +383,6 @@ def utama():
                 assert r.returncode != 0 and "menimpa bahan sumber" in r.stdout + r.stderr, r.stdout + r.stderr
                 assert all(p.read_bytes() == isi for p, isi in awal.items()), "Bahan pemakai berubah"
 
-        def katalog_pola():
-            # pola bertanda regex yang bukan regex sah (kurung tak berpasangan, pengulangan raksasa) dicocokkan sebagai teks
-            r = jalan(akar, "katalog", "(رياض")
-            assert r.returncode == 0 and "\tرياض الصالحين" in r.stdout, r.stdout + r.stderr
-            r = jalan(akar, "katalog", "a{99999999999}")
-            assert "TIDAK KETEMU di katalog" in r.stdout and "Traceback" not in r.stderr, r.stdout + r.stderr
-
         def konsumen_katalog():
             import contextlib, io, jaringan, shamela
             rows = [{"shamela_id": 99001, "book_id": 777, "category_id": 7, "title_ar": "كتاب تجريبي",
@@ -411,7 +416,6 @@ def utama():
         uji("angka dan ayat terikat halaman, batas kata, dan bagian kitab", angka_ayat_sehalaman)
         uji("nomor takhrij dipasangkan ke kitabnya walau halaman sama", takhrij_per_kitab)
         uji("templat/PDF sumber tidak ditimpa hasil rakit", bahan_terlindungi)
-        uji("katalog: pola bertanda regex yang tidak sah dicari sebagai teks", katalog_pola)
         uji("ambil memakai metadata judul dan jilid yang benar", konsumen_katalog)
 
         def rakit_ringkas():
@@ -505,8 +509,6 @@ def utama():
                     # penanda sementara dicabut dari simpanan; yang tidak bisa dicabut tetap terbaca sebagai simpanan
                     tercabut = mode == "rollback-blocked"
                     assert all((k / "rakit.sementara").exists() != tercabut for k in simpanan), "Penanda sementara simpanan"
-                    t = jalan(akar, "tahap", "a/sama")
-                    assert all(f"FOLDER_KERJA {k.name}=SIMPAN" in t.stdout for k in simpanan), t.stdout + t.stderr
                     assert (folder / "hasil.docx").read_bytes().startswith(b"PK")
                     assert not (folder / "hasil.pdf").exists(), "DOCX baru dipasangkan dengan PDF lama"
                     assert not (folder / "laporan.txt").exists(), "DOCX baru dipasangkan dengan laporan lama"

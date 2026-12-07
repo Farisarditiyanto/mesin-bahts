@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Perpustakaan Shamela lokal: unduh kitab per-judul dari dataset Hugging Face
-AuthenticIlm/Shamela4_Full_DB ke folder kitab/, lalu cari kutipan secara offline
+AuthenticIlm/Shamela4_Full_DB ke folder kitab/, lalu baca halaman dan bukti secara offline
 (tanpa kredit, tanpa internet). Dipanggil lewat bahts.py.
 """
-import array, bisect, collections, contextlib, functools, gzip, hashlib, itertools, json, mmap, operator, os, re, struct, sys, zlib
+import bisect, functools, gzip, hashlib, itertools, json, operator, os, re, sys, zlib
 from pathlib import Path
 
-import cocok, gelar, norma
-from berkas import baca_biner, diingat, sementara, tulis_biner as tulis_cache_biner, tutup_biner
+import gelar, norma
+from berkas import baca_biner, diingat, sementara, tulis_biner as tulis_cache_biner
 from dasar import angka, perintah
-from norma import BAGIAN, HARAKAT, PENANDA, TAGS, BUKAN_ABJAD, per_halaman, ruas_halaman, norm, padat
+from norma import HARAKAT, PENANDA, TAGS, per_halaman, ruas_halaman, norm, padat
 
 MESIN = Path(__file__).parent
 ROOT = MESIN.parent / "kitab"
@@ -37,9 +37,9 @@ def _ls(path=""):
             try:
                 bagian = json.load(r)
             except ValueError as e:
-                raise ConnectionError(f"jawaban daftar Hugging Face {jaringan.JAWABAN_ASING}") from e
+                raise ConnectionError("jawaban daftar Hugging Face bukan data yang dikenal mesin") from e
             if not isinstance(bagian, list):
-                raise ConnectionError(f"jawaban daftar Hugging Face {jaringan.JAWABAN_ASING}")
+                raise ConnectionError("jawaban daftar Hugging Face bukan data yang dikenal mesin")
             out += bagian
             link = r.headers.get("Link")
         url = link.split(";")[0].strip("<> ") if link and 'rel="next"' in link else None
@@ -65,24 +65,6 @@ KATALOG_KOLOM = {"shamela_id": int, "book_id": int, "category_id": int, "title_a
                  "has_multi_part": bool, "group_id": int}
 _KATALOG_WAJIB = frozenset(("shamela_id", "book_id", "category_id"))
 _KATALOG_BAGIAN = ("baris", "judul_padat", "judul_pokok", "pengarang", "asal")
-_BACA_SAJA = False
-
-
-def sedang_baca_saja():
-    """Apakah mode baca-saja (`baca_saja()`) sedang aktif."""
-    return _BACA_SAJA
-
-
-@contextlib.contextmanager
-def baca_saja():
-    """Hentikan penulisan berkas cache turunan selama aktif (untuk perintah baca-saja seperti `tahap`)."""
-    global _BACA_SAJA
-    lama = _BACA_SAJA
-    _BACA_SAJA = True
-    try:
-        yield
-    finally:
-        _BACA_SAJA = lama
 
 
 def siapkan():
@@ -194,7 +176,7 @@ def _bangun_katalog(f_cache, sumber, daftar):
 
 
 @functools.cache
-def _katalog_sumber(root, baca_saja):
+def _katalog_sumber(root):
     f_src = root / KATALOG
     if not f_src.exists():
         raise SystemExit("Katalog kitab belum ada: " + perintah("siapkan"))
@@ -204,32 +186,20 @@ def _katalog_sumber(root, baca_saja):
     if potong is not None:
         return "bin", f_src, f_cache, sumber, potong
     daftar = _baca_katalog_parquet(f_src)
-    if baca_saja:
-        return "daftar", daftar
     return "siap", _bangun_katalog(f_cache, sumber, daftar)
 
 
 @functools.cache
-def _ambil_katalog(root, baca_saja, bagian, urai, hitung=None):
-    s = _katalog_sumber(root, baca_saja)
+def _ambil_katalog(root, bagian, urai):
+    s = _katalog_sumber(root)
     if s[0] == "siap":
         return s[1][bagian]
-    if s[0] == "daftar":
-        if bagian == "baris":
-            return s[1]
-        assert hitung is not None
-        return hitung(s[1])
     try:
         return urai(json.loads(s[4][bagian]))
     except (ValueError, KeyError, TypeError):
         daftar = _baca_katalog_parquet(s[1])
-        if not baca_saja:
-            _katalog_sumber.cache_clear()
-            return _bangun_katalog(s[2], s[3], daftar)[bagian]
-        if bagian == "baris":
-            return daftar
-        assert hitung is not None
-        return hitung(daftar)
+        _katalog_sumber.cache_clear()
+        return _bangun_katalog(s[2], s[3], daftar)[bagian]
 
 
 def _urai_baris(raw):
@@ -294,55 +264,14 @@ def _urai_asal(raw):
 
 
 def isi_katalog():
-    return _ambil_katalog(ROOT, _BACA_SAJA, "baris", _urai_baris)
-
-
-def ada_keterangan():
-    return f"(ADA = sudah diunduh; - = belum, unduh dengan: {perintah('ambil <nomor>')})"
-
-
-KATALOG_MAKS = 30  # baris katalog yang dicetak; pola pendek bisa cocok dengan ribuan judul
-REGEX = re.compile(r"[\\^$.|?*+()\[\]{}]")  # pola katalog yang memuat tanda ini dicoba juga sebagai regex
-
-
-def katalog(pola):
-    """Cari kitab di katalog Shamela (judul atau nama pengarang). Ejaan disamakan seperti `cari` (hamzah, ta marbuthah,
-    harakat, spasi). Pola bertanda regex dicoba dulu sebagai regex; tidak ada hasil -> sebagai teks biasa."""
-    if not pola.strip():
-        raise SystemExit("Tulis sebagian judul atau nama pengarang, mis.: " + perintah('katalog "مدارج السالكين"'))
-    daftar = isi_katalog()
-    hit = []
-    if REGEX.search(pola):
-        try:
-            regex = re.compile(pola)
-            hit = [r for r in daftar if regex.search(r["title_ar"] or "") or regex.search(r["main_author_name_ar"] or "")]
-        except (re.error, OverflowError):
-            pass  # judul bertanda kurung yang disalin persis: dicocokkan sebagai teks biasa di bawah
-    rata = padat if not re.search(r"[A-Za-z]", pola) else str  # padat membuang huruf Latin
-    q = rata(pola)
-    if not hit and len(q) < 2:
-        raise SystemExit(f"«{pola}» terlalu pendek untuk katalog (paling sedikit 2 huruf judul/nama).")
-    if not hit:
-        hit = [r for r in daftar if q in rata(r["title_ar"] or "") or q in rata(r["main_author_name_ar"] or "")]
-    if not hit:
-        latin = " Katalognya berhuruf Arab: tulis judul/nama dengan huruf Arab." if re.search(r"[A-Za-z]", pola) else ""
-        print(f"TIDAK KETEMU di katalog: {pola}\nCoba satu kata judul atau nama pengarang saja, "
-              f"atau `temukan \"<frasa>\"` untuk mencari di isi kitab.{latin}")
-        return 0
-    print("nomor\tADA\tjudul\tpengarang\tbidang  " + ada_keterangan())
-    for r in hit[:KATALOG_MAKS]:
-        ada = "ADA" if (ROOT / str(r['shamela_id']) / "pages.jsonl.gz").exists() else "-"
-        print(f"{r['shamela_id']}\t{ada}\t{r['title_ar']}\t{r['main_author_name_ar']}\t{r['category_name_ar']}")
-    if len(hit) > KATALOG_MAKS:
-        print(f"({len(hit)} cocok, ditampilkan {KATALOG_MAKS}: persempit judul/pengarangnya)")
-    return len(hit)
+    return _ambil_katalog(ROOT, "baris", _urai_baris)
 
 
 def _judul_padat():
     """({judul `padat`: [nomor kitab]}, kunci terurut, [(urutan_katalog, [nomor kitab])]) dari katalog lokal;
     kosong kalau katalog atau pyarrow belum ada (cek tetap jalan)."""
     try:
-        return _ambil_katalog(ROOT, _BACA_SAJA, "judul_padat", _urai_judul_padat, _hitung_judul_padat)
+        return _ambil_katalog(ROOT, "judul_padat", _urai_judul_padat)
     except SystemExit:
         return {}, (), ()
 
@@ -412,7 +341,7 @@ def judul_pokok(judul):
 def judul_pokok_padat():
     """{judul_pokok `padat`: {nomor kitab}}: «صحيح مسلم» = semua edisinya."""
     try:
-        return _ambil_katalog(ROOT, _BACA_SAJA, "judul_pokok", _urai_judul_pokok, _hitung_judul_pokok)
+        return _ambil_katalog(ROOT, "judul_pokok", _urai_judul_pokok)
     except SystemExit:
         return {}
 
@@ -441,7 +370,7 @@ def nomor_pengarang(nama):
 def _pengarang_kata():
     """({nama pengarang `norm`: {main_author_id}}, kunci terurut, [{main_author_id}]) dari katalog lokal."""
     try:
-        return _ambil_katalog(ROOT, _BACA_SAJA, "pengarang", _urai_pengarang, _hitung_pengarang_kata)
+        return _ambil_katalog(ROOT, "pengarang", _urai_pengarang)
     except SystemExit:
         return {}, (), ()
 
@@ -449,7 +378,7 @@ def _pengarang_kata():
 def _asal():
     """{nomor kitab: (main_author_id, group_id)} dari katalog; group_id menyatukan edisi dan ringkasan satu kitab."""
     try:
-        return _ambil_katalog(ROOT, _BACA_SAJA, "asal", _urai_asal, _hitung_asal)
+        return _ambil_katalog(ROOT, "asal", _urai_asal)
     except SystemExit:
         return {}
 
@@ -498,7 +427,7 @@ def punya():
 def nomor_kitab(sid):
     """Nomor kitab sid sebagai angka; sid yang bukan angka ditolak dengan pesan, bukan disuruh `ambil`."""
     if not str(sid).isdecimal():
-        raise SystemExit(f"«{sid}» bukan nomor kitab. Nomornya dari `kitab`, `katalog`, atau `temukan`.")
+        raise SystemExit(f"«{sid}» bukan nomor kitab. Nomornya dari `kitab` atau connector `shamela`/`qaf`.")
     return int(sid)
 
 
@@ -514,7 +443,7 @@ def _belum(sid):
     except SystemExit:  # katalog/pyarrow belum ada: tidak bisa dipastikan
         dikenal = True
     if not dikenal:
-        return SystemExit(f"Kitab {sid} TIDAK ADA di katalog Shamela. Nomornya dari `kitab`, `katalog`, atau `temukan`.")
+        return SystemExit(f"Kitab {sid} TIDAK ADA di katalog Shamela. Nomornya dari `kitab` atau connector `shamela`/`qaf`.")
     return SystemExit(f"Kitab {sid} belum diunduh: " + perintah(f"ambil {sid}"))
 
 
@@ -530,7 +459,7 @@ def info(sid):
 def daftar():
     semua = punya()
     if not semua:
-        print('Belum ada kitab yang diunduh. Cari nomornya dengan `katalog "<judul>"` atau `temukan "<frasa>"`, '
+        print("Belum ada kitab yang diunduh. Cari nomornya lewat connector `shamela`/`qaf`, "
               "lalu: " + perintah("ambil <nomor>"))
         return
     root_str = str(ROOT)
@@ -571,14 +500,14 @@ def ambil_satu(sid):
     import urllib.parse
     import jaringan
     if not str(sid).isdecimal():
-        raise LookupError("bukan nomor kitab (nomornya dari `katalog` atau `temukan`)")
+        raise LookupError("bukan nomor kitab (nomornya dari connector `shamela`/`qaf`)")
     sid = int(sid)
     dst = ROOT / str(sid)
     if (dst / "pages.jsonl.gz").exists():
         print(sid, "sudah ada"); return
     r = next((r for r in isi_katalog() if r["shamela_id"] == sid), None)
     if r is None:
-        raise LookupError("TIDAK ADA di katalog Shamela (nomornya dari `katalog` atau `temukan`)")
+        raise LookupError("TIDAK ADA di katalog Shamela (nomornya dari connector `shamela`/`qaf`)")
     top = [x["path"] for x in _ls() if x["path"].startswith(f"{int(r['category_id']):02d}__")]
     asal = [x["path"] for x in _ls(top[0]) if x["path"].split("/")[-1].split("__")[0] == str(r['book_id'])] if top else []
     if not asal:
@@ -599,112 +528,9 @@ def ambil_satu(sid):
     print(f"{sid} OK  {r['title_ar']}  ({mb:.1f} MB)")
 
 
-_PADAT_UKURAN = {n: array.array(norma.Padat.JENIS[n]).itemsize for n in norma.Padat.DERET}
-_PADAT_STRUCT = {n: struct.Struct(norma.Padat.JENIS[n]) for n in ("mulai", "ruas")}
-
-
-def _kena_bagian(mentah, base, end, mulai, qb, j0):
-    """Indeks rekaman (urut naik) yang bagian ini memuat `qb` (tidak melintasi batas rekaman), mulai dari letak `j0`."""
-    qlen, j = len(qb), j0
-    while j >= 0:
-        rel = j - base
-        i = bisect.bisect_right(mulai, rel) - 1
-        batas = mulai[i + 1]
-        if rel + qlen <= batas:
-            yield i
-            j = mentah.find(qb, base + batas, end)
-        else:
-            j = mentah.find(qb, j + 1, end)
-
-
-def _kena_urut(mentah, awal_isi, teks_span, deret, qb, j_awal):
-    """Indeks rekaman (urut naik, unik) yang salah satu bagiannya memuat `qb`, dihitung malas (berhenti begitu cukup)."""
-    it = [iter(_kena_bagian(mentah, awal_isi + a, awal_isi + z, d["mulai"], qb, j0))
-          for (a, z), d, j0 in zip(teks_span, deret, j_awal) if j0 >= 0]
-    kepala = [next(g, None) for g in it]
-    while True:
-        pilih = None
-        for v in kepala:
-            if v is not None and (pilih is None or v < pilih):
-                pilih = v
-        if pilih is None:
-            return
-        yield pilih
-        for idx, v in enumerate(kepala):
-            if v == pilih:
-                kepala[idx] = next(it[idx], None)
-
-
-def _berkas_padat(sid):
-    return folder(sid) / f"padat-{norma.VERSI}.bin"
-
-
-def _baca_padat_kena(sid, q, qb, sumber):
-    """Seperti `(padat_kitab(sid), iter(padat_.kena(q)))`, membaca `padat-*.bin` sekali dengan verifikasi penuh
-    (kepala, panjang, EOF, crc32, bentuk deret). Kitab yang tidak memuat `qb` langsung mengembalikan `(None, None)`
-    tanpa menyalin/mengurai deret; berkas rusak/usang/hilang dibangun ulang lewat `padat_kitab`."""
-    f = _berkas_padat(sid)
-    deret_nama, jenis = norma.Padat.DERET, norma.Padat.JENIS
-    hasil = baca_biner(f, len(BAGIAN) * (1 + len(deret_nama)), peta=True, tulis=not _BACA_SAJA, sumber=sumber, urutan=sys.byteorder)
-    if hasil is not None:
-        _, mentah, awal_isi, panjang = hasil
-        mv = memoryview(mentah)[awal_isi:]
-        teks_span, deret_span, pos, k, n_rek_0, sah = [], [], 0, 0, None, True
-        for _ in BAGIAN:
-            t_len = panjang[k]; teks_span.append((pos, pos + t_len)); pos += t_len; k += 1
-            off, cnt = {}, {}
-            for n in deret_nama:
-                d_len = panjang[k]
-                if d_len % _PADAT_UKURAN[n]:
-                    sah = False
-                    break
-                cnt[n] = d_len // _PADAT_UKURAN[n]
-                off[n] = (pos, pos + d_len)
-                pos += d_len; k += 1
-            if not sah:
-                break
-            n_rek = cnt["mulai"]
-            if n_rek_0 is None:
-                n_rek_0 = n_rek
-            if not (n_rek == cnt["ruas"] == n_rek_0 and n_rek
-                    and _PADAT_STRUCT["mulai"].unpack_from(mv, off["mulai"][1] - _PADAT_UKURAN["mulai"])[0] == t_len
-                    and _PADAT_STRUCT["ruas"].unpack_from(mv, off["ruas"][1] - _PADAT_UKURAN["ruas"])[0] == cnt["awal"]
-                    and all(cnt[x] == cnt["awal"] for x in ("akhir", "h1", "h2"))):
-                sah = False
-                break
-            deret_span.append(off)
-        if sah:
-            j_awal = [mentah.find(qb, awal_isi + a, awal_isi + z) for a, z in teks_span]
-            if all(j < 0 for j in j_awal):
-                mv.release(); tutup_biner(mentah)
-                return None, None
-            teks_ = [mv[a:z] for a, z in teks_span]
-            deret = [{n: mv[a:z].cast(jenis[n]) for n, (a, z) in off.items()} for off in deret_span]  # ty: ignore[no-matching-overload]
-            gen = _kena_urut(mentah, awal_isi, teks_span, deret, qb, j_awal)
-            pertama = next(gen, None)
-            if pertama is None:
-                for x in teks_:
-                    x.release()
-                for off in deret:
-                    for x in off.values():
-                        x.release()
-                mv.release(); tutup_biner(mentah)
-                return None, None
-            return norma.Padat(teks_, deret), itertools.chain((pertama,), gen)
-        mv.release()
-        tutup_biner(mentah)
-    padat_ = padat_kitab(sid, sumber=sumber)
-    kena = padat_.kena(q)
-    return (padat_, iter(kena)) if kena else (None, None)
-
-
 def padat_kitab(sid, *, sumber=None):
     """`norma.Padat` kitab sid: teks `padat` seluruh kitab, dibaca dari berkasnya (atau dibuat sekali)."""
     sumber = _sidik(sid) if sumber is None else sumber
-    if _BACA_SAJA:
-        return norma.Padat.baca(_berkas_padat(sid), sumber) or norma.Padat.buat(
-            norma.rekaman(folder(sid) / "pages.jsonl.gz")
-        )
     return norma.cache(folder(sid), sumber)
 
 
@@ -712,7 +538,7 @@ def padat_kitab(sid, *, sumber=None):
 def _sidik(sid):
     """Sidik pages.jsonl.gz kitab sid, sekali per perintah: indeks dan teks `padat` sama-sama mencocokkan diri dengannya.
     Diingat per `berkas.cap` (`berkas.diingat`): berkas yang tidak berubah tidak dibaca ulang."""
-    return diingat(folder(sid) / "pages.jsonl.gz", norma.sidik, tulis=not _BACA_SAJA)
+    return diingat(folder(sid) / "pages.jsonl.gz", norma.sidik, tulis=True)
 
 
 INDEKS = "indeks.json"  # di folder tiap kitab
@@ -884,381 +710,21 @@ def _bangun_indeks(sid, sumber=None):
             s = r.get("shamela_page_id")
             sp.append(int(s) if str(s).isdecimal() else None)
         letak += len(baris)
-    if not _BACA_SAJA:
-        try:
-            with sementara(folder(sid) / INDEKS) as part:
-                kolom = dict(zip(("juz", "hal", "akhir", "letak"), map(list, zip(*isi)))) if isi else dict.fromkeys(("juz", "hal", "akhir", "letak"), [])
-                d = {"versi": INDEKS_VERSI, "sumber_gz": _sidik(sid) if sumber is None else sumber, "panjang": len(mentah), **kolom, "awal": awal, "sp": sp}
-                isi_bytes = json.dumps(d, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf8")
-                sidik_isi = hashlib.sha256(isi_bytes).hexdigest()
-                part.write_bytes(_SIDIK_AWAL + sidik_isi.encode("ascii") + b'",' + isi_bytes[1:])
-        except OSError:
-            pass
+    try:
+        with sementara(folder(sid) / INDEKS) as part:
+            kolom = dict(zip(("juz", "hal", "akhir", "letak"), map(list, zip(*isi)))) if isi else dict.fromkeys(("juz", "hal", "akhir", "letak"), [])
+            d = {"versi": INDEKS_VERSI, "sumber_gz": _sidik(sid) if sumber is None else sumber, "panjang": len(mentah), **kolom, "awal": awal, "sp": sp}
+            isi_bytes = json.dumps(d, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf8")
+            sidik_isi = hashlib.sha256(isi_bytes).hexdigest()
+            part.write_bytes(_SIDIK_AWAL + sidik_isi.encode("ascii") + b'",' + isi_bytes[1:])
+    except OSError:
+        pass
     return isi, awal, sp
-
-
-def _letak_lokal(sid, sumber):
-    """Daftar letak byte tiap rekaman kitab sid dengan `sumber` yang sudah dihitung, tanpa menyentuh cache bersama."""
-    d = _baca_indeks(sid, sumber)
-    if d is not None:
-        return d["letak"]
-    return [r[3] for r in _bangun_indeks(sid, sumber)[0]]
-
-
-def _rekaman_maju(gz_bytes, letak, urut):
-    """Hasilkan `(i, rekaman)` pada indeks `urut` (urut naik) dari isi .gz di memori sekali jalan tanpa membuka ulang berkas."""
-    zobj = zlib.decompressobj(31)
-    mv = memoryview(gz_bytes)
-    gz_len, gz_pos = len(gz_bytes), 0
-    buf, off, pos, utuh = b"", 0, 0, None  # isi tersisa = buf[off:] dimulai pada offset byte `pos`
-    for i in urut:
-        a = letak[i]
-        z = letak[i + 1] if i + 1 < len(letak) else None
-        if utuh is not None:
-            yield i, json.loads(utuh[a:z])
-            continue
-        sisa = len(buf) - off
-        while pos + sisa <= a and not zobj.eof and gz_pos < gz_len:
-            pos += sisa
-            jarak = a - pos
-            step = 1 << 18 if jarak > 200_000 else 1 << 15
-            akhir = min(gz_pos + step, gz_len)
-            buf = zobj.decompress(mv[gz_pos:akhir])
-            off, sisa = 0, len(buf)
-            gz_pos = akhir
-            if zobj.eof and (zobj.unused_data + gz_bytes[gz_pos:]).strip(b"\0"):
-                utuh = gzip.decompress(gz_bytes)
-                break
-        if utuh is not None:
-            yield i, json.loads(utuh[a:z])
-            continue
-        if a > pos:
-            off += a - pos
-            pos = a
-        if z is None:
-            bagian = [buf[off:]]
-            while not zobj.eof and gz_pos < gz_len:
-                akhir = min(gz_pos + (1 << 15), gz_len)
-                bagian.append(zobj.decompress(mv[gz_pos:akhir]))
-                gz_pos = akhir
-                if zobj.eof and (zobj.unused_data + gz_bytes[gz_pos:]).strip(b"\0"):
-                    utuh = gzip.decompress(gz_bytes)
-                    break
-            yield i, json.loads(utuh[a:z] if utuh is not None else b"".join(bagian))
-            continue
-        perlu = z - a
-        if len(buf) - off < perlu:
-            bagian, ada = [buf[off:]], len(buf) - off
-            while ada < perlu and not zobj.eof and gz_pos < gz_len:
-                akhir = min(gz_pos + (1 << 15), gz_len)
-                d = zobj.decompress(mv[gz_pos:akhir])
-                gz_pos = akhir
-                bagian.append(d); ada += len(d)
-                if zobj.eof and (zobj.unused_data + gz_bytes[gz_pos:]).strip(b"\0"):
-                    utuh = gzip.decompress(gz_bytes)
-                    break
-            if utuh is not None:
-                yield i, json.loads(utuh[a:z])
-                continue
-            buf, off = b"".join(bagian), 0
-        yield i, json.loads(buf[off:off + perlu])
-        off += perlu
-        pos = z
-
-
-@cache_kitab()
-def rekaman_shamela(sid):
-    """{shamela_page_id: nomor rekaman} kitab sid. Indeks sah yang dibuat sebelum kolom «sp» ada dibuat ulang sekali di
-    sini saja, bukan di `cek`: kitab yang tidak pernah dibuka lewat layanan Shamela tidak dibaca ulang."""
-    d = _baca_indeks(sid)
-    sp = d.get("sp") if d is not None else None
-    if not (type(sp) is list and len(sp) == len(d["awal"]) and set(map(type, sp)) <= {int, type(None)}):
-        sp = _bangun_indeks(sid)[2]
-        indeks_awal.cache_clear(); indeks.cache_clear()
-    return {n: i for i, n in reversed(list(enumerate(sp))) if n is not None}
 
 
 def nama_juz(part):
     """Juz rekaman yang `part`-nya itu: kitab satu jilid (part None) = «-»."""
     return "-" if part is None else part
-
-
-def _temuan(sid, frasa, potongan=False, *, padat_=None, rekaman_=None):
-    """Tiap tempat frasa di kitab sid, satu per bagian rekaman: (rekaman, bagian, tanda, letak (awal, akhir) di teks `padat`,
-    halaman, kata utuh?). Letaknya kecocokan kata utuh (`cocok.frasa_utuh`) pertama; tidak ada → kecocokan pertama, utuh False.
-    potongan=True: kecocokan pertama apa pun (perilaku lama, untuk mencari potongan kata)."""
-    q, kata = cocok.kunci_frasa(frasa), cocok.kata_dalam(frasa)
-    for p in berisi(sid, q, padat_=padat_, rekaman_=rekaman_):
-        for bagian, tanda in BAGIAN:
-            semua = list(cocok.semua_letak(p, q, bagian))
-            if not semua:
-                continue
-            c = next((c for c in semua if cocok.frasa_utuh(p, bagian, *c, kata)), None)
-            pilih = semua[0] if potongan or c is None else c
-            yield p, bagian, tanda, pilih, cocok.halaman_letak(p, bagian, pilih), c is not None
-
-
-def _potongan(sid, lain, frasa, perintah_, sebagian=False):
-    """Baris jumlah tempat yang hanya cocok sebagai potongan kata (tidak dicetak tanpa --potongan).
-    sebagian=True: tidak semua rekaman dipilah, jadi jumlahnya batas bawah."""
-    if lain:
-        print(f"[{sid}] {'paling sedikit ' if sebagian else ''}{lain} tempat lain hanya cocok sebagai potongan kata (menyeberang batas kata, mis. «العرب ان» untuk "
-              f"«العربان»); tampilkan juga: " + perintah(f'{perintah_} {sid} "{frasa}" --potongan'))
-
-
-CARI_SEMUA_MAKS = 40  # baris `cari semua` yang dicetak; frasa umum di ratusan kitab = ribuan baris
-CARI_SEMUA_PER_KITAB = 4
-CARI_SEMUA_PROSES = 64  # di bawah ini tetap utas agar pustaka kecil/uji tanpa biaya buat proses
-
-
-def _baris_cari(sid, p, bagian, tanda, c, h, q, konteks):
-    t = norm(p.get(bagian) or "")  # teks norm (untuk dicetak) hanya rekaman yang cocok
-    s = BUKAN_ABJAD.sub("", t)
-    j = c[0] if s[c[0]:c[1]] == q else s.find(q)
-    peta = [k for k, ch in enumerate(t) if "ء" <= ch <= "ي"]  # letak tiap huruf `padat` di t
-    i, akhir = peta[j], peta[j + len(q) - 1] + 1
-    return f"[{sid}] {letak(nama_juz(p.get('part')), h)}{tanda}: …{t[max(0, i - konteks): akhir + konteks]}…"
-
-
-def _cari_satu(sid, frasa, konteks, maks, potongan, sekilas=False, *, padat_=None, rekaman_=None):
-    """Cetak paling banyak maks tempat frasa di kitab sid; kembalikan (dicetak, tempat cocok, tempat potongan kata saja,
-    seluruh kitab sudah dipilah?). sekilas=True (`cari semua`): berhenti begitu maks tempat (paling sedikit satu) dicetak,
-    supaya kata umum di ratusan kitab tidak memilah ribuan rekaman; hitungannya lalu belum lengkap."""
-    q = cocok.kunci_frasa(frasa)
-    tampil = jumlah = lain = 0
-    for p, bagian, tanda, c, h, utuh in _temuan(sid, frasa, potongan, padat_=padat_, rekaman_=rekaman_):
-        if not (utuh or potongan):
-            lain += 1
-            continue
-        if sekilas and jumlah and tampil >= maks:
-            return tampil, jumlah, lain, False
-        jumlah += 1
-        if tampil < maks:
-            tampil += 1
-            print(_baris_cari(sid, p, bagian, tanda, c, h, q, konteks))
-    return tampil, jumlah, lain, True
-
-
-def _scan_buku(sid, q, qb):
-    """Pindai satu kitab di pekerja: cek padat sekali; .gz dan letak indeksnya dibaca hanya bila cocok."""
-    sumber = _sidik(sid)
-    padat_, kena = _baca_padat_kena(sid, q, qb, sumber)
-    if kena is None:
-        return sid, None, None, None, None
-    with open(folder(sid) / "pages.jsonl.gz", "rb") as h:  # dipetakan: kata umum cocok di awal kitab, sisanya tidak dibaca
-        gz = mmap.mmap(h.fileno(), 0, access=mmap.ACCESS_READ)
-    return sid, gz, _letak_lokal(sid, sumber), padat_, kena
-
-
-def _hitung_buku_siap(sid, frasa, konteks, potongan, gz_bytes, letak_, padat_, kena):
-    """Hitung kecocokan satu kitab sesudah kuota cetak `cari semua` penuh (maks=0, tanpa cetak)."""
-    if kena is None:
-        return False, 0, True
-    _, c, lain, habis = _cari_satu(sid, frasa, konteks, 0, potongan, sekilas=True,
-                                   padat_=padat_, rekaman_=_rekaman_maju(gz_bytes, letak_, kena))
-    return bool(c), lain, habis and c == 0
-
-
-def _hitung_buku(sid, frasa, konteks, q, qb, potongan):
-    """Pindai dan hitung satu kitab secara mandiri di pekerja (maks=0, tanpa cetak)."""
-    _, gz_bytes, letak_, padat_, kena = _scan_buku(sid, q, qb)
-    return _hitung_buku_siap(sid, frasa, konteks, potongan, gz_bytes, letak_, padat_, kena)
-
-
-def _siap_pekerja_cari(root_str, baca_saja_):
-    global ROOT, _BACA_SAJA
-    ROOT = Path(root_str)
-    _BACA_SAJA = baca_saja_
-
-
-def _cari_kumpulan_baris(sids, frasa, konteks, q, qb, potongan):
-    """Pindai sekumpulan kitab di proses pekerja: kembalikan `(baris, lain_akhir, lain_sebelum)` untuk tiap kitab yang
-    punya kecocokan atau potongan, agar induk bisa memotong tepat ke kuota tersisa tanpa memindai ulang."""
-    out = []
-    for sid in sids:
-        _, gz_bytes, letak_, padat_, kena = _scan_buku(sid, q, qb)
-        if kena is None:
-            continue
-        baris_, lain_sebelum, jumlah, lain = [], [], 0, 0
-        for p, bagian, tanda, c, h, utuh in _temuan(
-            sid, frasa, potongan, padat_=padat_, rekaman_=_rekaman_maju(gz_bytes, letak_, kena)
-        ):
-            if not (utuh or potongan):
-                lain += 1
-                continue
-            if jumlah >= 1:
-                lain_sebelum.append(lain)
-            if jumlah >= CARI_SEMUA_PER_KITAB:
-                break
-            jumlah += 1
-            baris_.append(_baris_cari(sid, p, bagian, tanda, c, h, q, konteks))
-        if baris_ or lain:
-            out.append((baris_, lain, lain_sebelum))
-    return out
-
-
-def _cari_kumpulan_hitung(sids, frasa, konteks, q, qb, potongan):
-    """Pindai dan hitung sekumpulan kitab di proses pekerja sesudah kuota cetak penuh (maks=0, tanpa cetak)."""
-    kitab_n = lain_n = 0
-    lengkap = True
-    for sid in sids:
-        ada, lain, tuntas = _hitung_buku(sid, frasa, konteks, q, qb, potongan)
-        kitab_n += ada
-        lain_n += lain
-        lengkap = lengkap and tuntas
-    return kitab_n, lain_n, lengkap
-
-
-def _cari_semua_proses(semua, frasa, konteks, q, qb, potongan):
-    """Pindai pustaka besar lewat beberapa proses agar pemilahan batas kata dan indeks tidak tertahan GIL Python."""
-    import concurrent.futures
-    pekerja = min(10, os.cpu_count() or 4, len(semua))
-    potong_awal, potong_lanjut = 12, 24
-    tampil = kitab_n = lain_n = 0
-    lengkap = True
-    idx = 0
-    with concurrent.futures.ProcessPoolExecutor(
-        max_workers=pekerja, initializer=_siap_pekerja_cari, initargs=(str(ROOT), _BACA_SAJA)
-    ) as pool:
-        antre = collections.deque()
-        while idx < len(semua) and len(antre) < pekerja:
-            akhir = min(len(semua), idx + potong_awal)
-            antre.append(pool.submit(_cari_kumpulan_baris, semua[idx:akhir], frasa, konteks, q, qb, potongan))
-            idx = akhir
-        while antre and tampil < CARI_SEMUA_MAKS:
-            for baris_, lain_akhir, lain_sebelum in antre.popleft().result():
-                m = min(CARI_SEMUA_PER_KITAB, CARI_SEMUA_MAKS - tampil)
-                batas_henti = max(1, m) - 1
-                cetak = baris_[:m]
-                if cetak:
-                    print("\n".join(cetak))
-                    tampil += len(cetak)
-                if batas_henti < len(lain_sebelum):
-                    kitab_n += 1
-                    lain_n += lain_sebelum[batas_henti]
-                    lengkap = False
-                else:
-                    kitab_n += bool(baris_)
-                    lain_n += lain_akhir
-                    lengkap = lengkap and len(baris_) <= m
-            while tampil < CARI_SEMUA_MAKS and idx < len(semua) and len(antre) < pekerja * 2:
-                akhir = min(len(semua), idx + potong_lanjut)
-                antre.append(pool.submit(_cari_kumpulan_baris, semua[idx:akhir], frasa, konteks, q, qb, potongan))
-                idx = akhir
-        futs = []
-        while idx < len(semua):
-            akhir = min(len(semua), idx + potong_lanjut)
-            futs.append(pool.submit(_cari_kumpulan_hitung, semua[idx:akhir], frasa, konteks, q, qb, potongan))
-            idx = akhir
-        while antre:
-            for baris_, lain_akhir, lain_sebelum in antre.popleft().result():
-                if lain_sebelum:
-                    kitab_n += 1
-                    lain_n += lain_sebelum[0]
-                    lengkap = False
-                else:
-                    kitab_n += bool(baris_)
-                    lain_n += lain_akhir
-                    lengkap = lengkap and not baris_
-        for fut in concurrent.futures.as_completed(futs):
-            kn, ln, lk = fut.result()
-            kitab_n += kn
-            lain_n += ln
-            lengkap = lengkap and lk
-    return tampil, kitab_n, lain_n, lengkap
-
-
-def cari(sid, frasa, konteks=90, maks=15, potongan=False):
-    """Cari frasa di satu kitab; sid "semua" = di semua kitab yang sudah diunduh (paling banyak CARI_SEMUA_MAKS baris,
-    lalu ringkasan jumlah kitab dan tempat yang cocok). Bawaan: frasa cocok sebagai kata utuh (`cocok.frasa_utuh`); tempat yang
-    hanya cocok sebagai potongan kata dihitung dan disebut jumlahnya. potongan=True: potongan kata juga dicetak.
-    Kembalikan jumlah tempat yang cocok."""
-    if sid == "semua":
-        q = cocok.kunci_frasa(frasa)
-        qb = norma.bait(q)
-        semua = punya()
-        tampil = kitab_n = lain_n = 0
-        lengkap = True  # semua tempat yang cocok sudah dicetak
-        if len(semua) >= CARI_SEMUA_PROSES:
-            import multiprocessing
-            pakai_proses = multiprocessing.current_process().name == "MainProcess"
-        else:
-            pakai_proses = False
-        if pakai_proses:
-            tampil, kitab_n, lain_n, lengkap = _cari_semua_proses(semua, frasa, konteks, q, qb, potongan)
-        elif len(semua) <= 1:
-            for s in semua:
-                _, gz_bytes, letak_, padat_, kena = _scan_buku(s, q, qb)
-                if kena is not None:
-                    t, c, lain, habis = _cari_satu(s, frasa, konteks, min(CARI_SEMUA_PER_KITAB, CARI_SEMUA_MAKS - tampil),
-                                                   potongan, sekilas=True, padat_=padat_,
-                                                   rekaman_=_rekaman_maju(gz_bytes, letak_, kena))
-                    tampil, kitab_n, lain_n, lengkap = tampil + t, kitab_n + bool(c), lain_n + lain, lengkap and habis and c == t
-        else:
-            import concurrent.futures
-            pekerja = min(8, os.cpu_count() or 4, len(semua))
-            jendela = pekerja * 2
-            with concurrent.futures.ThreadPoolExecutor(max_workers=pekerja) as pool:
-                antre = collections.deque(pool.submit(_scan_buku, s, q, qb) for s in semua[:jendela])
-                idx = jendela
-                while antre and tampil < CARI_SEMUA_MAKS:
-                    s, gz_bytes, letak_, padat_, kena = antre.popleft().result()
-                    if idx < len(semua):
-                        antre.append(pool.submit(_scan_buku, semua[idx], q, qb))
-                        idx += 1
-                    if kena is not None:
-                        t, c, lain, habis = _cari_satu(s, frasa, konteks, min(CARI_SEMUA_PER_KITAB, CARI_SEMUA_MAKS - tampil),
-                                                       potongan, sekilas=True, padat_=padat_,
-                                                       rekaman_=_rekaman_maju(gz_bytes, letak_, kena))
-                        tampil, kitab_n, lain_n, lengkap = tampil + t, kitab_n + bool(c), lain_n + lain, lengkap and habis and c == t
-                if antre or idx < len(semua):
-                    futs = []
-                    while antre:
-                        s, gz_bytes, letak_, padat_, kena = antre.popleft().result()
-                        if kena is not None:
-                            futs.append(pool.submit(_hitung_buku_siap, s, frasa, konteks, potongan, gz_bytes, letak_, padat_, kena))
-                    for s in semua[idx:]:
-                        futs.append(pool.submit(_hitung_buku, s, frasa, konteks, q, qb, potongan))
-                    for fut in concurrent.futures.as_completed(futs):
-                        ada, lain, tuntas = fut.result()
-                        kitab_n += ada
-                        lain_n += lain
-                        lengkap = lengkap and tuntas
-        if not kitab_n:
-            print("TIDAK KETEMU di kitab mana pun" + (" sebagai kata utuh" if lain_n else "") + ":", frasa)
-        elif not lengkap:
-            print(f"({kitab_n} kitab cocok; ditampilkan {tampil} baris, paling banyak {CARI_SEMUA_PER_KITAB} tiap kitab. "
-                  "Persempit frasanya, atau cari di satu kitab (jumlah tempatnya ikut dicetak): "
-                  + perintah(f'cari <nomor> "{frasa}"') + ")")
-        _potongan("semua", lain_n, frasa, "cari", sebagian=not lengkap)
-        return kitab_n
-    tampil, jumlah, lain, _ = _cari_satu(sid, frasa, konteks, maks, potongan)
-    if jumlah > tampil:
-        print(f"[{sid}] (ditampilkan {tampil} dari {jumlah} tempat; persempit frasanya)")
-    if not jumlah:
-        print(f"[{sid}] TIDAK KETEMU" + (" sebagai kata utuh" if lain else "") + f": {frasa}")
-    _potongan(sid, lain, frasa, "cari")
-    return jumlah
-
-
-def teks(sid, frasa, lebar=260, maks=3, potongan=False):
-    """Seperti `cari`, tapi menampilkan teks ASLI (huruf apa adanya, tanpa harakat) untuk disalin persis."""
-    q = cocok.kunci_frasa(frasa)
-    n = lain = 0
-    for p, bagian, tanda, c, h, utuh in _temuan(sid, frasa, potongan):
-        if not (utuh or potongan):
-            lain += 1
-            continue
-        n += 1
-        raw = re.sub(r"\s+", " ", HARAKAT.sub("", TAGS.sub("", p.get(bagian) or "")))
-        i = cocok.letak_asli(raw, q, sum(1 for x in cocok.semua_letak(p, q, bagian) if x[0] < c[0]))  # kecocokan ke berapa di rekaman ini
-        print(f"[{sid}] {letak(nama_juz(p.get('part')), h)}{tanda}: {raw[max(0, i - lebar // 3): i + lebar]}")
-        if n >= maks:
-            return n
-    if n == 0:
-        print(f"[{sid}] TIDAK KETEMU" + (" sebagai kata utuh" if lain else "") + f": {frasa}")
-    _potongan(sid, lain, frasa, "teks")
-    return n
 
 
 JUDUL = re.compile(r"""<span\b(?=[^>]*\bdata-type\s*=\s*(?:"title"|'title'))
@@ -1375,30 +841,7 @@ def bagian_halaman(sid, p1, p2):
     return {nama_juz(j) for (j, _, z, _), a in zip(ix, awal) if a is not None and a <= p2 and z >= p1}
 
 
-def bab(sid, frasa, potongan=False):
-    """Tampilkan rantai judul (kitab > bab) tempat sebuah frasa berada (kata utuh, kecuali potongan=True), plus juz/halaman."""
-    cocok.kunci_frasa(frasa)
-    info(sid)  # kitab belum diunduh -> pesan yang jelas
-    lain = 0
-    for p, bagian, tanda, c, h, utuh in _temuan(sid, frasa, potongan):
-        if not (utuh or potongan):
-            lain += 1
-            continue
-        calon = rantai_calon(sid, p, c, h, bagian)
-        kepala = f"[{sid}] {letak(nama_juz(p.get('part')), h)}{tanda}: "
-        if len(calon) == 1:
-            print(kepala + calon[0])
-        else:
-            print(kepala + "RAGU, judulnya salah satu dari ini (lihat sendiri dengan `halaman`):")
-            for t in calon:
-                print("  - " + t)
-        return True
-    print(f"[{sid}] TIDAK KETEMU" + (" sebagai kata utuh" if lain else "") + f": {frasa}")
-    _potongan(sid, lain, frasa, "bab")
-    return False
-
-
-# kalimat di kartu kitab Shamela yang berarti nomor halamannya bukan nomor cetakan (dipakai `cek` di cek_kutipan.py dan `scan`)
+# kalimat di kartu kitab Shamela yang berarti nomor halamannya bukan nomor cetakan (dipakai `cek` di cek_kutipan.py)
 OTOMATIS = re.compile("مرقمة? آليا|بترقيم الشاملة")
 
 
@@ -1411,24 +854,6 @@ def rekaman_di(sid, nomor):
     ix, isi = indeks(sid), _lompat(sid)
     for i in urut:
         yield json.loads(isi.baca(ix[i][3], ix[i + 1][3] if i + 1 < len(ix) else None))
-
-
-def berisi(sid, q, *, padat_=None, rekaman_=None):
-    """Rekaman kitab sid yang memuat q (sudah `padat`), urut berkas, dengan cache `padat`-nya. Rekaman lain tidak diurai."""
-    if rekaman_ is not None:
-        assert padat_ is not None
-        for i, p in rekaman_:
-            yield padat_.isi(p, i)
-        return
-    wajib_ada(sid)
-    padat_, kena_it = _baca_padat_kena(sid, q, norma.bait(q), _sidik(sid))
-    if kena_it is None:
-        return
-    kena = list(kena_it)
-    if not kena:
-        return
-    for i, p in zip(kena, rekaman_di(sid, kena)):
-        yield padat_.isi(p, i)
 
 
 def baris(teks):

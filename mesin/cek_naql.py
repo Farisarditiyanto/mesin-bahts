@@ -119,5 +119,5 @@ def panjang(mk, isi):
         return None
     return (f"kutipan {n} kata «{mk[:30]}…»: lebih dari {KUTIPAN_MAKS} kata; tulis dengan kalimat sendiri dirujuk «انظر:» "
             f"dan kutip lafaz kuncinya saja; yang memang harus utuh (ص112: ungkapan penting, makna yang rawan bergeser, "
-            f"kalimat yang dibantah) jadikan kutipan blok «#Q \"…\"[^…]» sesudah pengantar berakhir «:» (أبو سليمان، "
-            f"كتابة البحث العلمي، ص112، 123، 219; batas {KUTIPAN_MAKS} kata aturan repo){ekor(isi)}")
+            f"kalimat yang dibantah) terima dengan «terima <kode> <alasan>» di riset.txt (أبو سليمان، "
+            f"كتابة البحث العلمي، ص112، 123; batas {KUTIPAN_MAKS} kata aturan repo){ekor(isi)}")

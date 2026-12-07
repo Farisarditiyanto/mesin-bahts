@@ -307,7 +307,7 @@ def _baris_gambar(ctx, n, k, t):
     elif not (ukuran := ukuran_gambar(p)):
         salah = f"«{berkas}» bukan PNG/JPG yang terbaca (berkas rusak, atau isinya format lain)"
     elif KETERANGAN_RUSAK.search(ket):
-        salah = "keterangan gambar tidak boleh memuat catatan kaki, bukti, atau tanda {Q:/{H:/{E: — tulis rujukannya di paragraf sesudahnya"
+        salah = "keterangan gambar tidak boleh memuat catatan kaki, bukti, atau tanda {Q:/{H: — tulis rujukannya di paragraf sesudahnya"
     if salah:  # barisnya tetap isi bagian itu (bukan «bagian kosong»); GAGAL menghentikan rakit
         ctx.galat.append(f"#G {salah}")
         ctx.blok.append({"k": "P", "runs": [], "n": n})
@@ -416,7 +416,7 @@ def _baris_latin(ctx, n, k, t):
     """«#L teks»: tercetak apa adanya, kiri ke kanan; tanda naskah tidak diurai."""
     blok, galat, b = ctx.blok, ctx.galat, f"#{k} {t}"
     if KETERANGAN_RUSAK.search(t):
-        galat.append(f"#L tidak boleh memuat catatan kaki, bukti, atau tanda {{Q:/{{H:/{{E: :: {b[:40]}")
+        galat.append(f"#L tidak boleh memuat catatan kaki, bukti, atau tanda {{Q:/{{H: :: {b[:40]}")
     m = re.fullmatch(r"\*\*([^*]+)\*\*", t.strip())  # «#L **Abstract**»: judul Latin tebal di tengah
     if m and not m[1].strip():
         galat.append(f"judul #L **…** kosong :: {b[:40]}")
@@ -1597,22 +1597,9 @@ def _laporan(ctx, n_matan, n_fn, fn_tanpa, sidik_naskah, sidik_isi):
     return lap
 
 
-def cetak(hasil, jalur, jejak=False):
-    """Laporan `cek` ke layar: baris laporan, petunjuk untuk teks yang tidak ketemu (jejak: dicari di kitab lain yang
-    sudah diunduh), lalu perkiraan halaman. jalur = bahts seperti diketik pemakai, untuk perintah yang disarankan."""
+def cetak(hasil):
+    """Laporan `cek` ke layar: baris laporan dan perkiraan halaman."""
     print("\n".join(hasil.laporan))
-    tertolak = hasil.ctx.tertolak
-    if tertolak:
-        if jejak:
-            print("petunjuk dari kitab lain (hanya petunjuk, bukan bukti; putusan tetap milik `cek`):")
-            import jejak as cari_jejak  # bendera `jejak` menutupi nama modulnya
-            print("\n".join(cari_jejak.jejak(tertolak)))
-        else:
-            n = len({norma.padat(t) for _, t in tertolak})
-            print(f"{n} teks tidak ditemukan di kitab yang dirujuk; cari di kitab lain yang sudah diunduh: "
-                  + perintah(f'cek "{jalur}" --jejak'))
-    elif jejak:
-        print("jejak: tidak ada bukti yang gagal «teks TIDAK KETEMU di kitab».")
     n = perkiraan_halaman(hasil.bahan)
     if n:
         isi, total, rinci = n

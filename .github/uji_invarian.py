@@ -9,14 +9,13 @@ atau jadi putusan, dan jumlah masukannya (jutaan) tidak terjangkau lewat proses 
 
 `python .github/uji_invarian.py --penuh` = domain faraid besar (52.907.903 masalah, satu proses per inti CPU):
 bukan bagian CI, angka dan lamanya ditulis di PR."""
-import itertools, os, re, sys, tempfile, unittest
-from unittest import mock
+import itertools, re, sys, tempfile, unittest
 from pathlib import Path
 
 from hypothesis import HealthCheck, given, seed, settings, strategies as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "mesin"))
-import cek_ayat, cek_rujukan, cocok, dasar, norma, olah, petik, rakit, tahap
+import cek_ayat, cek_rujukan, cocok, dasar, norma, olah, petik, rakit
 
 # ----------------------------------------------------------------------------------------------------------- teks Arab
 ACAK = settings(max_examples=1500, deadline=None, database=None, suppress_health_check=list(HealthCheck))
@@ -176,75 +175,6 @@ class Teks(unittest.TestCase):
         sekali = norma.norm("رحمه رحمه الله الله")
         self.assertEqual((sekali, norma.norm(sekali)), ("رحمه الله", ""))
         self.assertNotIn(norma.norm("الله عز"), norma.norm("الله عز وجل"))
-
-
-# --------------------------------------------------------------------------------------------------------------- tahap
-def _verba(cmd, jalur):
-    """«cek»/«rakit»/«bukti» dari perintah `dasar.perintah` untuk bahts `jalur`, beserta sisa sesudah jalurnya."""
-    m = re.search(rf' (\w+) "{re.escape(jalur)}"(.*)$', cmd)
-    return m.group(1), m.group(2).strip()
-
-
-class Tahap(unittest.TestCase):
-    def test_berikutnya(self):
-        """TERBUKTI untuk seluruh keadaan (galat 0/1 × perhatian 0/1 × tertolak × diterima × rakit BEBAS/JALAN sini/JALAN
-        lain/YATIM × hasil utuh 4 keadaan, ada-tidaknya laporannya × tanpa/dengan potongan --fasl 4 keadaan × mana yang
-        terakhir): tepat satu BERIKUTNYA; tanpa perintah hanya selama rakit bahts ini jalan; `rakit` hanya dari naskah
-        LOLOS dengan hasil terakhir yang tidak TERKINI (bersama bendera --fasl-nya); `bukti` (siap lapor) hanya dari
-        naskah LOLOS dengan hasil terakhir TERKINI; naskah GAGAL/PERHATIAN = `cek` (GAGAL bertolak: `--jejak`)."""
-        n = 0
-        # PATH kosong: `dasar.perintah` mencari python di PATH tiap langkah (±10 ms di PATH panjang); perintahnya tetap
-        with tempfile.TemporaryDirectory(prefix="bahts-invarian-") as t, mock.patch.dict(os.environ, {"PATH": ""}):
-            for galat, perhatian, tertolak, diterima, (rakit, sini), utuh, fasl, baru in itertools.product(
-                    (0, 1), (0, 1), (False, True), (0, 1),
-                    ((tahap.Rakit.BEBAS, False), (tahap.Rakit.JALAN, True), (tahap.Rakit.JALAN, False),
-                     (tahap.Rakit.YATIM, False)),
-                    _produk(), (None,) + _produk(), ("utuh", "fasl")):
-                d = Path(t) / f"{utuh[1]}-{fasl and fasl[1]}-{baru}"  # isi folder hanya bergantung pada ini
-                d.mkdir(exist_ok=True)
-                hasil = [_buat(d, "laporan.txt", utuh, "")] + ([_buat(d, "laporan-fasl1.txt", fasl, "--fasl 1")] if fasl else [])
-                ada = [p for p in hasil if p.laporan.is_file()]
-                if len(ada) == 2:  # yang `baru` dirakit paling akhir
-                    lama = hasil[0] if baru == "fasl" else hasil[1]
-                    os.utime(lama.laporan, (1, 1))
-                elif baru == "fasl":
-                    continue  # urutan hanya berarti kalau keduanya ada
-                k = tahap.Keadaan(jalur="bahts/x", naskah=tahap.naskah(galat, perhatian), galat=galat, perhatian=perhatian,
-                                  tertolak=tertolak, hasil=hasil, rakit=rakit, rakit_sini=sini, diterima=diterima)
-                penentu = max(ada, key=lambda p: p.laporan.stat().st_mtime) if ada else hasil[0]
-                n += 1
-                keluaran = "\n".join(tahap.baris(k))
-                langkah = re.findall(r"^BERIKUTNYA: (.+)(?:\n  -> (.+))?", keluaran, re.M)
-                with self.subTest(naskah=k.naskah, tertolak=tertolak, rakit=rakit, sini=sini, baru=baru,
-                                  hasil=[(p.keadaan, p.bendera, p.laporan.is_file()) for p in hasil]):
-                    self.assertEqual(len(langkah), 1)
-                    apa, cmd = langkah[0][0], langkah[0][1] or ""
-                    self.assertTrue(apa)
-                    if rakit is tahap.Rakit.JALAN and sini:
-                        self.assertEqual(cmd, "")
-                        continue
-                    verba, sisa = _verba(cmd, "bahts/x")
-                    if galat:
-                        self.assertEqual((verba, sisa), ("cek", "--jejak" if tertolak else ""))
-                    elif perhatian:
-                        self.assertEqual((verba, sisa), ("cek", ""))
-                    elif penentu.keadaan is tahap.Hasil.TERKINI:
-                        self.assertEqual((verba, sisa), ("bukti", ""))
-                    else:
-                        self.assertEqual((verba, sisa), ("rakit", penentu.bendera))
-        print(f"\ntahap: {n} keadaan diperiksa", file=sys.stderr)
-
-
-def _produk():
-    """(keadaan hasil, laporannya ada): BELUM boleh dengan atau tanpa laporan, keadaan lain selalu berlaporan."""
-    return tuple((h, ada) for h in tahap.Hasil for ada in (False, True) if ada or h is tahap.Hasil.BELUM)
-
-
-def _buat(d, nama, produk, bendera):
-    keadaan, ada = produk
-    if ada:
-        (d / nama).write_text("x", encoding="utf8")
-    return tahap.Produk(d / nama, keadaan, d / "x.pdf", bendera)
 
 
 # --------------------------------------------------------------------------------------------------------- folder kerja

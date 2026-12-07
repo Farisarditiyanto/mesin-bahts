@@ -514,97 +514,14 @@ def utama():
         assert urut == ["ʿAbd al-Raḥmān Badawī", "Natural Earth", "puppeteer", "pyarud", "Qutrub", "al-Ṯurayyā"], urut
         hasil.append("standar أبو سليمان: الخاتمة, المقدمة رسالة, urutan pustaka muallif, judul pendek, dan Latin")
 
-        # `tahap`: keadaan dibaca ulang dari barang aslinya. Yang diam-diam menyesatkan: PDF lama dilaporkan TERKINI sesudah
-        # naskah diubah, folder .rakit-* tanpa penanda disuruh/dibiarkan dibuang, atau rakit yang jalan tidak terlihat.
+        # `terima <kode> <alasan>` di riset.txt: menerima perhatian konkret dengan alasan ≥3 kata; basi bila baris berubah
         ikhlas = akar / "bahts" / "ahmad" / "ikhlas"
-        (ikhlas / "riset.txt").write_text("tafsir 1:2\ncari الربوبية\n", encoding="utf8")
-
-        def tahap():
-            r = bahts("tahap", "bahts/ahmad/ikhlas")
-            assert r.returncode == 0 and "Traceback" not in r.stderr, r.stdout + r.stderr
-            return r.stdout
-
-        out = tahap()
-        assert "NASKAH=LOLOS" in out and "HASIL=BELUM" in out and 'rakit "bahts/ahmad/ikhlas"' in out, out
-        sidik = sidik_naskah(bahts("cek", "bahts/ahmad/ikhlas").stdout)
-        (ikhlas / "ikhlas.pdf").write_bytes(b"%PDF")
-        (ikhlas / "laporan.txt").write_text(f"NASKAH_SHA256={sidik}\nHALAMAN=1\n", encoding="utf8")
-        out = tahap()
-        assert "HASIL=TERKINI" in out and 'bukti "bahts/ahmad/ikhlas"' in out, out
-        (ikhlas / "laporan-fasl1.txt").write_text(f"POTONGAN=--fasl 1: المقدمة\nNASKAH_SHA256={sidik}\n", encoding="utf8")
-        (ikhlas / "ikhlas - المقدمة.pdf").write_bytes(b"%PDF")
-        assert "HASIL fasl1=TERKINI" in tahap()
-        # CETAK_SHA256: naskah yang hanya berubah di yang tidak tercetak (@minimal_*, baris kosong) tetap TERKINI;
-        # satu kata tercetak berubah = USANG. Laporan tanpa CETAK_SHA256 (atas) tetap dinilai dari naskah saja.
-        cetak = re.search(r"^CETAK_SHA256=(\w+)$", bahts("cek", "bahts/ahmad/ikhlas").stdout, re.M)[1]
-        (ikhlas / "laporan.txt").write_text(f"CETAK_SHA256={cetak}\nNASKAH_SHA256={sidik}\nHALAMAN=1\n", encoding="utf8")
-        (ikhlas / "naskah.txt").write_text(dasar.replace("@minimal_halaman: 0", "@minimal_halaman: 3\n"), encoding="utf8")
-        assert "HASIL=TERKINI" in tahap(), "setelan cek saja yang berubah: PDF tetap TERKINI"
-        (ikhlas / "naskah.txt").write_text(dasar.replace("الحمد لله", "الحمدُ لله", 1), encoding="utf8")
-        assert "HASIL=USANG" in tahap(), "kata tercetak berubah: PDF harus USANG"
-        (ikhlas / "naskah.txt").write_text(dasar, encoding="utf8")
-        (ikhlas / "laporan.txt").write_text(f"NASKAH_SHA256={sidik}\nHALAMAN=1\n", encoding="utf8")
-        lalu = (ikhlas / "laporan-fasl1.txt").stat().st_mtime - 10  # potongan tetap yang terakhir dirakit
-        os.utime(ikhlas / "laporan.txt", (lalu, lalu))
-        (ikhlas / "naskah.txt").write_text(dasar + "\n", encoding="utf8")
-        out = tahap()
-        assert "HASIL=USANG" in out and "HASIL fasl1=USANG" in out and "rakit ulang" in out, out
-        assert 'rakit "bahts/ahmad/ikhlas" --fasl 1\n' in out, out  # yang terakhir dirakit = potongan itu
-        os.utime(ikhlas / "laporan-fasl1.txt", (1, 1))
-        assert 'rakit "bahts/ahmad/ikhlas"\n' in tahap()  # seluruh naskah dirakit sesudahnya: itu yang menentukan
-        (ikhlas / "riset.txt").unlink()  # perhatian belum ditangani menahan rakit-ulang juga: tangani dulu, lalu rakit
-        out = tahap()
-        assert "NASKAH=PERHATIAN" in out and "HASIL=USANG" in out and "lalu rakit" in out, out
-        assert out.rstrip().endswith('cek "bahts/ahmad/ikhlas"'), out
-        (ikhlas / "riset.txt").write_text("tafsir 1:2\ncari الربوبية\n", encoding="utf8")
-        (ikhlas / "naskah.txt").write_text("@fromat: imam\n" + dasar, encoding="utf8")
-        out = tahap()
-        assert "NASKAH=GAGAL" in out and 'cek "bahts/ahmad/ikhlas"' in out and "HASIL=USANG" in out, out
-        (ikhlas / "naskah.txt").write_text(dasar, encoding="utf8")
-        for nama, penanda in ((".rakit-lama", None), (".rakit-simpan", "JANGAN_DIHAPUS.txt"),
-                              (".rakit-sisa", "rakit.sementara")):
-            (ikhlas / nama).mkdir()
-            if penanda:
-                (ikhlas / nama / penanda).write_text("")
-        out = tahap()
-        assert "FOLDER_KERJA .rakit-lama=ASING" in out and "FOLDER_KERJA .rakit-simpan=SIMPAN" in out, out
-        assert "FOLDER_KERJA .rakit-sisa=SEMENTARA" in out, out
-        assert "PERLU PEMAKAI: .rakit-lama, .rakit-simpan " in out and all((ikhlas / n).is_dir() for n in
-                                                                          (".rakit-lama", ".rakit-simpan", ".rakit-sisa")), out
-        (ikhlas / "_arsip" / "rakit-x").mkdir(parents=True)
-        out = tahap()
-        assert "ARSIP _arsip/rakit-x" in out and "_arsip/rakit-x tidak pernah dibuang" in out, out
-        for nama in (".rakit-lama", ".rakit-simpan", ".rakit-sisa", "_arsip"):
-            shutil.rmtree(ikhlas / nama)
-
-        def pegang_rakit(apa, naskah_):  # rakit yang sedang jalan = proses yang memegang kunci rakit
-            (ikhlas / "naskah.txt").write_text(naskah_, encoding="utf8")
-            p = subprocess.Popen([sys.executable, "-c", "import sys, time; from pathlib import Path; import rakit\n"
-                                  f"with rakit.kunci(Path('_tmp/rakit.pekerjaan'), apa='{apa}'):\n"
-                                  "    print('pegang', flush=True); time.sleep(60)"],
-                                 cwd=akar / "mesin", stdout=subprocess.PIPE, encoding="utf8")
-            try:
-                assert p.stdout.readline().strip() == "pegang"
-                return tahap()
-            finally:
-                p.kill()
-                p.wait()
-        out = pegang_rakit("bahts/ahmad/ikhlas", dasar)
-        assert "RAKIT=JALAN: bahts/ahmad/ikhlas, proses" in out and "BERIKUTNYA: rakit bahts ini sedang jalan" in out, out
-        # rakit bahts lain tidak menahan membetulkan naskah ini
-        out = pegang_rakit("bahts/umar/a", "@fromat: imam\n" + dasar)
-        assert "RAKIT=JALAN: bahts/umar/a" in out and 'BERIKUTNYA: betulkan' in out, out
-        (ikhlas / "naskah.txt").write_text(dasar, encoding="utf8")
-        assert "RAKIT=BEBAS" in tahap()
-        # perhatian wajib ditangani: walau PDF TERKINI, pemeriksa belum boleh jalan sebelum tiap perhatian dibereskan
-        # atau diterima («terima <kode> <alasan>» di riset.txt). Menerima tidak mengubah naskah: PDF tetap TERKINI.
         luar = 'قال الباحث: "القدر من أعظم أبواب الاعتقاد"[^بحث وهمي، ص5. <<luar>>].\n'  # satu perhatian, bisa diterima
 
         def naskah_(teks, riset_):
             (ikhlas / "naskah.txt").write_text(teks, encoding="utf8")
             (ikhlas / "riset.txt").write_text(riset_, encoding="utf8")
             out = bahts("cek", "bahts/ahmad/ikhlas").stdout
-            (ikhlas / "laporan.txt").write_text(f"NASKAH_SHA256={sidik_naskah(out)}\n", encoding="utf8")
             return out
 
         def kode_(out):
@@ -612,15 +529,10 @@ def utama():
 
         k = kode_(naskah_(sisip(luar), "tafsir 1:2\ncari الربوبية\n"))
         assert len(k) == 1, k
-        out = tahap()
-        assert "NASKAH=PERHATIAN" in out and "HASIL=TERKINI" in out and "lalu rakit" not in out, out
-        assert out.rstrip().endswith('cek "bahts/ahmad/ikhlas"') and "bukti" not in out, out
         terima = f"tafsir 1:2\ncari الربوبية\nterima {k[0]} lafaz dan halamannya dicocokkan sendiri ke penelitiannya\n"
         (ikhlas / "riset.txt").write_text(terima, encoding="utf8")
-        out = tahap()
-        assert "NASKAH=LOLOS" in out and "diterima 1" in out and "HASIL=TERKINI" in out, out
-        assert 'bukti "bahts/ahmad/ikhlas"' in out and "alasan 1 baris «terima»" in out, out
-        assert "alasan: lafaz dan halamannya" in bahts("cek", "bahts/ahmad/ikhlas").stdout
+        out_terima = bahts("cek", "bahts/ahmad/ikhlas").stdout
+        assert not kode_(out_terima) and "alasan: lafaz dan halamannya" in out_terima, out_terima
         # baris naskah bergeser: kode tetap, «terima» tidak basi
         assert not kode_(naskah_("\n\n" + sisip(luar), terima))
         # isi baris yang disebut berubah (di luar awal catatan kaki yang tercetak di pesan), atau baris baru ikut
@@ -648,25 +560,6 @@ def utama():
         (ikhlas / "naskah.txt").write_text(dasar, encoding="utf8")
         hasil.append("terima: beralasan tidak menahan; kode tetap saat baris bergeser, baru saat isi/baris kembar "
                      "berubah; perhatian riset, alasan pendek, kode rusak/kembar/basi = perhatian")
-        # laporan versi lama tanpa NASKAH_SHA256: tidak diketahui, bukan «naskah diubah»
-        (ikhlas / "riset.txt").write_text("tafsir 1:2\ncari الربوبية\n", encoding="utf8")
-        (ikhlas / "laporan.txt").write_text("HALAMAN=1\n", encoding="utf8")
-        out = tahap()
-        assert "HASIL=TIDAK_DIKETAHUI" in out and "naskah diubah" not in out.split("HASIL fasl")[0], out
-        # bertahap per فصل: potongan terakhir yang dirakit menentukan; potongan lama yang USANG tidak disuruh rakit
-        (ikhlas / "laporan.txt").unlink()
-        (ikhlas / "laporan-fasl1.txt").write_text(f"POTONGAN=--fasl 1: المقدمة\nNASKAH_SHA256={'0' * 64}\n", encoding="utf8")
-        (ikhlas / "laporan-fasl2.txt").write_text(f"POTONGAN=--fasl 2: الفصل\nNASKAH_SHA256={sidik}\n", encoding="utf8")
-        (ikhlas / "ikhlas - الفصل.pdf").write_bytes(b"%PDF")
-        (ikhlas / "laporan-fasl10.txt").write_text("HALAMAN=1\n", encoding="utf8")  # tanpa baris POTONGAN
-        os.utime(ikhlas / "laporan-fasl1.txt", (1, 1))
-        os.utime(ikhlas / "laporan-fasl10.txt", (2, 2))
-        out = tahap()
-        assert "HASIL fasl1=USANG" in out and "HASIL fasl2=TERKINI" in out and "HASIL fasl10=TIDAK_DIKETAHUI" in out, out
-        assert out.index("fasl2=") < out.index("fasl10="), out
-        assert 'bukti "bahts/ahmad/ikhlas"' in out, out
-        hasil.append("tahap: naskah, hasil (juga --fasl dan laporan lama), perhatian menahan, folder .rakit-*, "
-                     "_arsip, rakit bahts ini dan bahts lain")
 
         # @sampul kapital + @logo: berwarna, @malahiq: akhir tanpa #R, JPEG dengan byte isi 0xFF, saran `ambil` berspasi
         cek("@sampul QISM + @logo berwarna", "@sampul: QISM\n@logo: berwarna\n" + dasar)

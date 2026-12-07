@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""`halaman` dan `cari` lewat pintu pemakai harus mencetak isi halaman yang diminta, bukan halaman lain.
+"""`halaman` lewat pintu pemakai harus mencetak isi halaman yang diminta, bukan halaman lain.
 
 Kitab buatan: tiap potongan teks (matan dan حاشية) berisi satu kata unik, jadi isi tiap juz/halaman diketahui dari
 pembuatannya: penanda ⦗n⦘ memindahkan teks sesudahnya ke halaman n (juga penanda menurun dan «٠٥»), teks sebelum penanda
@@ -82,7 +82,7 @@ def halaman(akar, juz, hal):
 
 
 def uji_buatan(akar):
-    cetak, letak, buta, lintas = kitab_buatan(akar / "kitab")
+    cetak, _letak, buta, _lintas = kitab_buatan(akar / "kitab")
     n = 0
     # tiap halaman tiap juz, 20 halaman sekali panggil: di bawah tiap kepala hanya kata halaman itu, urut
     for juz in sorted({j for j, _ in cetak}, key=str):
@@ -112,18 +112,6 @@ def uji_buatan(akar):
         r_hilang = bahts(akar, "halaman", sid_hilang, "-", "1-5")
         assert r_hilang.returncode != 0 and not r_hilang.stdout.strip(), (sid_hilang, r_hilang.stdout, r_hilang.stderr)
         assert "belum diunduh" in r_hilang.stderr or "TIDAK ADA di katalog" in r_hilang.stderr, r_hilang.stderr
-    # `cari`: kata unik ditunjuk di juz/halaman tempatnya ditulis; frasa yang menyeberang penanda halaman tetap ketemu;
-    # kata yang tidak ada dikatakan tidak ketemu
-    tempat = lambda r: [(j.strip("«»"), int(h)) for j, h in re.findall(rf"^\[{SID}\] ج(\S+) ص(\d+)", r.stdout, re.M)]
-    for k in random.Random(11).sample(sorted(letak), 15):
-        juz, hal = letak[k]
-        r = bahts(akar, "cari", SID, k)
-        assert tempat(r) == [("-" if juz is None else juz, hal)], f"cari {k} ({juz}/{hal}): {r.stdout[:300]}"
-    a, b, juz = lintas
-    r = bahts(akar, "cari", SID, f"{a} {b}")
-    assert tempat(r)[:1] == [("-" if juz is None else juz, letak[a][1])], f"cari lintas penanda: {r.stdout[:300]}"
-    r = bahts(akar, "cari", SID, kata(999_999))
-    assert r.returncode != 0 and f"[{SID}] TIDAK KETEMU" in r.stdout, r.stdout[:300]
     # indeks dari versi mesin lain dibuat ulang, bukan dipakai
     f = akar / "kitab" / str(SID) / "indeks.json"
     juz, hal = next(k for k in cetak if k[0] == "1")

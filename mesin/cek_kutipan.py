@@ -194,9 +194,9 @@ def _cek_bagian(b, teks, utuh, perhatian, rinci):
     if utuh and cari_di(sid, juz, p1, p2, q, False)[0]:
         if cari_di(sid, juz, p1, p2, q, True)[0]:  # ujungnya utuh, yang bergeser batas kata di dalamnya
             return Temuan(f"pembagian kata kutipan beda dengan kitab {sid} {juz}/{hal} (mis. «بل أشك» ≠ «بلا شك»): salin "
-                          f"spasinya seperti di kitab, lihat `teks {sid} \"…\"`", teks[:40])
+                          f"spasinya seperti di kitab, lihat `halaman {sid} {juz} {hal}`", teks[:40])
         return Temuan(f"kutipan mulai atau berakhir di tengah kata (kitab {sid} {juz}/{hal}): salin kata pertama dan "
-                      f"terakhirnya utuh, lihat `teks {sid} \"…\"`", teks[:40])
+                      f"terakhirnya utuh, lihat `halaman {sid} {juz} {hal}`", teks[:40])
     if lain:
         return Temuan(f"teks ada tapi di {shamela.letak(juz, lain[:2])}{lain[2]}, bukan {hal} ({sid})", teks[:40])
     ada = _petunjuk(sid, juz, q)
@@ -379,7 +379,7 @@ def _cek(b, pot, perhatian, kutipan, rinci, pengantar, bersisipan=False):
         if p1 <= n <= p2:
             perhatian.tambah(Temuan(
                 f"nomor halaman {juz}/{n} kitab {sid} jauh dari halaman lain juz itu (rekaman sebelum/sesudahnya di Shamela: "
-                f"{'، '.join(f'ص{h}' for h in (x, y) if h)}): mungkin salah ketik Shamela; cocokkan ke cetakan (`scan`) dan "
+                f"{'، '.join(f'ص{h}' for h in (x, y) if h)}): mungkin salah ketik Shamela; cocokkan ke scan cetakan dan "
                 f"tulis nomor cetakannya", jenis=Jenis.HALAMAN_JANGGAL, sekali=(Jenis.HALAMAN_JANGGAL, sid, juz, n)))
     if pot.startswith("#") and not kutipan:
         nomor = pot[1:].strip().translate(ANGKA_LATIN)

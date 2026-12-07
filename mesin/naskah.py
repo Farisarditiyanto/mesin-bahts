@@ -49,8 +49,6 @@ class Pemeriksaan:
     perhatian: list = dataclasses.field(default_factory=list)  # sesudah `periksa`: yang belum ditangani saja
     diterima: list = dataclasses.field(default_factory=list)  # [(kode, perhatian, alasan)] dari «terima» di riset.txt
     kode: dict = dataclasses.field(default_factory=dict)  # perhatian -> kodenya (laporan.kode), diisi `periksa`
-    # (sid, kutipan) yang GAGAL «teks TIDAK KETEMU di kitab» (untuk `cek --jejak`)
-    tertolak: list = dataclasses.field(default_factory=list)
     belum_diunduh: list = dataclasses.field(default_factory=list)  # nomor kitab tiap bukti yang kitabnya belum diunduh
     baris: int | None = None  # nomor baris naskah yang sedang diurai (`selama_baris`)
     # kunci temuan yang cukup disebut sekali dan sudah masuk `perhatian` (cek_kutipan.Catat: sekali per kitab; nomor
@@ -308,11 +306,6 @@ class Pengurai:
             if t.sekali is not None:
                 self.ctx.sekali.add(t.sekali)
 
-    def _tertolak(self, e, b, teks):
-        """Teks yang tidak ada di kitab buktinya sama sekali: bahan `cek --jejak`."""
-        if e.jenis is Jenis.TIDAK_KETEMU and teks:
-            self.ctx.tertolak.append((b.sid, teks))
-
     def _kenali_kutipan(self, c):
         """Teks yang dirujuk catatan kaki ini dan kutipan bertanda petik tepat sebelumnya (mk)."""
         polos = self.polos
@@ -448,7 +441,6 @@ class Pengurai:
                 kutipan_4.append((b, cek_tasarruf(b, mk, p) if tasarruf else cek(b, mk, p, kutipan=True, pengantar=pengantar), p))
             if e:
                 galat.append(f"{e}{ekor(isi)}")
-                self._tertolak(e, b, nukilan)
         # Tiap bukti tanpa potongan harus memuat kutipannya, bukan cukup salah satunya: <<sid|juz|hal>> menyatakan
         # «kutipan ini ada di sini», jadi kitab kedua yang tidak memuatnya (sumber salah, atau penisbatan palsu) tetap
         # GAGAL. Kutipan yang terbukti di bukti lain catatan kaki ini: pesannya menunjuk bentuk untuk bukti takhrij
@@ -470,7 +462,6 @@ class Pengurai:
                              f"<<{b.letak}|lafaz yang ada di halaman itu>>, mis. kalimat derajatnya{ekor(isi)}")
                 continue
             galat.append(f"{e}{ekor(isi)}")
-            self._tertolak(e, b, mk)
         bernomor, janggal = periksa_takhrij(isi, terbukti, mk)
         for pesan in janggal:  # nomor yang sama di beberapa bukti (atau catatan kaki kembar sebaris): sekali per baris
             kunci = ("takhrij", ctx.baris, isi[:45], pesan)
@@ -483,7 +474,6 @@ class Pengurai:
             galat.append(f"kutipan sebelum catatan kaki: {e}; kutipan bertanda petik harus ada di halaman "
                          f"buktinya (potongan <<…|potongan>> hanya membuktikan potongannya; nukilan makna tanpa tanda "
                          f"petik, diawali انظر){ekor(isi)}")
-            self._tertolak(e, b, mk)
         else:
             # yang sudah disebut cek potongannya (bagian muhaqqiq, حاشية) tidak diulang untuk kutipannya
             sudah = {t.sebab for t in disebut}

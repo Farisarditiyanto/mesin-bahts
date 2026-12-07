@@ -117,73 +117,12 @@ def utama():
                 p.write_bytes(asal)
         uji("kartu membuang gelar berharakat tanpa merusak nama", kartu_berharakat)
 
-        def pantau():
-            tmp = akar / "mesin" / "_tmp"
-            shutil.rmtree(tmp, ignore_errors=True)
-            r = jalan("tahap")
-            assert r.returncode == 0 and "RAKIT=BEBAS" in r.stdout, r.stdout + r.stderr
-            assert not list(tmp.glob("rakit.*")), "tahap membuat berkas kunci"
-            tmp.mkdir(exist_ok=True)
-            kunci = tmp / "rakit.pekerjaan"
-            data = b"\0metadata-pemegang-lama"
-            kunci.write_bytes(data)
-            r = jalan("tahap")
-            assert r.returncode == 0 and "RAKIT=BEBAS" in r.stdout, r.stdout + r.stderr
-            assert kunci.read_bytes() == data, "tahap mengubah metadata kunci"
-        uji("tahap mengamati tanpa menulis kunci", pantau)
-
-        def tahap_cache_kosong():
-            kitab = akar / "kitab" / "11223"
-            meta = akar / "kitab" / "_meta"
-            (kitab / "indeks.json").unlink(missing_ok=True)
-            for cache in (*kitab.glob("padat-*.bin"), *meta.glob("katalog-*.bin")):
-                cache.unlink()
-            teks = dasar.replace("#K الخاتمة", "وقيل: «هذا النص المفتعل لا يوجد في الكتاب»"
-                                 "[^رسالة في القضاء والقدر، ص5. <<11223|-|5>>].\n#K الخاتمة")
-            sebelum = {p for d in (kitab, meta) for p in d.iterdir()}
-            r = jalan("tahap", teks)
-            assert r.returncode == 0 and "NASKAH=GAGAL" in r.stdout, r.stdout + r.stderr
-            sesudah = {p for d in (kitab, meta) for p in d.iterdir()}
-            assert sebelum == sesudah, [p.name for p in sebelum ^ sesudah]
-            r = jalan("cek", teks)
-            assert r.returncode == 1 and "teks TIDAK KETEMU" in r.stdout, r.stdout + r.stderr
-            assert list(kitab.glob("padat-*.bin")), "cek tidak mencapai jalur yang membuat cache padat"
-        uji("tahap dengan kutipan salah tidak membuat cache kitab", tahap_cache_kosong)
-
-        def hasil_rusak():
-            (f / "uji.pdf").write_bytes(b"%PDF")
-            rng = random.Random(154155)
-            for sidik in ("", "lama", "g" * 64, "0" * 63, "0" * 65,
-                          *["".join(rng.choices("abcdef0123456789", k=rng.randrange(1, 63))) for _ in range(6)]):
-                (f / "laporan.txt").write_text(f"NASKAH_SHA256={sidik}\n", encoding="utf8")
-                r = jalan("tahap")
-                assert "HASIL=TIDAK_DIKETAHUI" in r.stdout, r.stdout
-            sidik = sidik_naskah()
-            (f / "laporan.txt").write_text(f"NASKAH_SHA256={sidik}\n", encoding="utf8")
-            assert "HASIL=TERKINI" in jalan("tahap").stdout
-        uji("sidik laporan rusak tidak dianggap naskah berubah", hasil_rusak)
-
-        def laporan_asing():
-            jalan("tahap")
-            sidik = sidik_naskah()
-            (f / "laporan.txt").write_text(f"NASKAH_SHA256={sidik}\n", encoding="utf8")
-            for fasl in ("catatan", "0", "2-1", "1.bak"):
-                lp = f / f"laporan-fasl{fasl}.txt"
-                lp.write_text("HALAMAN=1\n", encoding="utf8")
-                r = jalan("tahap")
-                lp.unlink()
-                assert "HASIL=TERKINI" in r.stdout and "HASIL fasl" not in r.stdout, r.stdout
-                assert '--fasl ' not in r.stdout, r.stdout
-        uji("laporan asing tidak menjadi perintah fasl palsu", laporan_asing)
-
         def penanda_palsu():
             folder = f / ".rakit-penanda-palsu"
             (folder / "rakit.sementara").mkdir(parents=True)
             penting = folder / "penting.txt"
             penting.write_text("milik pemakai", encoding="utf8")
             try:
-                r = jalan("tahap")
-                assert "FOLDER_KERJA .rakit-penanda-palsu=ASING" in r.stdout, r.stdout + r.stderr
                 if os.name == "nt":
                     r = jalan("rakit", "@fromat: salah\n" + dasar)
                     assert r.returncode != 0 and "Belum dirakit" in r.stderr, r.stdout + r.stderr
@@ -260,7 +199,6 @@ def utama():
                     r = jalan("rakit", "@fromat: salah\n" + dasar)
                     assert r.returncode != 0 and "Belum dirakit" in r.stderr, r.stdout + r.stderr
                     assert penanda.is_file() and not (folder / "word").exists(), "isi yang bisa dibuang tetap, atau penandanya hilang"
-                    assert "FOLDER_KERJA .rakit-terbuka=SEMENTARA" in jalan("tahap").stdout
                 r = jalan("rakit", "@fromat: salah\n" + dasar)
                 assert not folder.exists(), r.stdout + r.stderr
             uji("folder sementara berisi berkas terbuka tetap sementara lalu dibuang putaran berikutnya", berkas_terbuka)

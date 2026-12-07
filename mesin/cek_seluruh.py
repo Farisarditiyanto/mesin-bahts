@@ -48,7 +48,7 @@ LANGKAH = {
                         "baris «takhrij8 <kunci>» tiap hadits (tidak bisa: «belum takhrij8 <kunci> <alasan>», "
                         "lalu sebut di laporan akhir)"),
     "tafsir": Langkah("surat:ayat atau surat:ayat-ayat", set, "ayat",
-                      "baca tafsirnya (`tafsir <surat:ayat>` lalu `halaman`, atau connector `tafsir`), lalu tambah baris «tafsir <surat:ayat>» tiap ayat "
+                      "baca tafsirnya (connector `tafsir` / `shamela_list_tafsirs_for_aya`, lalu `ambil`/`halaman`), lalu tambah baris «tafsir <surat:ayat>» tiap ayat "
                       "(tidak bisa: «belum tafsir <surat:ayat> <alasan>»)"),
     "khilaf": Langkah("istilah", int, "masalah khilaf («القول الأول»)",
                       f"{RISET} baru punya {{tercatat}} baris khilaf; jalankan `shamela_research_scope` sebelum "

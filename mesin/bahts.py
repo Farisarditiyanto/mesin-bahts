@@ -234,39 +234,14 @@ def jalur_ketik(nama):
     return nama.rstrip("/\\") or nama  # «"folder\"»: garis miring menelan tanda petik penutupnya
 
 
-def cek(nama, jejak=False):
+def cek(nama):
     """Periksa naskah, tulis bahannya, cetak laporannya. Kembalikan jumlah galat."""
     import olah
     f = folder_bahts(nama)
     hasil = olah.periksa(f)
     olah.tulis_bahan(hasil.bahan, olah.alamat_bahan(f))
-    olah.cetak(hasil, jalur_ketik(nama), jejak)
+    olah.cetak(hasil)
     return len(hasil.ctx.galat)
-
-
-def _tahap(nama):
-    import tahap
-    print("\n".join(tahap.baris(tahap.baca(folder_bahts(nama), jalur_ketik(nama)))))
-
-
-def angka(teks, apa):
-    """Argumen angka (maks, lebar): ditolak dengan pesan yang bisa dipahami kalau bukan bilangan bulat 1 ke atas."""
-    try:
-        n = int(teks)
-    except ValueError:
-        raise ValueError(f"{apa} harus angka, mis. 10 (yang tertulis: «{teks}»)") from None
-    if n < 1:
-        raise ValueError(f"{apa} paling kecil 1 (yang tertulis: {n})")
-    return n
-
-
-def pola(teks):
-    """Pola `katalog` (regex). Yang bukan regex sah, mis. judul berkurung «(», dicari sebagai teks biasa."""
-    try:
-        re.compile(teks)
-        return teks
-    except (re.error, OverflowError):  # OverflowError: pengulangan raksasa, mis. a{99999999999}
-        return re.escape(teks)
 
 
 def ambil(nomor):
@@ -300,8 +275,6 @@ class Bendera:
     ganda: str = ""  # pesan kalau disebut dua kali; kosong = sebutan kedua dibaca sebagai argumen biasa
 
 
-POTONGAN = Bendera("--potongan", ganda="--potongan disebut lebih dari sekali")  # frasa boleh cocok di tengah kata
-JEJAK = Bendera("--jejak", ganda="--jejak disebut lebih dari sekali")
 FASL = Bendera("--fasl", "--fasl perlu nomor #F, mis. --fasl 2", lambda x: x.startswith("--"),
                "--fasl disebut lebih dari sekali; rentang ditulis --fasl 1-2")
 
@@ -416,20 +389,14 @@ DAFTAR = (  # urutan dan judul kelompok = teks bantuan
     "Bahts (tiap bahts = satu folder berisi naskah.txt):",
     Perintah('baru <folder> "<judul>"', "buat folder bahts baru + kerangka naskah.txt; <folder> boleh bahts/<orang>/<topik>",
              lambda a: baru(a[0], a[1]), 2, 2),
-    Perintah("cek <folder> [--jejak]", "periksa naskah: tanda, ayat, dan semua bukti <<...>> ke kitab lokal;\n"
-             "--jejak: teks yang tidak ada di kitabnya dicari di kitab lain yang sudah diunduh",
-             lambda a, **k: sys.exit(1 if cek(a[0], jejak=k.get("jejak", False)) else 0),
-             1, 1, (JEJAK,)),
+    Perintah("cek <folder>", "periksa naskah: tanda, ayat, dan semua bukti <<...>> ke kitab lokal",
+             lambda a: sys.exit(1 if cek(a[0]) else 0), 1, 1),
     Perintah("bukti <folder> [baris|awal-akhir]", "untuk pemeriksa: tiap catatan kaki berbukti <<sid|juz|hal>> atau\n"
              "<<luar|berkas.pdf|hal>> (kalimat yang dibuktikan, isi catatan kaki, nama kitab/PDF, bab,\n"
              "dan teks halaman itu di sekitar kutipan) dan teks tiap ayat {Q:} persis seperti tercetak,\n"
              "juga tiap paragraf isi tanpa catatan kaki (untuk dinilai: penisbatan tanpa sumber); tiap\n"
              "baris keluaran diawali «baris n». Penunjuk saja, putusan tetap `cek`",
              perintah_bukti, 1, 2),
-    Perintah("peta <folder>", "ringkasan opsional untuk penulis dan pemeriksa, tanpa internet:\n"
-             "struktur dan jumlah kata/catatan kaki, daftar sumber dan inventaris kitab mazhab,\n"
-             "busur argumen (المقدمة ↔ الترجيح/الخلاف ↔ الخاتمة), daftar {H:…}, dan semua `terima` riset.txt",
-             lambda a: _mod("peta").cetak(folder_bahts(a[0])), 1, 1),
     Perintah("pustaka <folder>", "susun draf baris #R (المصادر والمراجع) siap tempel langsung dari `kartu` kitab berbukti\n"
              "di catatan kaki (sesuai @pustaka_gaya, tanpa gelar, urut abjad, tanpa internet), sekaligus\n"
              "menunjukkan data cetak yang cocok dan judul yang edisinya perlu dicek",
@@ -438,15 +405,6 @@ DAFTAR = (  # urutan dan judul kelompok = teks bantuan
              "ke-2, untuk bahts yang dikumpulkan bertahap per فصل (lihat `tanda`); `cek` tetap\n"
              "memeriksa seluruh naskah",
              lambda a, **k: _rakit(a[0], k.get("fasl")), 1, 1, (FASL,)),
-    Perintah("tahap <folder>", "tahap bahts sekarang dan satu langkah berikutnya: naskah (GAGAL/PERHATIAN/LOLOS), hasil\n"
-             "rakit (BELUM/TERKINI/USANG, juga tiap --fasl), rakit yang sedang jalan, folder .rakit-*\n"
-             "dan _arsip/rakit-*. Folder bahts tidak disentuh",
-             lambda a: _tahap(a[0]), 1, 1),
-    Perintah("ubah <folder> [pembanding]", "bandingkan naskah.txt sekarang dengan salinan terakhir hasil `rakit` (atau berkas\n"
-             "pembanding / git HEAD) tanpa internet: rentang baris berubah (untuk `bukti <folder> <awal-akhir>`)\n"
-             "serta bukti <<…>>, penanda, angka, dan kata syarat fikih yang hilang atau bertambah",
-             lambda a: _mod("revisi").cetak(folder_bahts(a[0]), jalur_ketik(a[0]), a[1] if len(a) > 1 else None),
-             1, 2),
     Perintah("tanda", "daftar tanda yang dipakai di naskah.txt",
              lambda a: print(tanda()), 0, 0),
     Perintah("pratinjau <folder> [halaman]", "halaman PDF hasil `rakit` jadi gambar PNG grid 2×2 di TEMP (atau 1 halaman penuh,\n"
@@ -455,22 +413,10 @@ DAFTAR = (  # urutan dan judul kelompok = teks bantuan
     "Kitab (perpustakaan Shamela lokal, dipakai semua bahts):",
     Perintah("kitab", "daftar kitab yang sudah diunduh",
              lambda a: _mod("shamela").daftar(), 0, 0),
-    Perintah('katalog "<pola>"', "cari judul/pengarang di katalog Shamela (regex)",
-             lambda a: ketemu(_mod("shamela").katalog(pola(a[0]))), 1, 1),
     Perintah("ambil <id|folder> [...]", "unduh kitab (sekali saja); nama folder bahts = semua kitab yang dirujuk naskahnya",
              ambil, 1, None),
     Perintah("kartu <id>", "data cetak kitab (untuk rujukan pertama & daftar pustaka) + bentuk bukti <<…>> kitab itu",
              lambda a: _mod("shamela").kartu(a[0]), 1, 1),
-    Perintah('cari <id|semua> "<frasa>" [--potongan]', "\n"
-             "cari frasa -> juz/halaman cetak; semua: paling banyak 40 baris, lalu jumlah kitab yang cocok.\n"
-             "Frasa dicocokkan sebagai kata utuh (huruf sambung و ف ب ل ك dan «ال» di depan kata pertama\n"
-             "boleh): «العربان» tidak cocok dengan «العرب ان». Yang hanya cocok sebagai potongan kata\n"
-             "disebut jumlahnya; --potongan: ikut ditampilkan (mis. mencari awal kata)",
-             lambda a, **k: ketemu(_mod("shamela").cari(a[0], a[1], **k)), 2, 2, (POTONGAN,)),
-    Perintah('teks <id> "<frasa>" [lebar] [maks] [--potongan]', "teks asli di sekitar frasa, untuk disalin persis",
-             lambda a, **k: ketemu(_mod("shamela").teks(a[0], a[1], *(angka(x, apa) for x, apa in zip(a[2:], ("lebar", "maks"))), **k)), 2, 4, (POTONGAN,)),
-    Perintah('bab <id> "<frasa>" [--potongan]', "rantai judul kitab/bab tempat frasa berada",
-             lambda a, **k: ketemu(_mod("shamela").bab(a[0], a[1], **k)), 2, 2, (POTONGAN,)),
     Perintah("halaman <id> <juz> <hal>", 'isi satu halaman (juz "-" untuk kitab satu jilid); <hal> boleh rentang, mis. 10-14\n'
              "(paling banyak 20 halaman sekali panggil)",
              lambda a: ketemu(halaman(*a)), 3, 3),

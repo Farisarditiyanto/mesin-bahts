@@ -314,8 +314,8 @@ def periksa(pdf, bahan):
         pesan.append(f"halaman kosong (tanpa isi) di halaman PDF ke-{', '.join(map(str, kosong))}: "
                      "buka halamannya (`pratinjau`); #H berlebih di naskah → buang, tidak ada → sebut di laporan akhir.")
     if meluap:
-        pesan.append(f"teks atau rumus meluap ke tepi kertas di halaman PDF ke-{', '.join(map(str, meluap))}: "
-                     "periksa tata letak (tabel #J, rumus #E, atau tautan panjang) dengan `pratinjau`.")
+        pesan.append(f"teks meluap ke tepi kertas di halaman PDF ke-{', '.join(map(str, meluap))}: "
+                     "periksa tata letak (tabel #J atau tautan panjang) dengan `pratinjau`.")
     if sisa:
         pesan.append(f"halaman sisa di المصادر/الفهارس (kurang dari {SISA_KATA} kata atau paling banyak {SISA_BARIS} baris "
                      f"lanjutan tabel atau daftar halaman sebelumnya) di halaman PDF ke-{', '.join(map(str, sisa))}: lihat lewat `pratinjau`; فهرس الموضوعات "

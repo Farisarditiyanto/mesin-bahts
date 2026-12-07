@@ -40,31 +40,11 @@ if not any(b.startswith("الحمد لله، نحمده") for b in out.split("\n
     gagal.append("halaman 11223 - 3: «الحمد لله، نحمده» tidak mulai di baris sendiri (tersambung ke «﷽»)")
 
 for a in (["halaman", "11223", "-", "3", "4"],
-          ["katalog", "القضاء والقدر", "--mazhab", "hanbali"],
-          ["cari", "11223", "الحمد", "--kitab", "2348"],
-          ["kartu", "11223", "2348"],
-          ["teks", "11223", "الحمد", "100", "2", "9"]):
+          ["kartu", "11223", "2348"]):
     kode, out, err = jalankan(*a)
     if kode != 1 or out.strip() or "berlebih" not in err:
         gagal.append(f"{' '.join(a)}: harus ditolak (kode 1, tanpa hasil); kode {kode}, keluaran {out[:80]!r}, galat {err[:80]!r}")
 
-# `cari`/`teks`/`bab` mencocokkan kata utuh: «العربان» tidak cocok dengan «في العرب انهم» (1082 ج3 ص280). Di uji pakai ±70% hasil
-# `cari` di kitab besar menyeberang batas kata seperti itu dan agent membacanya sia-sia. Yang menyeberang disebut jumlahnya
-# dan tetap bisa dilihat dengan --potongan; huruf sambung («فبيع») dan «ال» di depan kata pertama tetap cocok.
-for a, harus, jangan in ((["cari", "1082", "العربان"], ["ج5 ص40", "ج5 ص41", "1 tempat lain", "--potongan"], ["ص280"]),
-                         (["teks", "1082", "العربان", "80", "5"], ["ج5 ص40", "ج5 ص41", "1 tempat lain"], ["ص280"]),
-                         (["bab", "1082", "العربان"], ["ج5 ص40"], ["ص280"]),
-                         (["cari", "1082", "العربان", "--potongan"], ["ج3 ص280", "ج5 ص40", "ج5 ص41"], ["tempat lain"]),
-                         (["cari", "1082", "بيع العربان"], ["ج5 ص41"], []),
-                         # batas kata di dalam frasa: «الحديثان» bukan «وفي الحديث ان الشيطان» (ج1 ص192): 17 kata utuh,
-                         # 131 potongan («الحديث انه», «الحديث ان»)
-                         (["cari", "1082", "الحديثان"], ["ج1 ص268", "dari 17 tempat", "131 tempat lain"], ["ص192"]),
-                         (["cari", "1082", "عربان"], ["ج5 ص40", "ج5 ص41"], ["ص280"]),
-                         (["cari", "semua", "العربان"], ["[1082] ج5 ص40"], ["[1082] ج3 ص280"])):
-    kode, out, err = jalankan(*a)
-    salah = [h for h in harus if h not in out] + [f"ada {j}" for j in jangan if j in out]
-    if kode or salah:
-        gagal.append(f"{' '.join(a)}: kode {kode}, {salah}; keluaran {out[:300]!r} {err[-200:]!r}")
 # `kartu`: data cetak disalin apa adanya ke catatan kaki, jadi gelar di awal nama muhaqqiq dibuang («إلغاء الألقاب»،
 # أبو سليمان ص175-176); «الشيخ» di tengah nama adalah bagian nama («يوسف الشيخ محمد البقاعي», 11825)
 for sid, harus, jangan in (("2348", "تعليق وتحقيق: ماهر ياسين الفحل", "الدكتور ماهر"),
@@ -97,14 +77,9 @@ for sid in kitab_ci():
         gagal.append(f"kartu {sid}: halaman {juz}/{hal} dari baris bukti tidak terbaca")
     if "berjilid" in cek_bukti(f"<<{sid}|{juz}|{hal}>>"):
         gagal.append(f"kartu {sid}: juz «{juz}» dari baris bukti ditolak `cek`: {bukti!r}")
-kode, out, err = jalankan("kartu", "11223", "--potongan")
+kode, out, err = jalankan("kartu", "11223", "--salah")
 if kode != 1 or "berlebih" not in err:
-    gagal.append(f"kartu 11223 --potongan: harus ditolak (bendera hanya untuk cari/teks/bab); kode {kode}, galat {err[:80]!r}")
-for a in (["cari", "1082", "العربان", "--potongan", "--potongan"],
-          ["teks", "1082", "العربان", "--potongan", "--potongan"]):
-    kode, out, err = jalankan(*a)
-    if kode != 1 or "disebut lebih dari sekali" not in err:
-        gagal.append(f"{' '.join(a)}: bendera kembar harus ditolak dengan pesan ganda; kode {kode}, galat {err[:120]!r}")
+    gagal.append(f"kartu 11223 --salah: harus ditolak; kode {kode}, galat {err[:80]!r}")
 if os.name == "nt":
     # Nama huruf di daftar huruf Windows bisa berbentuk PostScript tanpa spasi («NotoNaskhArabic-Regular (TrueType)»):
     # profil «Noto Naskh Arabic» tetap terbaca terpasang. Daftarnya ditiru (runner tanpa huruf itu), periksa sungguhan
@@ -138,7 +113,7 @@ dasar_contoh = (REPO / "contoh" / "naskah.txt").read_text(encoding="utf8")
 (uji_cli / "naskah.txt").write_text(dasar_contoh, encoding="utf8")
 (uji_cli / "riset.txt").write_text("tafsir 1:2\ncari توحيد الربوبية\n", encoding="utf8")
 
-for cmd_salah in (["cek", "--salah"], ["cek", "--salah", "uji-cli"], ["tahap", "--salah"],
+for cmd_salah in (["cek", "--salah"], ["cek", "--salah", "uji-cli"],
                   ["rakit", "uji-cli", "--fasl", "--fasl"], ["rakit", "uji-cli", "--fasl", "1", "--fasl", "2"]):
     kode, out, err = jalankan(*cmd_salah)
     if kode != 1 or out.strip() or "Traceback" in err:

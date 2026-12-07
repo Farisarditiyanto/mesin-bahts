@@ -123,7 +123,7 @@ def ayat_sama(spec, antara, rujukan):
                 continue
             if hasil == "seri":
                 return (f"ayat di kitab sama miripnya dengan {{Q:{x}}} dan {{Q:{saingan}}}: pastikan sendiri ayatnya "
-                        "(`scan`), lalu nomornya ke mushaf")
+                        "di scan cetakan, lalu nomornya ke mushaf")
             return SALAH_KETIK.format(x) if ketik else True
     if kalah:
         return False
@@ -197,7 +197,7 @@ def pesan_tercetak(hasil, spec, kitab):
 
 
 SALAH_KETIK = ("ayat di kitab tidak sama dengan ayat mushaf mana pun (salah ketik?), paling mirip dengan {{Q:{0}}}: "
-               "pastikan sendiri ayatnya (`scan`), lalu nomornya ke mushaf")
+               "pastikan sendiri ayatnya di scan cetakan, lalu nomornya ke mushaf")
 
 
 def _salah_ketik(a, b):

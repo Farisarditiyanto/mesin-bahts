@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """`pratinjau <folder> [halaman]`: halaman PDF hasil `rakit` yang terakhir (seluruh naskah atau potongan --fasl) jadi
 gambar PNG di folder baru di TEMP: grid 2×2 (urut kanan-ke-kiri), atau satu halaman penuh kalau satu nomor diminta.
-Untuk pemeriksa langkah 5 menilai tata letak (sampul, tepi, tabel #J, gambar #G, rumus #E, halaman hampir kosong)."""
+Untuk pemeriksa langkah 5 menilai tata letak (sampul, tepi, tabel #J, gambar #G, halaman hampir kosong)."""
 import contextlib, re, shutil, sys, tempfile, time
 from pathlib import Path
 
-import tahap
+import produk
 from dasar import perintah
 
 TEPI = 24  # pt: bingkai luar dan celah antarhalaman di grid
@@ -58,13 +58,25 @@ def _halaman(rentang, total):
     return list(range(a - 1, z))
 
 
+def _pdf_terakhir(folder, berkas):
+    """Path PDF hasil `rakit` yang terakhir (seluruh naskah atau potongan --fasl), tanpa menjalankan `cek`."""
+    folder = Path(folder)
+    calon = [(folder / produk.laporan(), folder / produk.pdf(berkas))]
+    for fasl, lap in produk.potongan(folder):
+        baris = lap.read_text(encoding="utf8", errors="replace").splitlines()
+        label = produk.label_potongan(baris, fasl)
+        calon.append((lap, None if label is None else folder / produk.pdf(produk.nama_potongan(berkas, label, fasl))))
+    ada = [(lap, pdf) for lap, pdf in calon if lap.is_file()]
+    return max(ada, key=lambda x: x[0].stat().st_mtime)[1] if ada else calon[0][1]
+
+
 def render(folder, jalur, rentang=None):
     """Cetak satu baris «<isi>: <jalur PNG>» per gambar."""
     try:
         import pymupdf
     except ImportError:
         sys.exit(f"`pratinjau` butuh pustaka pymupdf: jalankan `{perintah('periksa')}`")
-    pdf = tahap.pdf_terakhir(folder, _berkas(folder))
+    pdf = _pdf_terakhir(folder, _berkas(folder))
     if pdf is None or not pdf.is_file():
         sys.exit(f"PDF hasil rakit belum ada di folder ini: jalankan `{perintah(f'rakit "{jalur}"')}` dulu")
     awalan = f"bahts-pratinjau-{folder.name}__"
