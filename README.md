@@ -71,6 +71,7 @@ Computer requirements and how to fix them are in one place: `python mesin/bahts.
 - Not for papers in a language other than Arabic: page layout, references and الفهارس follow the guidelines for Arabic-language bahts ([Page standard](#page-standard)).
 - Not a word processor: content is changed through `naskah.txt`, not through the `.docx`.
 - Without Windows + Microsoft Word there is no Word or PDF output, and no Word substitute is used.
+- Older manuscripts that rely on features removed in `v15.0.0` (`#D` diagrams, `#E` LaTeX math, tahqiq markers, Waqfeya, or extra layout variants) can still be built with release [`v14.3.0`](https://github.com/Farisarditiyanto/mesin-bahts/releases/tag/v14.3.0).
 
 ## How it works
 
@@ -111,7 +112,7 @@ Every command = `python mesin/bahts.py <perintah>`. Full list with arguments: `p
 - The lecturer asks for another layout: see `dok/pengaturan-bahts.md` «Sebelum tiap bahts» (`@format`, `@templat`, `@sampul`, `@spasi`, `@catatan_kaki`). In the user's folder do not change files in `mesin/`; a new profile in `mesin/format.json` is a change to the machine.
 - Digits: the campus rules and the lecturer's notes do not name the kind of digits. The campus's official examples use ٠١٢٣ for page numbers, footnotes, references, years, verse numbers and فهرس: «[دليل إعداد وكتابة الرسائل العلمية](https://units.imamu.edu.sa/shis/sij/FilesLibrary/Documents/Guide%20to%20preparing%20and%20writing%20scientific%20theses.pdf)» (جامعة الإمام, second edition) and «[مجلة العلوم الشرعية](https://journals.imamu.edu.sa/index.php/jis)». So the PDF prints ٠١٢٣ in all those places, whatever digits are typed in the manuscript. Links and DOIs (`https://…`, `www.…`, `doi.org/…`, `10.xxxx/…`) are printed left-to-right as they are.
 - The lecturer asks for 0123 → `@angka: latin`. Only the verse numbers in footnotes → `@angka_ayat: latin`.
-- Latin letters inside Arabic text: neither source gives a size for them. The 1442 rules name only the Arabic typeface; the campus's [2022 guide](https://units.imamu.edu.sa/deanships/GRADUATE/circulations/Documents/Law3A.pdf) sets theses written in English in Times New Roman 14 (footnotes 12) against Sakkal Majalla 16 (footnotes 12) for Arabic ones. The machine's own choice: Latin words are printed in Times New Roman at the profile's `latin` size relative to the body, rounded up (`imam`: body 18 → 12, footnotes 14 → 10), because at the same size the Latin glyphs of Traditional Arabic are wide and look much larger than its Arabic letters.
+- Latin letters inside Arabic text: neither source gives a size for them. The 1442 rules name only the Arabic typeface; the campus's [2022 guide](https://units.imamu.edu.sa/deanships/GRADUATE/circulations/Documents/Law3A.pdf) sets theses written in English in Times New Roman 14 (footnotes 12) against Sakkal Majalla 16 (footnotes 12) for Arabic ones. The machine's own choice: Latin words are printed in Times New Roman at the profile's `latin` size relative to the body, rounded up (`imam_ayat16`: body 18 → 12, footnotes 14 → 10), because at the same size the Latin glyphs of Traditional Arabic are wide and look much larger than its Arabic letters.
 
 ## Repository
 
@@ -136,7 +137,7 @@ Every command = `python mesin/bahts.py <perintah>`. Full list with arguments: `p
 | `.mcp.json`, `opencode.json` | connector list (`opencode.json` = the copy for OpenCode) |
 | `.ruff.toml`, `ty.toml` | bug linter (`ruff`) and static type checker (`ty`, `win32` + `linux`) configuration |
 | `dok/` | [`pemakai-baru.md`](dok/pemakai-baru.md), [`pengaturan-bahts.md`](dok/pengaturan-bahts.md), [`riset-alat.md`](dok/riset-alat.md), [`pemeriksaan.md`](dok/pemeriksaan.md), [`penulisan-sumber.md`](dok/penulisan-sumber.md), [`tanda.md`](dok/tanda.md), [`mutamad.md`](dok/mutamad.md), [`standar.svg`](dok/standar.svg) |
-| `.github/` | `uji_*.py`, [`bantu.py`](.github/bantu.py), [`workflows/tes.yml`](.github/workflows/tes.yml), [`workflows/rilis.yml`](.github/workflows/rilis.yml), [`uji_word_startup.ps1`](.github/uji_word_startup.ps1) |
+| `.github/` | `uji_*.py`, [`uji_dasar.py`](.github/uji_dasar.py), [`bantu.py`](.github/bantu.py), [`workflows/tes.yml`](.github/workflows/tes.yml), [`workflows/rilis.yml`](.github/workflows/rilis.yml), [`uji_word_startup.ps1`](.github/uji_word_startup.ps1) |
 | `kitab/`, `bahts/`, `sampul_saya.txt`, `keluaran_saya.txt` | user data on their computer, not in git |
 
 ### Changing the machine
