@@ -10,9 +10,8 @@ from rapidfuzz import fuzz
 import gelar
 import norma
 import shamela
-import waqfeya
 from cek_rujukan import bentuk_judul, judul_di_baris
-from dasar import ANGKA_LATIN, WAQFEYA_BUKTI
+from dasar import ANGKA_LATIN
 from olah import adalah_mushaf, kunci_urut, periksa
 
 _BIDANG = (
@@ -188,16 +187,13 @@ def format_baris(info_kartu, gaya="judul"):
 
 
 def _buku(penunjuk):
-    shamela_id, waqfeya_id = set(), set()
+    shamela_id = set()
     for p in penunjuk:
         for bukti in p.get("bukti", ()):
-            if m := WAQFEYA_BUKTI.fullmatch(bukti):
-                waqfeya_id.add(m[1])
-            else:
-                sid = bukti.split("|", 1)[0].strip()
-                if sid.isdecimal():
-                    shamela_id.add(int(sid))
-    return sorted(shamela_id), sorted(waqfeya_id)
+            sid = bukti.split("|", 1)[0].strip()
+            if sid.isdecimal():
+                shamela_id.add(int(sid))
+    return sorted(shamela_id)
 
 
 # Kata yang tidak membedakan nama orang (muhaqqiq); angka dinilai terpisah (`_tahun`).
@@ -356,7 +352,7 @@ def cetak(folder):
     """Cetak blok #R yang bisa ditempel, lalu petunjuk per kitab untuk mencocokkannya dengan daftar saat ini."""
     ctx = periksa(folder).ctx
     gaya = ctx.meta.get("pustaka_gaya", "judul")
-    sids, wids = _buku(ctx.penunjuk)
+    sids = _buku(ctx.penunjuk)
     baris_r = {n: teks for n, teks in ctx.pustaka_baris if not adalah_mushaf(teks)}
     draf, sid_cocok, catatan, terlihat = [], {}, {}, set()
     for sid in sids:
@@ -383,18 +379,6 @@ def cetak(folder):
             catatan[sid] = f"judul ditemukan, edisi perlu dicek di #R baris {_daftar(beda)} ({rinci})"
         else:
             catatan[sid] = "judul belum ditemukan di #R"
-    for wid in wids:
-        if not waqfeya.ada(wid):
-            catatan[wid] = "scan belum diunduh"
-            continue
-        d = waqfeya.data(wid)
-        calon = {n for n, teks in baris_r.items() if waqfeya.judul_disebut(wid, teks)}
-        terlihat.update(calon)
-        catatan[wid] = f"salin data cetak dari scan: kartu {wid}"
-        if calon:
-            catatan[wid] += " (judul ditemukan di #R baris " + ", ".join(map(str, sorted(calon))) + ")"
-        draf.append(format_baris(dict(judul=d["judul"], pengarang=d["pengarang"] or "", wafat="", muhaqqiq="",
-                                      penerbit=None, cetakan=None, tahun=None), gaya=gaya))
     if draf or ctx.ayat_idx:
         print("Draf kitab berbukti. Periksa data cetak dan gabungkan dengan rujukan lain di #R.")
         print("#R المصادر والمراجع")

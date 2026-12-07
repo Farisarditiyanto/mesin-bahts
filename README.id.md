@@ -124,16 +124,10 @@ Semua perintah = `python mesin/bahts.py <perintah>`. Daftar lengkap dan argumenn
 | `mesin/olah.py`, `naskah.py`, `cek_*.py`, dan modul pembantunya | `cek` (invarian arsitektur dijaga `.github/uji_arsitektur.py`) |
 | `mesin/quran_hafs_v22.json`, `nama_surah.json` | teks mushaf dan nama surat |
 | `mesin/shamela.py` | unduh kitab, katalog, `cari`, `teks`, `bab`, `halaman` |
-| `mesin/turath.py` | klien turath.io: `temukan`, `scan` |
 | `mesin/jaringan.py` | transport layanan luar, pengalihan aman, jatah, dan unduhan utuh |
-| `mesin/hadits.py`, `dirasat.py` | penunjuk takhrij, penelitian terdahulu dan verifikasi DOI/retraksi (`dirasat-cek`) |
 | `mesin/pustaka.py` | penyusun draf `#R` dari kitab berbukti (`pustaka`) |
-| `mesin/waqfeya.py` | kitab Waqfeya: katalog, `ambil w…`, OCR, potongan scan (PDF/PNG) |
-| `mesin/layanan.py` | `tafsir`, `takhrij`, `rawi`, dan `akar` tanpa internet (tabel layanan Shamela di `kitab/_meta`) |
-| `mesin/diagram.py`, `proses.py` | diagram Mermaid jadi PNG (`diagram`) dan pelari proses perender luar aman tanpa proses yatim |
-| `mesin/sisipan/` | sisipan berdata `#D` bergaya kitab cetak lama (قياس، خلاف، مواريث، رحلة، تقطيع، تصريف, …) jadi PNG 300 DPI lewat `puppeteer-core` |
 | `mesin/rumus.py` | pengurai rumus LaTeX (`#E` / `{E:…}`) menjadi persamaan OMML Word asli, tanpa TeX |
-| `mesin/peta.py`, `edisi.py`, `revisi.py`, `rujukan_ulang.py` | peta naskah offline (`peta`), pembanding edisi lintas katalog (`edisi`), diff revisi (`ubah`), dan rujukan lengkap per halaman (`@rujukan_ulang: halaman`) |
+| `mesin/peta.py`, `revisi.py`, `rujukan_ulang.py` | peta naskah offline (`peta`), diff revisi (`ubah`), dan rujukan lengkap per halaman (`@rujukan_ulang: halaman`) |
 | `mesin/pratinjau.py` | halaman PDF jadi gambar grid PNG 2×2 di TEMP (`pratinjau`) |
 | `mesin/tahap.py`, `rakit.py`, `produk.py` | keadaan bahts; alur `rakit` sisi Python (kunci, folder `.rakit-*`, pemasangan hasil); nama berkas hasil dan baris laporannya |
 | `mesin/rakit.ps1`, `word.ps1`, `teks_pdf.py` | perakit Word/PDF, identitas proses Word miliknya, dan teks PDF |

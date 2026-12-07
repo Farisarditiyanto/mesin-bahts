@@ -3,5 +3,3 @@ pypdf
 fonttools
 rapidfuzz
 pymupdf
-libqutrub==1.2.4.1
-pyarud==2.0.0

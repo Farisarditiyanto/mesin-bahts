@@ -371,59 +371,6 @@ def utama():
                 assert r.returncode != 0 and "menimpa bahan sumber" in r.stdout + r.stderr, r.stdout + r.stderr
                 assert all(p.read_bytes() == isi for p, isi in awal.items()), "Bahan pemakai berubah"
 
-        def pdf_utuh():
-            import dirasat, io
-            from pypdf import PdfWriter
-            w = PdfWriter(); w.add_blank_page(width=100, height=100)
-            buf = io.BytesIO(); w.write(buf)
-            isi = buf.getvalue()
-            f = akar / "uji-unduh"
-            f.mkdir()
-            tujuan = f / "W123.pdf"
-            tulis = Path.write_bytes
-            def putus(p, data):
-                tulis(p, data[:8])
-                raise OSError("injeksi disk penuh")
-            # metadata OpenAlex: salinan PDF tersimpan, dan kunci ada, jadi yang diunduh salinan itu
-            meta = json.dumps({"id": "https://openalex.org/W123", "has_content": {"pdf": True}}).encode()
-
-            def jawab(data):
-                return lambda url, *a: io.BytesIO(meta if "api.openalex.org" in url else data)
-            with patch.object(dirasat, "_kunci", return_value="KUNCI-UJI"):
-                for data, gagal in ((b"%PDF-1.7\nterpotong", True), (isi, True), (isi, False)):
-                    with patch.object(dirasat, "_buka", side_effect=jawab(data)):
-                        try:
-                            if data == isi and gagal:
-                                with patch.object(Path, "write_bytes", putus): dirasat.pdf("W123", f)
-                            else:
-                                dirasat.pdf("W123", f)
-                        except (OSError, SystemExit):
-                            assert gagal, "PDF sah ditolak"
-                        else:
-                            assert not gagal, "PDF rusak/penulisan terputus dianggap berhasil"
-                    assert tujuan.exists() != gagal
-                    assert not list(f.glob("*.part")), "Sisa unduhan tidak dibersihkan"
-                assert tujuan.read_bytes() == isi
-                with patch.object(dirasat, "_buka", side_effect=AssertionError("PDF sah diunduh lagi")):
-                    dirasat.pdf("W123", f)
-                tujuan.write_bytes(b"%PDF-lama-terpotong")
-                with patch.object(dirasat, "_buka", side_effect=jawab(b"%PDF-baru-terpotong")):
-                    try:
-                        dirasat.pdf("W123", f)
-                    except SystemExit:
-                        pass
-                    else:
-                        raise AssertionError("PDF rusak dianggap selesai")
-                assert tujuan.read_bytes() == b"%PDF-lama-terpotong", "Kegagalan unduh mengganti berkas lama"
-                with patch.object(dirasat, "_buka", side_effect=jawab(isi)):
-                    dirasat.pdf("W123", f)
-                assert tujuan.read_bytes() == isi, "PDF lama yang rusak tidak dipulihkan"
-                # Revisi kedua terpotong: pypdf masih bisa membaca revisi pertama, tetapi unduhannya belum selesai.
-                tujuan.write_bytes(isi + b"\n9 0 obj\n<<" + b"0" * 2048)
-                with patch.object(dirasat, "_buka", side_effect=jawab(isi)):
-                    dirasat.pdf("W123", f)
-                assert tujuan.read_bytes() == isi, "PDF terpotong sesudah revisi lama dianggap utuh"
-
         def katalog_pola():
             # pola bertanda regex yang bukan regex sah (kurung tak berpasangan, pengulangan raksasa) dicocokkan sebagai teks
             r = jalan(akar, "katalog", "(رياض")
@@ -432,7 +379,7 @@ def utama():
             assert "TIDAK KETEMU di katalog" in r.stdout and "Traceback" not in r.stderr, r.stdout + r.stderr
 
         def konsumen_katalog():
-            import contextlib, io, jaringan, shamela, turath
+            import contextlib, io, jaringan, shamela
             rows = [{"shamela_id": 99001, "book_id": 777, "category_id": 7, "title_ar": "كتاب تجريبي",
                      "main_author_name_ar": "مؤلف", "category_name_ar": "قسم", "has_multi_part": False},
                     {"shamela_id": 99002, "has_multi_part": True}]
@@ -442,34 +389,10 @@ def utama():
             def ambil(url, tujuan, buka):
                 unduh.append(url)
                 tujuan.write_bytes(b"uji unduh")
-            jawaban = {"count": 2, "data": [{"book_id": sid, "snip": "نص البحث",
-                "meta": json.dumps({"vol": 1, "page": 9, "book_name": "كتاب", "author_name": "مؤلف"})}
-                for sid in (99001, 99002)]}
             out = io.StringIO()
             with patch.object(shamela, "isi_katalog", return_value=rows), contextlib.redirect_stdout(out):
                 with patch.object(shamela, "_ls", side_effect=ls), patch.object(jaringan, "unduh", side_effect=ambil), patch.object(shamela, "padat_kitab"):
                     shamela.ambil_satu(99001)
-                with patch.object(jaringan, "buka", side_effect=lambda *a: io.StringIO(json.dumps(jawaban))):
-                    assert turath.temukan("نص البحث") == 2
-                # Regresi: jawaban HTML/JSON rusak turath.io dan HF _ls gagal bersih tanpa Traceback/salah pakai
-                for buruk in (b"<html>err</html>", b"{}"):
-                    try:
-                        with patch.object(jaringan, "buka", side_effect=lambda *a, b=buruk: io.BytesIO(b)):
-                            turath.temukan("نص البحث")
-                    except SystemExit as e:
-                        assert "bukan data yang dikenal mesin" in str(e), str(e)
-                    else:
-                        raise AssertionError(f"turath.temukan harus menolak {buruk!r}")
-                class Resp(io.BytesIO):
-                    headers = {}
-                for buruk in (b"<html>err</html>", b"\x1f\x8b\x00\x00rusak"):
-                    try:
-                        with patch.object(jaringan, "buka", side_effect=lambda *a, b=buruk, **kw: Resp(b)):
-                            turath._turath_buku(11223)
-                    except SystemExit as e:
-                        assert "bukan data yang dikenal mesin" in str(e), str(e)
-                    else:
-                        raise AssertionError(f"turath._turath_buku harus menolak {buruk!r}")
                 shamela._ls.cache_clear()
                 try:
                     with patch.object(jaringan, "buka", side_effect=lambda *a: io.BytesIO(b"<html>err</html>")):
@@ -480,44 +403,6 @@ def utama():
                     raise AssertionError("shamela._ls harus menolak HTML sebagai ConnectionError")
                 shamela._ls.cache_clear()
             assert len(unduh) == 3 and all("/07__" in u and "/777__" in u for u in unduh), unduh
-            assert "ج- ص9" in out.getvalue() and "ج1 ص9" in out.getvalue(), out.getvalue()
-
-        def temukan_saring():
-            import contextlib, io, jaringan, shamela, turath, urllib.parse
-            rows = [{"shamela_id": 99001, "has_multi_part": False}, {"shamela_id": 8370, "has_multi_part": True}]
-            jawaban = {"count": 45, "data": [{"book_id": 99001, "snip": "نص", "meta": json.dumps(
-                {"vol": 1, "page": 9, "book_name": "كتاب", "author_name": "مؤلف"})}] * 20}
-            alamat = []
-            def buka(url, *a):
-                alamat.append(urllib.parse.parse_qs(urllib.parse.urlsplit(url).query))
-                return io.StringIO(json.dumps(jawaban))
-            out = io.StringIO()
-            with patch.object(shamela, "isi_katalog", return_value=rows), patch.object(jaringan, "buka", side_effect=buka), contextlib.redirect_stdout(out):
-                assert turath.temukan("نص البحث", 20, ["hanafi", "hanbali"], [], 2) == 45
-                assert turath.temukan("نص البحث", 5, [], ["8370"]) == 45
-                turath.temukan("نص البحث")
-            assert alamat[0]["cat"] == ["14,17"] and alamat[0]["page"] == ["2"], alamat
-            assert alamat[1]["book"] == ["8370"] and "cat" not in alamat[1], alamat
-            assert "cat" not in alamat[2] and "book" not in alamat[2], alamat
-            keluar = out.getvalue()
-            assert "45 tempat cocok di fikih hanafi, hanbali" in keluar and "21-40 dari 45" in keluar and "--halaman 3" in keluar, keluar
-            assert "1-5 dari 45" in keluar and "45 tempat cocok di kitab 8370" in keluar and "45 tempat cocok di seluruh Shamela" in keluar, keluar
-            assert "hasil berikutnya: naikkan maks" in keluar, "maks kecil + --halaman melompati hasil"
-            jawaban["data"] = []
-            out = io.StringIO()
-            with patch.object(shamela, "isi_katalog", return_value=rows), patch.object(jaringan, "buka", side_effect=buka), contextlib.redirect_stdout(out):
-                assert turath.temukan("نص البحث", 20, [], [], 9) == 0
-            assert "Halaman 9 melewati akhir hasil: 45" in out.getvalue(), out.getvalue()
-            with patch.object(shamela, "isi_katalog", return_value=rows), patch.object(
-                    jaringan, "buka", side_effect=AssertionError("saringan salah tidak boleh sampai ke turath")):
-                for salah, kata in ((dict(mazhab=["zahiri"]), "zahiri"), (dict(mazhab=["hanafi"], kitab=["8370"]), "salah satu"),
-                                    (dict(kitab=["5"]), "katalog")):
-                    try:
-                        turath.temukan("نص البحث", **salah)
-                    except ValueError as e:
-                        assert kata in str(e), e
-                    else:
-                        raise AssertionError(f"harus ditolak: {salah}")
 
         uji("cache mengikuti perubahan isi meski ukuran dan mtime sama", cache_usang)
         uji("indeks mengikuti isi/offset baru meski ukuran dan mtime sama", indeks_usang)
@@ -526,10 +411,8 @@ def utama():
         uji("angka dan ayat terikat halaman, batas kata, dan bagian kitab", angka_ayat_sehalaman)
         uji("nomor takhrij dipasangkan ke kitabnya walau halaman sama", takhrij_per_kitab)
         uji("templat/PDF sumber tidak ditimpa hasil rakit", bahan_terlindungi)
-        uji("PDF rusak dan penulisan putus tidak meninggalkan hasil", pdf_utuh)
         uji("katalog: pola bertanda regex yang tidak sah dicari sebagai teks", katalog_pola)
-        uji("temukan: saringan mazhab, kitab, dan halaman sampai ke turath", temukan_saring)
-        uji("ambil/temukan memakai metadata judul dan jilid yang benar", konsumen_katalog)
+        uji("ambil memakai metadata judul dan jilid yang benar", konsumen_katalog)
 
         def rakit_ringkas():
             folder = akar / "a" / "ringkas"

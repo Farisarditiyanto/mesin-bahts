@@ -158,9 +158,6 @@ ELIPSIS = re.compile(f"{DIPOTONG.pattern}|{AYAT_DI_KUTIPAN.pattern}")  # pemisah
 AYAT_KITAB = re.compile(r"﴿[^﴾]*﴾|\{[^{}]*\}")  # ayat bertanda di teks kitab Shamela
 RUJUKAN_AYAT = re.compile(r"\[(?=[^\[\]\n¬]{1,50}\])[^\[\]\n¬]*[ء-ي][^\[\]\n¬]*[0-9٠-٩][^\[\]\n¬]*\]")  # «[التكوير:٢٨]», «[آل عمران ١٥٢]»
 LUAR = "luar"  # <<luar>>: sumbernya bukan kitab Shamela (jurnal, PDF penelitian, kamus); tidak bisa dicek mesin
-WAQFEYA_ID = re.compile(r"w[0-9a-f]{8}")  # nomor kitab Waqfeya (w + 8 heksadesimal)
-WAQFEYA = re.compile(r"[wW][0-9a-zA-Z]*\|")  # bukti kitab Waqfeya <<w…|…>> (bentuknya diperiksa WAQFEYA_BUKTI)
-WAQFEYA_BUKTI = re.compile(rf"({WAQFEYA_ID.pattern})\|(\d+)\|(\d+(?:-\d+)?)")  # <<w…|berkas|hal PDF>>
 TIDAK_KETEMU = "teks TIDAK KETEMU di kitab {}"
 RENTANG_MAKS = 50  # halaman paling banyak satu bukti (dan satu rentang tercetak)
 HALAMAN_MAKS = 20  # halaman paling banyak sekali panggil `halaman` dan `takhrij`
@@ -187,9 +184,7 @@ def angka(x):
 
 def versi_beda():
     """{nama pustaka (huruf kecil): (versi yang dipatok, versi terpasang)} untuk tiap pustaka yang dipatok «==» di
-    requirements.txt tetapi terpasang versi lain. Pustaka yang belum terpasang tidak disebut (find_spec di `periksa` dan
-    `sisipan.impor` sudah menyebutnya). Python bersama bisa ter-upgrade oleh alat lain tanpa kabar (pyarud 1.0.0 -> 2.0.0
-    membuang TAFEELA_VARIATION_MAP), jadi patokan dibaca dari requirements.txt, bukan disalin ke sini."""
+    requirements.txt tetapi terpasang versi lain."""
     from importlib import metadata
     berkas = HERE.parent / "requirements.txt"
     if not berkas.is_file():
@@ -210,7 +205,7 @@ def versi_beda():
 
 def perintah(argumen):
     """Perintah mesin yang bisa ditempel apa adanya: jalur lengkap kalau dijalankan dari folder lain, Python yang sedang dipakai.
-    Semua pesan yang menyuruh menjalankan perintah memakai ini (bahts, shamela, olah, dirasat)."""
+    Semua pesan yang menyuruh menjalankan perintah memakai ini (bahts, shamela, olah)."""
     return f"{_awal_perintah()} {argumen}".rstrip()
 
 

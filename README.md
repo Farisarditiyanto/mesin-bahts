@@ -126,16 +126,10 @@ Every command = `python mesin/bahts.py <perintah>`. Full list with arguments: `p
 | `mesin/olah.py`, `naskah.py`, `cek_*.py`, and their helper modules | `cek` (architecture invariants enforced by `.github/uji_arsitektur.py`) |
 | `mesin/quran_hafs_v22.json`, `nama_surah.json` | mushaf text and surah names |
 | `mesin/shamela.py` | book download, catalogue, `cari`, `teks`, `bab`, `halaman` |
-| `mesin/turath.py` | turath.io client: `temukan`, `scan` |
 | `mesin/jaringan.py` | transport for outside services, safe redirects, rate limits, and complete downloads |
-| `mesin/hadits.py`, `dirasat.py` | takhrij pointers, previous studies and DOI/retraction verification (`dirasat-cek`) |
 | `mesin/pustaka.py` | `#R` bibliography draft generator from cited books (`pustaka`) |
-| `mesin/waqfeya.py` | Waqfeya books: catalogue, `ambil w…`, OCR, scan cut-outs (PDF/PNG) |
-| `mesin/layanan.py` | `tafsir`, `takhrij`, `rawi`, and `akar` without internet (Shamela service tables in `kitab/_meta`) |
-| `mesin/diagram.py`, `proses.py` | Mermaid diagrams to PNG (`diagram`) and process-tree safe external renderer runner |
-| `mesin/sisipan/` | data-driven `#D` classical figures (قياس، خلاف، مواريث، رحلة، تقطيع، تصريف, …) rendered to 300 DPI PNG via `puppeteer-core` |
 | `mesin/rumus.py` | LaTeX math parser (`#E` / `{E:…}`) to native Word OMML equations, without TeX |
-| `mesin/peta.py`, `edisi.py`, `revisi.py`, `rujukan_ulang.py` | offline manuscript map (`peta`), cross-catalogue edition matcher (`edisi`), revision diff (`ubah`), and per-page full references (`@rujukan_ulang: halaman`) |
+| `mesin/peta.py`, `revisi.py`, `rujukan_ulang.py` | offline manuscript map (`peta`), revision diff (`ubah`), and per-page full references (`@rujukan_ulang: halaman`) |
 | `mesin/pratinjau.py` | PDF pages to 2×2 PNG visual grids in TEMP (`pratinjau`) |
 | `mesin/tahap.py`, `rakit.py`, `produk.py` | state of a bahts; the Python side of `rakit` (lock, `.rakit-*` folders, installing the results); result file names and report lines |
 | `mesin/rakit.ps1`, `word.ps1`, `teks_pdf.py` | Word/PDF builder, the identity of its own Word process, and PDF text |

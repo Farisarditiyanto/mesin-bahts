@@ -9,12 +9,12 @@ import rumus
 import shamela
 from cek_ayat import ayat, ayat_ketik, penanda_ayat, rujukan_ayat, tandai_ayat
 from cek_hadits import hadits_janggal, hadits_lain, periksa_derajat, periksa_takhrij
-from cek_kutipan import Catat, Jenis, bertasarruf, cek, cek_pdf, cek_tasarruf, cek_waqfeya, terbaca
+from cek_kutipan import Catat, Jenis, bertasarruf, cek, cek_pdf, cek_tasarruf, terbaca
 from cek_naql import isyarat, panjang, salinan
-from cek_rujukan import cocok_halaman, judul_kitab, judul_shamela, kitab_lain, kitab_waqfeya, rujukan_halaman
+from cek_rujukan import cocok_halaman, judul_kitab, judul_shamela, kitab_lain, rujukan_halaman
 from cek_sumber import standar_sumber, urutan_sumber
 from cek_tautsiq import data_cetak, gelar, pemisah_sumber, sumber_nafsih, titik_singkatan
-from dasar import (ANGKA_LATIN, AYAT_DI_KUTIPAN, DICABUT, DIPOTONG, GANTI_ANZHUR, HURUF_LATIN, LUAR, SURAH, TAKHRIJ_AWAL, TANPA_ANZHUR, TandaRusak, WAQFEYA, WAQFEYA_BUKTI,
+from dasar import (ANGKA_LATIN, AYAT_DI_KUTIPAN, DICABUT, DIPOTONG, GANTI_ANZHUR, HURUF_LATIN, LUAR, SURAH, TAKHRIJ_AWAL, TANPA_ANZHUR, TandaRusak,
                    akhir_catatan, akhir_rumus, anzhur_cetak, ekor)
 from kitab_lokal import Bukti, diunduh
 from petik import (
@@ -158,25 +158,24 @@ class CatatanKaki:
     """Satu catatan kaki [^…] yang sedang diperiksa: isinya, buktinya (dipilah sekali menurut jenisnya; bentuk tiap
     jenis diperiksa di langkahnya), jenisnya, dan kutipan yang dirujuknya. Sisanya diisi berurutan oleh langkah
     `Pengurai._catatan_kaki`; tiap langkah membaca yang sudah diisi langkah sebelumnya."""
-    __slots__ = ("isi", "mentah", "berbukti", "shamela", "luar", "pdf", "wq", "rujukan_surah", "sabaqa", "sid_bukti",
+    __slots__ = ("isi", "mentah", "berbukti", "shamela", "luar", "pdf", "rujukan_surah", "sabaqa", "sid_bukti",
                  "seg_bukti", "penggal", "dirujuk", "mk", "lain", "terbukti", "kc", "dikecualikan", "salah_takhrij")
 
     def __init__(self, isi, bukti, mentah=""):
         self.isi = isi
         self.mentah = mentah or isi
         self.berbukti = bool(bukti)
-        self.wq = [b for b in bukti if WAQFEYA.match(b)]  # <<w…|berkas|hal>> (kitab Waqfeya)
         self.pdf = [b.split("|")[1:] for b in bukti if b.startswith(LUAR + "|")]  # <<luar|berkas|hal>>
         self.luar = LUAR in bukti  # <<luar>> polos
-        self.shamela = [b for b in bukti if b.split("|")[0] != LUAR and not WAQFEYA.match(b)]  # <<sid|juz|hal(|potongan)>>
+        self.shamela = [b for b in bukti if b.split("|")[0] != LUAR]  # <<sid|juz|hal(|potongan)>>
         isi_polos = norma.HARAKAT.sub("", isi)
         self.rujukan_surah = isi_polos.startswith("سورة")  # rujukan ayat «سورة …، آية: n»
         self.sabaqa = isi_polos.startswith("سبق تخريجه")  # «سبق تخريجه، ص{P:k}»: buktinya di catatan kaki takhrij pertama
 
     @property
     def di_luar(self):
-        """Sumbernya di luar Shamela: <<luar>>, atau kitab Waqfeya (OCR-nya penunjuk, bukan bukti)."""
-        return self.luar or bool(self.wq)
+        """Sumbernya di luar Shamela: <<luar>>."""
+        return self.luar
 
 
 def tanpa_rumus(teks):
@@ -377,7 +376,7 @@ class Pengurai:
         for r, bacaan in zip(bagian[::2], bagian[1::2]):
             self._rumuz(tok, r)
             isi.append(f"سقط من ({r})" if bacaan == "-" else f"في ({r}): «{bacaan}»")
-        self.ctx.catatan.append({"runs": [{"t": "، و".join(isi) + "."}], "bukti": 0, "luar": False, "pdf": 0, "wq": 0,
+        self.ctx.catatan.append({"runs": [{"t": "، و".join(isi) + "."}], "bukti": 0, "luar": False, "pdf": 0,
                                  "farq": True})
         self.runs.append({"fn": len(self.ctx.catatan) - 1})
 
@@ -431,7 +430,7 @@ class Pengurai:
         polos = self.polos
         if self.tebal:
             raise TandaRusak("tanda ** tidak berpasangan")
-        if re.search(rf"<<(?:\d+\||{WAQFEYA.pattern}|{LUAR}(?:>>|\|))", polos):
+        if re.search(rf"<<(?:\d+\||{LUAR}(?:>>|\|))", polos):
             raise TandaRusak("bukti <<...>> hanya boleh di dalam catatan kaki [^...]; di luar itu ia ikut tercetak")
         kurawal = [t for t in self.PENANGAN if t.startswith("{")]
         if any(t in polos for t in kurawal):
@@ -574,20 +573,14 @@ class Pengurai:
             self.seg_bukti = self.seg
 
     def _cek_bentuk_luar(self, c):
-        """Bentuk <<w…|berkas|hal>> (kitab Waqfeya) dan <<luar|berkas.pdf|hal>>; catatan kaki berbukti kitab dicatat untuk `bukti`."""
-        for b in c.wq:
-            if not WAQFEYA_BUKTI.fullmatch(b) and WAQFEYA_BUKTI.fullmatch(b.lower()):
-                raise TandaRusak(f"<<{b}>>: nomor kitab Waqfeya ditulis huruf kecil, mis. <<{b.lower()}>>")
-            if not WAQFEYA_BUKTI.fullmatch(b):
-                raise TandaRusak(f"<<{b}>>: bentuknya <<w…|berkas|hal>>: berkas = nomor urut berkas kitab (1, 2, …), hal = "
-                                 "urutan halaman di berkas PDF (lihat `kartu w…`)")
+        """Bentuk <<luar|berkas.pdf|hal>>; catatan kaki berbukti kitab dicatat untuk `bukti`."""
         for f in c.pdf:
             if len(f) != 2 or not f[0].strip() or not re.fullmatch(r"\d+(-\d+)?", f[1]):
                 raise TandaRusak(f"<<{LUAR}|{'|'.join(f)}>>: bentuknya <<{LUAR}|berkas.pdf|hal>>, hal = urutan halaman di berkas")
         pdf_bukti = [f"{LUAR}|{'|'.join(f)}" for f in c.pdf]
-        if c.shamela or c.wq or pdf_bukti:
+        if c.shamela or pdf_bukti:
             # Runs paragraf tetap diisi sampai akhir; batas c.dirujuk terputus oleh catatan penjelasan di tengah kutipan.
-            self.ctx.penunjuk.append({"n": self.ctx.baris, "bukti": c.shamela + c.wq + pdf_bukti, "runs": self.runs,
+            self.ctx.penunjuk.append({"n": self.ctx.baris, "bukti": c.shamela + pdf_bukti, "runs": self.runs,
                                       "kutipan": c.mk, "catatan": c.isi})
 
     def _cek_bukti_shamela(self, c):
@@ -665,9 +658,7 @@ class Pengurai:
                 ctx.sekali.add(kunci); perhatian.append(pesan + ekor(isi))
         periksa_derajat(isi, terbukti, bernomor, galat, perhatian)
         # kutipan bertanda petik tetap dicek walau buktinya membawa potongan sendiri: cukup ada di salah satu bukti itu
-        # bukti Waqfeya di catatan kaki yang sama: kutipannya bisa dari kitab itu (lafaznya dinilai pemeriksa dari scan),
-        # jadi bukti Shamela berpotongan cukup membuktikan potongannya
-        if kutipan_4 and all(e for _, e, _ in kutipan_4) and not c.wq:
+        if kutipan_4 and all(e for _, e, _ in kutipan_4):
             b, e, _ = kutipan_4[0]
             galat.append(f"kutipan sebelum catatan kaki: {e}; kutipan bertanda petik harus ada di halaman "
                          f"buktinya (potongan <<…|potongan>> hanya membuktikan potongannya; nukilan makna tanpa tanda "
@@ -760,14 +751,9 @@ class Pengurai:
         """Bukti PDF selalu dicek; kutipan atau rujukan kitab tanpa bukti Shamela = GAGAL atau perhatian."""
         isi, mk, galat, perhatian = c.isi, c.mk, self.galat, self.perhatian
         # tiap bukti PDF selalu dicek (juga sesudah سورة / سبق تخريجه): berkas dan halamannya tetap harus benar
-        if c.pdf or c.wq:
+        if c.pdf:
             for berkas, hal in c.pdf:
                 cek_pdf(self.ctx.folder, berkas.strip(), hal, mk, galat, perhatian, isi)
-            for b in c.wq:
-                cek_waqfeya(b, mk, galat, isi)
-            if c.wq:
-                perhatian += kitab_waqfeya(isi, dict.fromkeys(m[1] for b in c.wq if (m := WAQFEYA_BUKTI.fullmatch(b))),
-                                           cek_shamela=not c.shamela)
         elif not c.shamela and mk is not None and not c.dikecualikan and not c.salah_takhrij:
             if c.di_luar:
                 # <<luar>> hanya untuk sumber yang memang tidak ada di Shamela: judul kitab Shamela = GAGAL
@@ -792,8 +778,6 @@ class Pengurai:
         """Juz/halaman dan nama kitab yang tercetak di catatan kaki cocok dengan buktinya; standar dan urutan sumber."""
         isi, terbukti, galat, perhatian = c.isi, c.terbukti, self.galat, self.perhatian
         salah_hal = cocok_halaman(c.mentah if (c.luar or c.pdf) else isi, terbukti, perhatian)
-        if salah_hal and c.wq and salah_hal.tanpa_bukti:  # halaman cetak kitab Waqfeya (ص60) tidak punya bukti Shamela: dibaca pemeriksa di scan
-            salah_hal = None
         galat += [salah_hal.pesan] if salah_hal else []
         sid = [b.sid for b in terbukti]
         g, p = kitab_lain(isi, sid) if "سبق تخريجه" not in isi else (None, None)
@@ -809,7 +793,7 @@ class Pengurai:
         """Bentuk rujukan (cek_tautsiq): data cetak di rujukan pertama tiap kitab, «المصدر نفسه», «؛» antarsumber, nama
         tanpa gelar, dan «ص»/«ج» tanpa titik."""
         self.perhatian.extend(data_cetak(c.isi, c.terbukti, self.ctx.dirujuk))
-        sumber = frozenset(c.sid_bukti + [f"{LUAR}|{p[0]}" for p in c.pdf] + [w.split("|")[0] for w in c.wq])
+        sumber = frozenset(c.sid_bukti + [f"{LUAR}|{p[0]}" for p in c.pdf])
         nafsih, self.ctx.sumber_lalu = sumber_nafsih(c.isi, sumber, self.ctx.sumber_lalu), sumber
         for p in (nafsih, pemisah_sumber(c.isi, c.terbukti) if len(c.terbukti) > 1 else None, gelar(c.isi, "fn"),
                   titik_singkatan(c.isi)):
@@ -838,8 +822,7 @@ class Pengurai:
         elif kata:  # @anzhur: satu kata yang sama di tiap catatan kaki
             isi = GANTI_ANZHUR.sub(lambda m: m["pra"] + m["wa"] + kata, isi)
         sub = urai(isi, self.ctx, di_catatan=True)
-        self.ctx.catatan.append({"runs": sub, "bukti": len(c.shamela), "luar": c.luar and not c.wq, "pdf": len(c.pdf),
-                                 "wq": len(c.wq)})
+        self.ctx.catatan.append({"runs": sub, "bukti": len(c.shamela), "luar": c.luar, "pdf": len(c.pdf)})
         self.runs.append({"fn": len(self.ctx.catatan) - 1})
 
     PENANGAN = {"**": _tebal, "((": _matn_dicabut, "{Q:": _ayat, "{H2:": _hadits_lagi, "{H:": _hadits,

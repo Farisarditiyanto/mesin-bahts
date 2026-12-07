@@ -29,11 +29,9 @@ sys.path.insert(0, str(MESIN))
 import dasar
 import olah
 import produk
-from sisipan import rihlah as sisipan_rihlah
 
-MODUL_PENCARIAN = ("hadits", "shamela", "turath", "layanan", "dirasat", "edisi", "waqfeya")
+MODUL_PENCARIAN = ("shamela",)
 MODUL_JARINGAN = ("http.client", "urllib.request", "xml.sax.saxutils")
-PANGGILAN_SUBPROSES_TERLARANG = {"run", "Popen", "call", "check_call", "check_output"}
 BERKAS_PRIBADI = ("sampul_saya.txt", "keluaran_saya.txt", "kunci_openalex.txt")
 
 
@@ -140,40 +138,6 @@ def cek_perintah_luring_tanpa_jaringan(akar=AKAR):
             salah.append(f"{' '.join(arg)} gagal dijalankan (rc={r.returncode}): {detail[0]}")
     assert not salah, (
         "Perintah luring gagal atau memuat modul jaringan (tunda impor di dalam fungsi daring): " + "; ".join(salah)
-    )
-
-
-def cek_perender_pakai_proses(folder_mesin=MESIN):
-    target = [folder_mesin / "diagram.py", *sorted((folder_mesin / "sisipan").glob("*.py"))]
-    salah = []
-    for p in target:
-        pohon = ast.parse(p.read_text(encoding="utf-8"), str(p))
-        alias_mod = set()
-        alias_fn = {}
-        for simpul in ast.walk(pohon):
-            if isinstance(simpul, ast.Import):
-                for a in simpul.names:
-                    if a.name == "subprocess":
-                        alias_mod.add(a.asname or a.name)
-            elif isinstance(simpul, ast.ImportFrom) and simpul.module == "subprocess":
-                for a in simpul.names:
-                    if a.name in PANGGILAN_SUBPROSES_TERLARANG:
-                        alias_fn[a.asname or a.name] = a.name
-        for simpul in ast.walk(pohon):
-            if not isinstance(simpul, ast.Call):
-                continue
-            rel = p.relative_to(folder_mesin.parent).as_posix()
-            if (
-                isinstance(simpul.func, ast.Attribute)
-                and isinstance(simpul.func.value, ast.Name)
-                and simpul.func.value.id in alias_mod
-                and simpul.func.attr in PANGGILAN_SUBPROSES_TERLARANG
-            ):
-                salah.append(f"{rel}:{simpul.lineno} memanggil subprocess.{simpul.func.attr}")
-            elif isinstance(simpul.func, ast.Name) and simpul.func.id in alias_fn:
-                salah.append(f"{rel}:{simpul.lineno} memanggil subprocess.{alias_fn[simpul.func.id]}")
-    assert not salah, (
-        "Perender luar harus memakai `proses.jalankan` agar pohon proses Node/Chrome mati bersih: " + "; ".join(salah)
     )
 
 
@@ -289,7 +253,7 @@ def cek_cakupan_gaya_dan_tanda(akar=AKAR):
 def cek_akhir_baris_konsisten(akar=AKAR):
     """Berkas Python (.py) jangan bercampur CRLF dan LF dalam satu berkas (.gitattributes memakai `* -text`)."""
     campur = []
-    for pola in ("mesin/*.py", "mesin/sisipan/*.py", ".github/uji_*.py"):
+    for pola in ("mesin/*.py", ".github/uji_*.py"):
         for p in sorted(akar.glob(pola)):
             b = p.read_bytes()
             crlf = b.count(b"\r\n")
@@ -298,29 +262,6 @@ def cek_akhir_baris_konsisten(akar=AKAR):
                 campur.append(p.relative_to(akar).as_posix())
     assert not campur, (
         "Berkas Python bercampur CRLF dan LF (pakai alat sunting yang menjaga akhir baris): " + ", ".join(campur)
-    )
-
-
-def cek_sisipan_css_dan_atribusi(folder_mesin=MESIN):
-    sisipan_dir = folder_mesin / "sisipan"
-    modul_sisipan = {p.stem for p in sisipan_dir.glob("*.py") if p.stem != "__init__"}
-    css = (sisipan_dir / "tema.css").read_text(encoding="utf-8")
-    css_bersih = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
-    bentrok = []
-    for pemilih in re.findall(r"([^{}]+)\{", css_bersih):
-        for bagian in pemilih.split(","):
-            m = re.fullmatch(r"\.([a-zA-Z0-9_-]+)", bagian.strip())
-            if m and m.group(1) in modul_sisipan:
-                bentrok.append(bagian.strip())
-    assert not bentrok, (
-        f"mesin/sisipan/tema.css memakai pemilih kelas telanjang {bentrok} yang sama dengan nama modul sisipan "
-        "(#fig membawa kelas nama modul; kualifikasikan anak seperti `.modul .tbl` atau ganti nama kelas)."
-    )
-
-    data = sisipan_rihlah.urai(1, [(2, "محطة", "بغداد"), (3, "محطة", "دمشق")])
-    hasil_html = sisipan_rihlah.html(data, str)
-    assert "al-Ṯurayyā, CC BY 4.0" in hasil_html, (
-        "Atribusi lisensi CC BY 4.0 gazetir al-Thurayya (`al-Ṯurayyā, CC BY 4.0`) wajib tercetak di keluaran HTML `sisipan/rihlah.py`."
     )
 
 
@@ -342,15 +283,13 @@ def main():
     cek_batas_cocok()
     cek_batas_pencarian()
     cek_perintah_luring_tanpa_jaringan()
-    cek_perender_pakai_proses()
     cek_bom_ps1()
     cek_sinkron_hoplite()
     cek_sinkron_produk_dan_tabel()
     cek_cakupan_gaya_dan_tanda()
-    cek_sisipan_css_dan_atribusi()
     cek_akhir_baris_konsisten()
     cek_claude_dan_repo_publik()
-    print("lolos uji arsitektur: 12 penjaga (impor, luring, proses, BOM, hoplite, produk/uTabel, GAYA/TIMPA/tanda, CSS/rihlah, akhir baris, repo publik)")
+    print("lolos uji arsitektur: 10 penjaga (impor, luring, BOM, hoplite, produk/uTabel, GAYA/TIMPA/tanda, akhir baris, repo publik)")
 
 
 if __name__ == "__main__":

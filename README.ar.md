@@ -132,16 +132,10 @@ python mesin/bahts.py periksa
 | `mesin/olah.py`، `naskah.py`، `cek_*.py` وما يعينها | `cek` (قيود البنية يتحقق منها `.github/uji_arsitektur.py`) |
 | `mesin/quran_hafs_v22.json`، `nama_surah.json` | نص المصحف وأسماء السور |
 | `mesin/shamela.py` | تنزيل الكتب، فهرس الكتب، `cari`، `teks`، `bab`، `halaman` |
-| `mesin/turath.py` | الاتصال بموقع turath.io: `temukan`، `scan` |
 | `mesin/jaringan.py` | الاتصال بالخدمات الخارجية، التحويل الآمن، الحصص، والتنزيل الكامل |
-| `mesin/waqfeya.py` | كتب الوقفية: الفهرس، `ambil w…`، النص المستخرج آليا (OCR)، مقتطفات المصورة (PDF/PNG) |
-| `mesin/hadits.py`، `dirasat.py` | دلالة التخريج، الدراسات السابقة، والتحقق من DOI والأبحاث المسحوبة (`dirasat-cek`) |
 | `mesin/pustaka.py` | توليد مسودة قائمة المصادر `#R` من الكتب الموثقة (`pustaka`) |
-| `mesin/layanan.py` | `tafsir` و`takhrij` و`rawi` و`akar` دون إنترنت (جداول خدمات الشاملة في `kitab/_meta`) |
-| `mesin/diagram.py`، `proses.py` | تحويل مخططات Mermaid إلى PNG (`diagram`) وتشغيل عمليات التصوير الخارجية بأمان بلا عمليات يتيمة |
-| `mesin/sisipan/` | إدراجات `#D` المبنية على البيانات على طريقة الكتب المطبوعة القديمة (قياس، خلاف، مواريث، رحلة، تقطيع، تصريف…) بصيغة PNG بدقة 300 DPI عبر `puppeteer-core` |
 | `mesin/rumus.py` | تحويل معادلات LaTeX (`#E` و`{E:…}`) إلى معادلات Word OMML أصلية دون TeX |
-| `mesin/peta.py`، `edisi.py`، `revisi.py`، `rujukan_ulang.py` | خريطة البحث دون إنترنت (`peta`) ومطابقة الطبعات (`edisi`) وفروق التعديل (`ubah`) وتكرار التوثيق الكامل في كل صفحة (`@rujukan_ulang: halaman`) |
+| `mesin/peta.py`، `revisi.py`، `rujukan_ulang.py` | خريطة البحث دون إنترنت (`peta`) وفروق التعديل (`ubah`) وتكرار التوثيق الكامل في كل صفحة (`@rujukan_ulang: halaman`) |
 | `mesin/pratinjau.py` | تحويل صفحات PDF إلى صور شبكية 2×2 بصيغة PNG في TEMP (`pratinjau`) |
 | `mesin/tahap.py`، `rakit.py`، `produk.py` | حالة البحث؛ جانب Python من `rakit` (القفل، مجلدات `.rakit-*`، تثبيت النتائج)؛ أسماء ملفات النتائج وأسطر التقرير |
 | `mesin/rakit.ps1`، `word.ps1`، `teks_pdf.py` | مُخرِج Word/PDF، هوية عملية Word التابعة له، ونص PDF |

@@ -41,8 +41,6 @@ jobs:
       - run: python .github/uji_angka.py
       # Pengalihan HTTP harus menjaga kunci di asal yang sama, tanpa membocorkannya ke asal lain (peladen lokal).
       - run: python .github/uji_jaringan.py
-      # `dirasat` & `dirasat-pdf` tiruan (tanpa internet): --dari/--sampai/--bahasa/--urut, biblio, dedup judul, lookup W…/DOI, fallback OA PDF.
-      - run: python .github/uji_dirasat.py
       # Audit silang #R, generator `pustaka`, dan pemulihan teks PDF Arab visual-reversed.
       - run: python .github/uji_pustaka_pdf.py
       # `ubah`: diff revisi baris dan konservasi token (bukti, penanda, angka, syarat fikih) tanpa internet.
@@ -94,23 +92,14 @@ jobs:
       - run: python .github/uji_judul_word.py
       # `halaman` dan `cari` mencetak isi halaman yang diminta (kitab buatan + kitab CI); berkas tulisan mesin mengikuti umask (bukan 0600)
       - run: python .github/uji_halaman.py
-      # `takhrij`/`tafsir` tanpa internet: nomor halaman Shamela dari indeks (bukan urutan rekaman), indeks lama dibangun ulang
-      - run: python .github/uji_layanan.py
-      # `peta`, `edisi` lintas-katalog Shamela/Waqfeya, dan qarinah sanad pada `rawi` (offline)
+      # `peta` offline
       - run: python .github/uji_peta_edisi_sanad.py
       # `halaman` tanpa «\r» mentah (kata tersambung saat disalin); argumen/bendera berlebih ditolak, bukan ditelan
       - run: python .github/uji_perintah.py
-      - run: python .github/uji_diagram.py
-      # sisipan #D: GAGAL data salah; contoh `tanda` tergambar (Node.js + Chrome bawaan runner) jadi PNG 300 dpi rapat
-      - run: python .github/uji_sisipan.py
-      # #D مواريث: penghitung faraid vs masalah baku (عول، رد، العمريتان، تصحيح، حجب); khilaf ditolak, bukan ditebak
-      - run: python .github/uji_mawarith.py
       # tiap bug yang pernah diperbaiki = tes properti: masukan acak berbenih tetap dari bentuk yang melahirkan bug itu
       - run: python .github/uji_properti.py
-      # invarian tersirat: faraid seluruh domain terbatas, tahap dan folder kerja seluruh keadaan, teks Arab (hypothesis berbenih)
+      # invarian tersirat: tahap dan folder kerja seluruh keadaan, teks Arab (hypothesis berbenih)
       - run: python .github/uji_invarian.py
-      # kitab Waqfeya tiruan (tanpa internet): `cek` tidak menilai lafaz OCR, GAGAL hanya yang pasti salah; nomor cetak dari baris nomor saja
-      - run: python .github/uji_waqfeya.py
       # opencode.json = salinan terpaksa .mcp.json (OpenCode tidak membaca .mcp.json): daftar connector harus sama
       - name: connector opencode.json sama dengan .mcp.json
         run: python -c "import json; a={k:v['url'] for k,v in json.load(open('.mcp.json', encoding='utf-8'))['mcpServers'].items()}; b={k:v['url'] for k,v in json.load(open('opencode.json', encoding='utf-8'))['mcp'].items()}; assert a==b, (a,b)"

@@ -10,9 +10,8 @@ import re
 
 import norma
 import shamela
-import waqfeya
 from cek_sumber import MAZHAB, MODERN, kitab_mazhab, mutamad
-from dasar import LUAR, WAQFEYA_BUKTI
+from dasar import LUAR
 from kitab_lokal import kitab_meta
 from olah import periksa
 
@@ -96,14 +95,12 @@ def _timpang_catatan(blok):
 
 
 def _sijil_sumber(ctx):
-    """Rekap kitab Shamela/Waqfeya/PDF/<<luar>> yang benar-benar berbukti di catatan kaki + cakupan mazhab."""
-    sids, wids, pdfs = {}, {}, {}
+    """Rekap kitab Shamela/PDF/<<luar>> yang benar-benar berbukti di catatan kaki + cakupan mazhab."""
+    sids, pdfs = {}, {}
     n_luar = sum(c["luar"] for c in ctx.catatan)
     for p in ctx.penunjuk:
         for b in p.get("bukti", ()):
-            if mw := WAQFEYA_BUKTI.fullmatch(b):
-                wids[mw.group(1)] = wids.get(mw.group(1), 0) + 1
-            elif b.startswith(LUAR + "|"):
+            if b.startswith(LUAR + "|"):
                 nama = b.split("|", 2)[1].strip()
                 pdfs[nama] = pdfs.get(nama, 0) + 1
             else:
@@ -142,7 +139,7 @@ def _sijil_sumber(ctx):
     polos_matan = norma.HARAKAT.sub("", teks_matan)
     mazhab_disebut = {mz for mz, (_, pola) in MAZHAB.items() if re.search(pola, polos_matan)}
     return {
-        "shamela": baris_sh, "waqfeya": wids, "pdf": pdfs, "luar": n_luar,
+        "shamela": baris_sh, "pdf": pdfs, "luar": n_luar,
         "mazhab_disebut": mazhab_disebut, "bukti_mazhab": bukti_mazhab,
     }
 
@@ -213,17 +210,13 @@ def cetak(folder):
 
     sijil = _sijil_sumber(ctx)
     tot_sh = sum(x[3] for x in sijil["shamela"])
-    tot_wq = sum(sijil["waqfeya"].values())
     tot_pdf = sum(sijil["pdf"].values())
     print(f"\n[2] Sijil Sumber (Evidence Ledger): Shamela {len(sijil['shamela'])} kitab ({tot_sh} bukti), "
-          f"Waqfeya {len(sijil['waqfeya'])} ({tot_wq}), PDF {len(sijil['pdf'])} ({tot_pdf}), <<luar>> {sijil['luar']}")
+          f"PDF {len(sijil['pdf'])} ({tot_pdf}), <<luar>> {sijil['luar']}")
     for _, w, sid, cnt, judul, pengarang, kat, tanda in sijil["shamela"]:
         era = f"ت {w}هـ" if w < 9999 else "غير مؤرخ"
         tag = f" [{'، '.join(tanda)}]" if tanda else ""
         print(f"  [{sid:6d}] {cnt:2d}× | {era:10s} | {kat[:18]:18s} | {judul[:42]} — {pengarang[:24]}{tag}")
-    for wid, cnt in sorted(sijil["waqfeya"].items()):
-        j = waqfeya.data(wid)["judul"][:45] if waqfeya.ada(wid) else "(belum diunduh)"
-        print(f"  [{wid}] {cnt:2d}× | Waqfeya (nilai dari scan) | {j}")
     for pdf, cnt in sorted(sijil["pdf"].items()):
         print(f"  [PDF]    {cnt:2d}× | {pdf}")
     if sijil["mazhab_disebut"]:
