@@ -2,12 +2,10 @@
 """Tiap bug yang pernah diperbaiki di `mesin/` sebagai tes properti: `hypothesis` membangkitkan ragam masukan yang
 melahirkan bug itu (bukan satu kasus harfiah), lalu memeriksa aturan yang dipulihkan perbaikannya. Pintu masuknya
 `cek` di salinan mesin di TEMP (CLI dalam proses, ±20 ms per naskah: bahan rakit JSON dan laporan yang dibaca rakit
-dan pemakai); penghitung faraid, perakit HTML sisipan, dan pembaca katalog Waqfeya dipanggil langsung seperti di
-`uji_mawarith`, karena `cek` hanya meneruskannya ke Chrome. `pustaka` dijalankan sebagai proses: kartu kitabnya
-diingat dalam proses. Benih tetap (derandomize) dan tanpa basis data contoh, jadi hasilnya sama di tiap komputer."""
+dan pemakai). `pustaka` dijalankan sebagai proses: kartu kitabnya diingat dalam proses. Benih tetap (derandomize)
+dan tanpa basis data contoh, jadi hasilnya sama di tiap komputer."""
 import json, re, sys, tempfile, unicodedata, unittest
 from pathlib import Path
-from xml.etree import ElementTree as ET
 
 from hypothesis import HealthCheck, assume, given, settings, strategies as st
 
@@ -26,8 +24,6 @@ import olah  # dari salinan: bahan yang ditulis `cek` di salinan ini
 
 FOLDER = AKAR / "u"
 FOLDER.mkdir()
-OMML = ('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '
-        'xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">{}</w:document>')
 
 HURUF_ARAB = "ابتثجحخدذرزسشصضطظعغفقكلمنهوي"
 kata_arab = st.text(HURUF_ARAB, min_size=2, max_size=7)
@@ -56,39 +52,6 @@ def cek(teks):
 
 def teks_runs(runs, fn="^"):
     return "".join(r.get("t", "") if "fn" not in r else fn for r in runs)
-
-
-class Rumus(unittest.TestCase):
-    """f9410c0 (#267): huruf kendali di #E/{E:} lolos `cek`, lalu Word menolak OMML-nya di `rakit`. Aturannya: rumus yang
-    lolos `cek` selalu OMML XML sah; yang tidak = GAGAL, bukan crash."""
-
-    # huruf yang tidak boleh ada di XML 1.0 (Char): kendali C0 selain tab/LF/CR, dan U+FFFE/U+FFFF
-    BUKAN_XML = [chr(c) for c in range(0x20) if c not in (0x9, 0xA, 0xD)] + ["￾", "￿"]
-    POTONGAN = ["x", "y", "2", "صافي", "{", "}", "^", "_", "&", "\\\\", "+", "=", "\\frac", "\\sqrt", "\\text{",
-                "\\textbf{", "\\sum", "\\alpha", "\\beta", "\\left(", "\\right)", "\\begin{cases}", "\\end{cases}", " "]
-    rumus = st.lists(st.one_of(st.sampled_from(POTONGAN), st.sampled_from(BUKAN_XML[:-2]), st.sampled_from(BUKAN_XML[-2:]),
-                               st.characters(blacklist_categories=("Cs",), blacklist_characters="\n\r")),
-                     min_size=1, max_size=14).map("".join)
-
-    @given(rumus, st.booleans())
-    def test_rumus_lolos_cek_selalu_omml_sah(self, latex, sebaris):
-        assume(latex.strip())
-        isi = f"نص قبل {{E:{latex}}} بعده." if sebaris else f"#E {latex}"
-        kode, laporan, bahan = cek(naskah(isi))
-        if kode:
-            self.assertIn("GAGAL", laporan)
-            return
-        omml = []
-
-        def kumpul(x):
-            if isinstance(x, dict):
-                omml.extend(v for k, v in x.items() if k == "omml")
-                any(kumpul(v) for v in x.values())
-            elif isinstance(x, list):
-                any(kumpul(v) for v in x)
-        kumpul(bahan)
-        for o in omml:
-            ET.fromstring(OMML.format(o))  # Word menolak OMML yang bukan XML sah
 
 
 class PustakaKembar(unittest.TestCase):
@@ -273,35 +236,6 @@ class Harakat(unittest.TestCase):
             kata = pilih.draw(st.sampled_from(ejaan))
             return "".join(c + pilih.draw(st.text(self.HARAKAT, max_size=2)) for c in kata)
         self.assertEqual(self.putusan(self.naskah_kunci(ubah)), self.putusan(self.naskah_kunci(lambda k: k)))
-
-
-class Matan(unittest.TestCase):
-    """361ef1c: nomor catatan kaki di ujung lafaz #T متن tercetak di dalam kurung «(…بالوضع(١))»."""
-
-    @given(st.lists(st.tuples(kata_arab, st.integers(0, 2)), min_size=1, max_size=6), st.integers(0, 3))
-    def test_catatan_ujung_di_luar_kurung(self, kata, ujung):
-        lafaz = " ".join(k + "[^أي كذا.]" * n for k, n in kata) + "[^أي كذا.]" * ujung
-        _, laporan, bahan = cek(naskah(f"#T متن | {lafaz}"))
-        self.assertIsNotNone(bahan, laporan)
-        kotak = next(b for b in bahan["blok"] if b.get("kotak"))
-        dalam = " ".join(k + "^" * n for k, n in kata)
-        # catatan kaki yang menempel di kata terakhir juga di ujung lafaz: ikut keluar kurung
-        tengah, akhir = re.fullmatch(r"(.*?)(\^*)", dalam).groups()
-        self.assertEqual(teks_runs(kotak["runs"]), f"({tengah})" + akhir + "^" * ujung)
-
-
-class AlamatQR(unittest.TestCase):
-    """be19fdc: tanda baca tepat sesudah {U:…} tercetak sesudah kode QR, sendirian di baris baru."""
-
-    @given(st.text(".,،;؛:)", min_size=1, max_size=3), kata_latin)
-    def test_tanda_baca_ikut_alamat(self, tanda, jalur):
-        alamat = f"https://example.org/{jalur}"
-        _, laporan, bahan = cek(naskah(f"وفي الموقع شرح[^انظر: الموقع {{U:{alamat}}}{tanda} انتهى.]."))
-        self.assertIsNotNone(bahan, laporan)
-        runs = next(c["runs"] for c in bahan["catatan"] if any("qr" in r for r in c["runs"]))
-        qr = next(i for i, r in enumerate(runs) if "qr" in r)
-        self.assertEqual(teks_runs(runs[:qr]).rstrip().rsplit(" ", 1)[-1], alamat + tanda)
-        self.assertFalse(teks_runs(runs[qr + 1:]).lstrip().startswith(tuple(tanda)))
 
 
 class DrafPustaka(unittest.TestCase):

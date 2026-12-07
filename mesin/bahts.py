@@ -118,7 +118,7 @@ def periksa():
         # huruf tiap profil format.json (matan dan judul); yang wajib hanya huruf profil bahts baru (@format di kerangka naskah)
         format_ = profil_format()
         m = re.search(r"^@format:[ \t]*(\S+)", (MESIN / "naskah_baru.txt").read_text(encoding="utf8"), re.M)
-        wajib = format_[m.group(1) if m else "imam"]["huruf"]
+        wajib = format_[m.group(1) if m else "imam_ayat16"]["huruf"]
         semua_huruf = dict.fromkeys(h for p in format_.values() for h in (p["huruf"], p.get("huruf_judul")) if h)
         for h in semua_huruf:
             profil = [k for k, p in format_.items() if h in (p["huruf"], p.get("huruf_judul"))]
@@ -450,7 +450,7 @@ DAFTAR = (  # urutan dan judul kelompok = teks bantuan
     Perintah("tanda", "daftar tanda yang dipakai di naskah.txt",
              lambda a: print(tanda()), 0, 0),
     Perintah("pratinjau <folder> [halaman]", "halaman PDF hasil `rakit` jadi gambar PNG grid 2×2 di TEMP (atau 1 halaman penuh,\n"
-             "mis. «1» atau «1-4»), untuk pemeriksaan tata letak visual (sampul, tabel #J, gambar #G, rumus #E)",
+             "mis. «1» atau «1-4»), untuk pemeriksaan tata letak visual (sampul, tabel #J, gambar #G)",
              perintah_pratinjau, 1, 2),
     "Kitab (perpustakaan Shamela lokal, dipakai semua bahts):",
     Perintah("kitab", "daftar kitab yang sudah diunduh",

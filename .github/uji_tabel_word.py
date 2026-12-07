@@ -124,7 +124,7 @@ def utama():
         f2.mkdir()
         (f2 / "naskah.txt").write_text(
             "@judul: فحص الجدول\n@nama: فلان\n@nim: 123\n@musyrif: د. علان\n@berkas: b2\n@sampul: QISM\n@logo: berwarna\n"
-            "@qism: قسم العلوم الإدارية والمالية\n@isyraf: bawah\n@nuskhah: أ=المخطوطة الأولى | ب=المخطوطة الثانية\n"
+            "@qism: قسم العلوم الإدارية والمالية\n@isyraf: bawah\n"
             "@rujukan_ayat: matan\n@tanpa: pustaka, ayat, hadits, maudhuat\n@minimal_halaman: 0\n"
             "#K المقدمة\nنص.\n#F الفصل الأول\n"
             "#J جدول: الآية وبيانها\n"
@@ -134,8 +134,6 @@ def utama():
             "#J جدول: جداول متتابعة\n"
             "#J عمود | قيمة\n"
             "#J أول | ١\n"
-            "#N\n"
-            "#P نص عربي | Arabic text\n"
             "#K الخاتمة\nأهم النتائج: تم.\n",
             encoding="utf8",
         )
@@ -161,10 +159,10 @@ def utama():
         assert judul_tbl == "جدول (١): الآية وبيانها", f"judul tabel sebelum tabel: «{judul_tbl}»"
         assert sumber_tbl == "المصدر: إعداد الباحث.", f"sumber tabel sesudah tabel: «{sumber_tbl}»"
         assert badan2[i_tbl - 1].find("w:pPr/w:keepNext", NS) is not None, "judul tabel tidak menempel ke tabelnya"
-        # 4b) #J → #N → #P berurutan tetap 3 tabel terpisah di DOCX (tidak digabung Word)
+        # 4b) dua tabel #J berurutan tetap 2 tabel terpisah di DOCX (tidak digabung Word)
         akhir2 = next(i for i, e in enumerate(badan2) if e.find("w:pPr/w:sectPr", NS) is not None)
         tabel_isi2 = [tb for e in badan2[akhir2 + 1:] if e.tag == W + "tbl"]
-        assert len(tabel_isi2) == 4, f"#J→#N→#P harus menghasilkan 4 tabel terpisah (bukan digabung), dapat {len(tabel_isi2)}"
+        assert len(tabel_isi2) == 2, f"dua #J berurutan harus menghasilkan 2 tabel terpisah (bukan digabung), dapat {len(tabel_isi2)}"
         # 5) sampul (bagian Word pertama): qism diganti, urutan إعداد الطالب → nama → تحت إشراف → nama pembimbing
         baris_sampul = [t for e in badan2[:akhir2 + 1] for p in ([e] if e.tag == W + "p" else e.iter(W + "p"))
                         if (t := "".join(p.itertext()).strip())]
@@ -176,17 +174,13 @@ def utama():
 
 
 def pengantar_disusul():
-    """Pengantar «…:» yang disusul tabel #J, kutipan blok #Q, atau rumus #E di halaman yang sama (isi terakhir halaman,
+    """Pengantar «…:» yang disusul tabel #J di halaman yang sama (isi terakhir halaman,
     lalu #H) bukan «baris terakhir matan berakhir «:»». Sel #J terbaca sedikit lebih kecil daripada ukurannya di PDF."""
-    kutipan = ("غلوا في إثبات قدرة العبد واختياره حتى نفوا أن يكون الله تعالى مشيئة أو اختيار أو خلق فيما يفعله "
-               "العبد وزعموا أن العبد مستقل بعمله")
     isi = "وهذا نص تمهيدي للفحص يتكرر ليملأ السطر. " * 6 + "\n"
     teks = (SAMPUL_UJI + "@judul: فحص النقطتين\n@berkas: hasil\n@tanpa: pustaka, ayat, hadits, maudhuat\n"
             "#K المقدمة\n" + isi + "يوضح الجدول الآتي ذلك:\n"
             "#J جدول: بيان الأقسام\n#J القسم | البيان\n#J الأول | شرح القسم الأول\n#J الثاني | شرح القسم الثاني\n"
-            "#J المصدر: إعداد الباحث.\n#H\n" + isi + "وقال الشيخ في بيان أقسام الناس في القدر:\n"
-            f'#Q "{kutipan}"[^رسالة في القضاء والقدر، ابن عثيمين، ص7. <<11223|-|7>>]\n'
-            "#H\n" + isi + "والمعادلة الآتية:\n#E Y_i = \\beta_0 + \\beta_1 X_{1i} + \\varepsilon_i\n"
+            "#J المصدر: إعداد الباحث.\n#H\n"
             "#K الخاتمة\nأهم النتائج: انتهى الفحص.\n")
     for profil in ("imam_ayat16", "baku"):
         with tempfile.TemporaryDirectory(prefix="bahts-pengantar-word-") as t:
@@ -199,7 +193,7 @@ def pengantar_disusul():
                                capture_output=True, encoding="utf8", timeout=1800)
             assert r.returncode == 0 and (f / "hasil.pdf").is_file(), r.stdout + r.stderr
             assert "berakhir «:»" not in r.stdout, f"@format: {profil}: {r.stdout}"
-        print(f"lolos pengantar «:» disusul #J/#Q/#E tanpa PERINGATAN (@format: {profil})", flush=True)
+        print(f"lolos pengantar «:» disusul #J tanpa PERINGATAN (@format: {profil})", flush=True)
 
 
 if __name__ == "__main__":

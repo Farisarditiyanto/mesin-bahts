@@ -7,8 +7,6 @@ from pathlib import Path
 
 import norma
 import produk
-import rujukan_ulang
-import rumus
 from berkas import sementara
 from cek_seluruh import (KEPALA_PERHATIAN, RISET, kata_ganti_penulis, panjang_mulakhas, periksa_dirasat, periksa_khatimah,
                          periksa_muqaddimah, periksa_riset, porsi_kutipan)
@@ -17,415 +15,48 @@ from cek_rujukan import _padanan, kitab_tanpa_pustaka, pustaka_tak_dirujuk, ruju
 from cek_sumber import standar_baris
 from cek_tautsiq import gelar
 from dasar import (AD, ANGKA_LATIN, ANZHUR, BUKAN_RUJUKAN, HERE, HORMAT_CETAK, HURUF_LATIN, JUDUL_BAB, JUDUL_FIHRIS, JUDUL_ISI, LUAR,
-                   MULAKHAS, MULAKHAS_ASING, MUQARRAR, SUBJUDUL, SURAH, TINGKAT_JUDUL, DICABUT, TandaRusak, akhir_catatan, akhir_rumus, baca_anzhur, daftar, perintah,
-                   profil_format, tanpa_catatan)
-from petik import kutipan_semua, luar_petik
+                   MULAKHAS, MULAKHAS_ASING, MUQARRAR, SUBJUDUL, SURAH, TINGKAT_JUDUL, DICABUT, TandaRusak, akhir_catatan, baca_anzhur, daftar, perintah,
+                   profil_format)
 from laporan import gabung_kembar
-from naskah import FIHRIS_NAMA, QR, Pemeriksaan, nuskhah, urai
+from naskah import Pemeriksaan, urai
 
-TANDA_NASKAH = """Tanda di naskah.txt (dicetak oleh: python mesin/bahts.py tanda):
-  @kunci: nilai       data sampul, di awal naskah; kunci tidak dikenal = GAGAL (salah ketik tidak diabaikan). Wajib: judul dan nama; @sampul: mahad juga jenis ("-" = tidak tercetak), nim, fasl;
-                      @sampul: tengah juga qism. «@nama: samaran» = mahasiswa belum mau memberi nama/nim: sampul mencetak
-                      nama samaran (محمد بن فلان الفلاني; @thalibah: ya → فلانة بنت فلان الفلانية) dan nim ٤٤٦٠٠٠٠٠٠ kalau @nim
-                      kosong; `rakit` memberi PERINGATAN sampai nama asli ditulis (di naskah, atau sendiri di Word).
-                      Opsional: musyrif, jabatan (kosong atau "-" = tidak tercetak), thalibah (ya = sampul mencetak «اسم الطالبة»),
-                      basmalah (ya = satu halaman ﷽ huruf Arabic Typesetting sesudah sampul; utsmani = halaman itu berisi
-                      «بسم الله الرحمن الرحيم» rasm Utsmani huruf mushaf; bawaan: tidak ada),
-                      tamma (ya = halaman penutup «تمّ بحمد الله وتوفيقه» dan shalawat di tengah, sesudah الفهارس (halaman
-                      terakhir), tanpa nomor halaman; bawaan: tidak ada),
-                      ayat_pembuka (s:a atau s:a-b = satu halaman ayat itu, rasm Utsmani, dengan «[السورة: a]» di bawahnya,
-                      sesudah sampul (dan basmalah), tanpa nomor halaman, tidak masuk فهرس الآيات; mis. «@ayat_pembuka: 12:2»),
-                      sampul (qism = model قسم الشريعة, bawaan: logo, judul besar, sub-judul « - …» dalam kurung kalau ada,
-                      العام الجامعي; jenis dan nim tercetak kalau diisi, fasl tidak; mahad = sampul معهد، كلية الشريعة;
-                      tengah = model خطة dosen المعهد: logo berwarna di tengah atas (rasio gambarnya dijaga), lalu semua
-                      baris rata tengah tebal: «معهد العلوم الإسلامية والعربية في إندونيسيا», @qism (« // » = pindah baris),
-                      judul, «إعداد الطالب/الطالبة: @nama», «إشراف: @musyrif» (tanpa @musyrif tidak tercetak), @tahun;
-                      jenis, nim, fasl, jabatan, dan sifat tidak tercetak di model ini;
-                      kop = sampul polos tanpa logo dan bingkai, semua tebal: kop bertingkat di kanan atas (المملكة العربية
-                      السعودية، وزارة التعليم، جامعة الإمام محمد بن سعود الإسلامية، معهد العلوم الإسلامية والعربية في
-                      إندونيسيا، lalu @qism, bawaan قسم الشريعة), judul besar, @jenis, «إعداد الطالب:» + nama + nim, «إشراف:» +
-                      musyrif + jabatan, «العام الجامعي» + @tahun; tanpa_kop = tanpa kop: judul di atas, إعداد dan إشراف di
-                      tengah halaman, جامعة الإمام + المعهد + @qism + tahun di bawah, semua tebal rata tengah),
-                      judul_sampul (hanya @sampul: tengah: @judul persis ditambah « // » di tempat judul pindah baris di
-                      sampul, mis. «المدح في العصر العباسي // لامية مروان بن أبي حفصة في مدح المهدي»; kata yang beda
-                      dari @judul = GAGAL; « - » sub-judul di tempat pindah baris boleh dibuang, tidak tercetak di ujung
-                      baris; tanpa barisnya judul dipecah di « - » saja; «@qism: -» = tanpa baris qism),
-                      tahun (العام الجامعي di sampul qism dan tahun sampul tengah, mis. ١٤٤٨; «١٤٤٨/١٤٤٩» tercetak «١٤٤٨/١٤٤٩ هـ»; «١٤٤٨ - ٢٠٢٦» tercetak «١٤٤٨هـ – ٢٠٢٦م»;
-                      bawaan = tahun hijriah Umm al-Qura saat tahun ajaran mulai, 1 Agustus),
-                      berkas (nama file hasil), format (profil di format.json; tanpa barisnya imam; kerangka bahts baru: baku),
-                      catatan_kaki (bersambung = nomor catatan kaki ١، ٢، ٣ … sampai akhir bahts; ulang = mulai ١ lagi tiap halaman)
-                      dan spasi (1 atau 1.5: jarak baris matan dan judul) menimpa nilai itu di profil @format; bawaan = nilai profil.
-                      Kombinasi permintaan dosen dibuat dengan keduanya, mis. «@format: tatbiqi» + «@catatan_kaki: bersambung»
-                      angka (hindi = ٠١٢٣، bawaan; latin = 0123): angka yang tercetak di seluruh PDF,
-                      termasuk nomor halaman, nomor catatan kaki, dan فهرس. Naskah boleh ditulis dengan angka mana saja
-                      angka_ayat (bawaan = @angka): angka di catatan kaki rujukan ayat [^سورة …، آية: n.] saja,
-                      mis. «@angka_ayat: latin» = nomor ayat di catatan kaki 0123, sisanya tetap ٠١٢٣
-                      tanpa (yang tidak dicetak: فهرس ayat, hadits, atsar, alam, firaq, amakin, qabail, gharib, syir, maudhuat,
-                      dan pustaka = المصادر والمراجع
-                      bila dosen minta sumber cukup di catatan kaki; mis. «@tanpa: ayat, hadits»; anzhur = «انظر:»، «ينظر:»،
-                      «راجع:» di awal catatan kaki (atau sesudah «؛») tidak dicetak, naskah tetap menulisnya untuk `cek`).
-                      anzhur (انظر | ينظر | راجع: kata nukilan makna yang dicetak; naskah boleh menulis yang mana saja,
-                      `rakit` mencetak satu kata itu di tiap catatan kaki; tanpa barisnya dicetak seperti ditulis.
-                      Bersama «@tanpa: anzhur» = GAGAL).
-                      فهرس yang kosong (tanpa tandanya di naskah) tidak dicetak dengan sendirinya. Urutan فهرس: الآيات،
-                      الأحاديث، الآثار، الأعلام، الفرق والمذاهب، الأماكن والبلدان، القبائل والطوائف، الغريب والمصطلحات،
-                      الأشعار، (فهرس المصادر kalau @pustaka: akhir)، الموضوعات
-                      pustaka (akhir = urutan خطة yang menaruh فهرس المصادر والمراجع sesudah فهرس الأحاديث (dan فهرس lain
-                      sesudahnya, sebelum فهرس الموضوعات), dengan judul itu;
-                      bawaan: المصادر والمراجع sebelum فهرس الآيات)
-                      templat (berkas .docx di folder bahts): Word mahasiswa sendiri; halaman pertamanya (sampai pemisah
-                      halaman pertama) jadi sampul apa adanya (data sampul di naskah tidak dipakai), kepala halamannya
-                      (termasuk judul di dalamnya; penanda «عنوان البحث» diganti @kepala_judul/@judul) dipakai di tiap
-                      halaman isi; nomor halaman di kaki hanya kalau kepala itu tidak memuat nomor halaman;
-                      kertas sampulnya A4 seperti isi (tepi atas dan bidang teks Word itu tetap, selisih tinggi kertas ke tepi bawah);
-                      sampul yang jadi lebih dari satu halaman di A4 = PERINGATAN sesudah `rakit`
-                      nomor (abjad = halaman sebelum #F pertama bernomor huruf أ ب ت, mulai #F pertama nomornya ١، ٢، ٣)
-                      (mukadimah = sama, tetapi nomor ١ mulai #K المقدمة; الإهداء dst. sebelumnya tetap huruf)
-                      minimal_halaman (bilangan; bawaan 25): perkiraan halaman seluruh PDF (sampul s.d. فهرس) kurang dari
-                      itu = perhatian `cek`, HALAMAN sesudah `rakit` kurang dari itu = PERINGATAN. Dosen minta lain →
-                      tulis jumlahnya, mis. «@minimal_halaman: 20»; 0 = tidak dinilai
-                      minimal_kitab (bilangan; bawaan tidak dinilai): dosen menulis jumlah rujukan paling sedikit, mis.
-                      «لا يقل عن عشرين مرجعا» → «@minimal_kitab: 20»; kitab di المصادر (selain القرآن الكريم) kurang = perhatian
-                      halaman_baru (B, M, atau keduanya): judul itu juga mulai halaman baru, mis. dosen minta
-                      مبحث dan مطلب beda halaman, مبحث = #F dan مطلب = #B → «@halaman_baru: B»
-                      rujukan_ulang (halaman): rujukan kitab ditulis lengkap (data cetak) di rujukan pertamanya pada
-                      tiap halaman, ringkas kalau kitab itu sudah dirujuk di halaman yang sama («إذا تكرر المرجع في
-                      صفحة واحدة فيكتب الأول كاملا والثاني يختصر»); data cetaknya dari rujukan lengkap pertama di naskah.
-                      Bawaan (tanpa baris): rujukan dicetak seperti ditulis di naskah
-                      kepala_letak (semua): kepala halaman @kepala juga di halaman depan (الإهداء، الشكر، فهرس awal) dan
-                      belakang (المصادر، الفهارس); bawaan: hanya di halaman isi (المقدمة s.d. الخاتمة)
-                      Tata letak per bagian, bisa dicampur (nilai pertama = bawaan):
-                      kepala (klasik = judul kanan, garis memanjang ke nomor halaman di pojok kiri atas, tanpa nomor
-                      di kaki | - = tanpa kepala, nomor di tengah kaki | kotak = judul kanan, nomor halaman berbingkai
-                      kiri, garis di bawahnya | bagian = judul #K/#F berjalan tebal di
-                      kanan, nomor kiri, garis selebar halaman di bawahnya | bagian_hias = bagian + hiasan kitab terbuka
-                      di tengah garis | bintang = judul kanan, nomor di dalam bintang delapan di kiri atas, garis
-                      tebal-tipis di bawahnya | bergantian = halaman genap judul bahts, halaman ganjil judul #K/#F
-                      berjalan, di tengah bergaris tipis; nomor di tengah kaki | kaki = tanpa kepala, «- ١٢ -» di tengah
-                      kaki; kepala_judul = judul pendek di kepala, bawaan @judul. Kepala hanya di halaman isi (المقدمة
-                      s.d. الخاتمة): halaman depan (الإهداء، الشكر، الملخص، فهرس @maudhuat_letak: awal) dan belakang
-                      (المصادر، الملاحق sesudahnya، الفهارس) hanya bernomor di tengah kaki. Sampul tetap tanpa nomor; garis
-                      pemisah catatan kaki 4,5 cm di kanan), fihris_ayat (terbuka = tabel الآية | السورة | رقمها | الصفحة
-                      tanpa garis tegak: garis hanya di atas dan bawah kepala dan di akhir tabel | tabel = kolom yang sama
-                      bergaris penuh | surah = السورة digabung per surat | الآية «… الآية n» | الصفحة, berjudul فهرس الآيات
-                      الكريمة | titik = tanpa tabel: nama tiap surat, lalu «﴿… n﴾ ...... ص» per ayat, n = nomor ayat bermotif
-                      mushaf | baris_surah = tabel الآية | رقمها | الصفحة, tiap surat satu baris penuh «٢- سورة البقرة» di
-                      dalam tabel, kepala berlatar abu-abu), fihris_hadits (terbuka = tabel طرف الحديث | الراوي | الصفحة
-                      bergaris seperti fihris_ayat terbuka | tabel = kolom yang sama bergaris penuh | ringkas = الأحاديث |
-                      الصفحة, berjudul فهرس الأحاديث الشريفة | titik = فهرس أطراف الأحاديث النبوية tanpa tabel, «طرف ...... ص»
-                      urut abjad | huruf = فهرس الأحاديث النبوية dikelompokkan «حرف الهمزة»، «حرف الباء» … menurut huruf
-                      pertama طرف (tanpa «ال»), baris «طرف (الراوي) ...... ص»), fihris_alam (nomor = tabel م | العلم |
-                      الصفحة berkepala abu-abu | tabel = العلم | الصفحة), maudhuat (titik = baris bertitik-titik ke nomor
-                      halaman; baris #K/#F dan nomornya tebal; #S «❖ …» ikut, tanpa «❖» | tabel = tabel الموضوع | الصفحة),
-                      maudhuat_letak (akhir | awal = فهرس الموضوعات di depan, tepat sebelum المقدمة (atau #F pertama),
-                      sesudah الإهداء/الشكر; tidak memuat dirinya sendiri), pustaka_gaya (judul_tebal = baris #R ditulis
-                      seperti muallif, tercetak bernomor «١. **تفسير القرآن العظيم**. لإسماعيل بن عمر ابن كثير (ت:
-                      ٧٧٤هـ). …» urut judul (القرآن الكريم «-» tanpa nomor); baris lain «judul، pengarang، …» dengan
-                      judul (sebelum «،»/«.» pertama) tebal, rujukan asing apa adanya; kecuali @pustaka_gaya: judul_tebal
-                      ditulis sendiri: baris tanpa __judul__ = GAGAL | butir = seperti bawaan, berbutir «•» tanpa nomor |
-                      judul = baris apa adanya, bernomor | muallif =
-                      القرآن الكريم ikut bernomor; **…** tebal, __…__ miring di baris #R, mis. «**ابن كثير، إسماعيل بن عمر**
-                      (ت 774هـ). __تفسير القرآن العظيم__. …»),
-                      judul_kanan (B, M, atau keduanya: judul itu rata kanan, bawaan di tengah), fihris (baru | sambung =
-                      المصادر dan فهرس sesudah yang pertama menyambung di halaman yang sama), sifat (baris di bawah
-                      nama di sampul, mis. «الطالب بقسم الشريعة للفترة الصباحية»), qism (baris qism di sampul qism/jakarta
-                      menggantikan «قسم الشريعة»/«قسم الشريعة بجاكرتا»; « // » = pindah baris, mis.
-                      «معهد العلوم الإسلامية والعربية في إندونيسيا // قسم اللغة العربية»)
-                      rujukan_ayat (catatan | matan = [^سورة …، آية: n.] dicetak «[السورة: n]» tepat sesudah ayatnya)
-                      judul_fasl (dua_baris = judul #F dipecah di titik dua pertama jadi dua baris tengah:
-                      «#F الفصل الأول: المقدمة» tercetak «الفصل الأول» lalu «المقدمة»; #F tanpa titik dua dan فهرس
-                      الموضوعات tetap satu baris. Ditulis sendiri tanpa satu pun #F bertitik dua = GAGAL | - = judul #F
-                      satu baris seperti ditulis | pemisah = tiap #F di halaman pemisah sendiri tanpa nomor (tetap
-                      terhitung): judul besar (dipecah di titik dua pertama), «وفيه مطلبان:» (kata dan bilangannya dari judul
-                      #B di bawahnya: فصل/مبحث/مطلب/فرع/مسألة) dan daftar judul #B-nya rata tengah tanpa ikon; isi mulai
-                      halaman berikutnya; فهرس الموضوعات menunjuk halaman pemisah itu | pemisah_bingkai = sama, di dalam
-                      bingkai ganda bersudut bulat (luar tebal, dalam tipis) di halaman itu saja | kotak = judul #F di kotak
-                      bergaris ganda tebal-tipis di atas halaman (baris kedua sesudah titik dua lebih kecil), isi langsung
-                      menyusul. Tanpa #F = GAGAL)
-                      ihda (tengah = paragraf di bawah «#K الإهداء» rata tengah, tebal, tanpa awal alinea menjorok,
-                      dengan celah satu baris kosong (atau jarak_paragraf profil kalau lebih besar) di atas tiap paragraf;
-                      hanya berlaku kalau ada «#K الإهداء»; ditulis sendiri tanpa «#K الإهداء» berparagraf = GAGAL | - =
-                      paragraf الإهداء seperti paragraf biasa)
-                      logo (- | berwarna = logo جامعة الإمام berwarna seperti sampul jakarta di sampul qism; kop, data,
-                      dan tata letak sampul qism tetap. Hanya untuk sampul qism: bersama @sampul jakarta/mahad atau @templat = GAGAL)
-                      isyraf (atas | bawah = sampul qism mencetak «إعداد الطالب:» + nama + nim lebih dulu, lalu «تحت إشراف:»
-                      + @musyrif + @jabatan di bawahnya; huruf dan jaraknya tetap dari templat. Hanya untuk sampul qism:
-                      bersama @sampul lain atau @templat = GAGAL)
-                      malahiq (akhir = bagian «#K الملاحق» (atau «#K ملحق…») sampai #R dicetak sesudah المصادر والمراجع,
-                      sebelum فهرس; di naskah tetap ditulis sebelum #R. Halaman الملاحق tidak masuk HALAMAN_ISI.
-                      Tidak bisa bersama @pustaka: akhir)
-                      model (jakarta = sekaligus @sampul: jakarta, @format: jakarta, @kepala: kotak, @fihris_ayat: surah,
-                      @fihris_hadits: ringkas, @maudhuat: titik, @pustaka_gaya: muallif, @pustaka: akhir,
-                      @judul_kanan: B, M, @catatan_kaki: bersambung, @fihris: sambung, @rujukan_ayat: matan; kunci yang ditulis sendiri tetap menang,
-                      mis. «@model: jakarta» + «@sampul: qism»). @sampul: jakarta = model qism dengan «قسم الشريعة بجاكرتا»,
-                      logo berwarna, baris @sifat, dan nomor mahasiswa tanpa «الرقم الجامعي:»
-  #K #F #B #M teks    judul tengah + masuk فهرس الموضوعات: K = مقدمة/خاتمة, F = فصل (keduanya mulai halaman baru), B = مبحث, M = مطلب.
-                      Bahts pendek tanpa فصل: #F untuk مبحث, #B untuk مطلب. B/M halaman baru juga: @halaman_baru
-  #S teks             sub-judul kanan (tidak masuk فهرس)
-  #H                  pindah halaman: baris sesudahnya (judul, sub-judul, atau paragraf) mulai halaman baru,
-                      mis. pembuka المقدمة satu halaman sendiri, lalu «#H» sebelum «#S أهمية الدراسة»
-  #V teks             bait syair di tengah halaman (boleh memuat catatan kaki): « ... » = jarak antara dua paruh bait, « ...~ » = dua paruh yang berbagi satu kata digabung,
-                      « // » = bait berikutnya pada baris baru; kutipan bertanda petik boleh memuat keduanya
-  #Q "…"[^…]          kutipan blok: lafaz yang harus utuh dan lebih dari empat baris (أبو سليمان ص219), paragraf sendiri
-                      menjorok kanan-kiri (profil: tepi_kutipan, ukuran_kutipan); dicek seperti kutipan biasa. Isinya hanya
-                      kutipan bertanda petik (pengantar di dalamnya = GAGAL); paragraf sebelumnya berakhir «:», kalau tidak
-                      = perhatian. Tidak kena batas panjang kutipan
-  #T jenis | teks     kotak bergaris gaya kitab cetak lama (hitam putih, tanpa latar), jenis فائدة (garis tunggal
-                      keliling) | تنبيه (garis ganda atas-bawah) | تعريف (garis ganda keliling) | خلاصة (garis tunggal
-                      atas-bawah) | متن (lafaz matan tebal dalam kurung, garis ganda di bawahnya; syarahnya di paragraf
-                      sesudahnya: «قوله: {MT:…} …»); «jenis:» tebal (mis. «فائدة:») mengawali teksnya kecuali متن. «#T تعريف | judul | teks» = judul tebal di tengah atas
-                      kotak (tanpa «jenis:»). Teksnya paragraf biasa: boleh bercatatan kaki dan kutipan berbukti (dicek
-                      seperti paragraf); kotak panjang ikut terpotong pindah halaman. Judul kotak tanpa [^, <<, {…}, **
-  #- jenis teks       butir daftar bernomor; jenis abjad (أ- ب- ج- د- هـ-) | alif (أ- ب- ت- ث-) | tartib (أولًا: ثانيًا:
-                      tebal, sampai عشرون) | raqm (١- ٢- ٣-, angka menurut @angka). «#--»/«#---» = tingkat 2/3 di bawah
-                      butir sebelumnya, menjorok. Baris #- berturut-turut = satu daftar; jenis wajib di butir pertama tiap
-                      tingkat, butir sesudahnya boleh tanpa jenis; nomor mulai lagi tiap induk baru. Teks dicek seperti paragraf
-  #P teks Arab | terjemah   tabel dua kolom: Arab di kanan (dicek seperti paragraf), terjemah Latin kiri-ke-kanan di kiri
-                      (Times New Roman seperti #L, tanpa catatan kaki atau tanda {…}); baris #P berturut-turut = satu
-                      tabel bergaris tipis di atas, bawah, dan tengah
-  #Z                  pemisah «٭  ٭  ٭» di tengah (ganti pokok bahasan di dalam satu bagian)
-  #N                  tahqiq: tabel «الرمز | النسخة» dari «@nuskhah: أ = نسخة … | ب = نسخة …» (ditulis di awal naskah,
-                      rumuz = 1-6 huruf Arab), mis. di المقدمة bawah وصف النسخ. @nuskhah tanpa #N = perhatian
-  #U alamat | keterangan   kode QR ke sumber daring di tengah (bidang DISPLAYBARCODE Word, tetap hidup di .docx), lalu
-                      keterangan dan alamatnya di bawahnya; di catatan kaki pakai {U:}
-  #L teks             paragraf bahasa Latin, kiri ke kanan (mis. الملخص bahasa Inggris); tanpa catatan kaki; Times New Roman
-                      12 (judulnya 14), profil bisa mengubahnya lewat kunci "latin" di mesin/format.json. Kata Latin
-                      di tengah teks Arab (paragraf, tabel, catatan kaki, المصادر) dicetak Times New Roman juga, dengan
-                      ukuran sebanding: "latin" terhadap matan (matan 18 -> 12, catatan kaki 14 -> 10)
-                      «#L **Abstract**» (satu baris penuh diapit **) = judul Latin tebal di tengah; paragraf #L
-                      sesudahnya diberi jarak antar paragraf (6 pt) sampai blok bukan #L. Judul itu mulai halaman baru
-                      kalau sebelumnya ada isi (mis. الملخص Arab), jadi الملخص dan Abstract tidak sehalaman;
-                      langsung di bawah judul #K/#F/#B/#M tetap sehalaman dengan judulnya
-  #J sel | sel | sel  satu baris tabel (mis. جدول المقارنة); sel dipisah « | ». Baris #J berturut-turut = satu tabel bergaris
-                      selebar halaman; baris pertamanya = kepala (tebal, rata tengah, berlatar abu-abu, diulang di halaman
-                      berikutnya). Sel berisi angka saja (mis. «24», «12,5٪», «1442هـ/2021م», «10-20», «$300») rata
-                      tengah; sel teks rata kanan. Tiap baris tabel itu harus sama jumlah selnya. Sel boleh memuat catatan kaki dan kutipan berbukti
-                      (dicek seperti paragraf). Judul tabel: «#J جدول: …» tepat di atas baris #J pertama = «جدول (١): …»
-                      bernomor urut, tebal di tengah; sumbernya: «#J المصدر: …» tepat di bawah baris terakhir (boleh
-                      bercatatan kaki). Keduanya pilihan; tanpa itu judulnya #S atau paragraf sebelum baris #J pertama
-  #G berkas | keterangan   gambar (PNG/JPG di folder bahts) di tengah halaman, selebar paling banyak lebar teks dan setinggi
-                      paling banyak 70% halaman; keterangan (boleh kosong) tercetak di bawahnya, tanpa catatan kaki.
-                      Berkas tidak ada, di luar folder bahts, atau bukan PNG/JPG = GAGAL
-  #E rumus-LaTeX      persamaan matematika di baris sendiri (tengah halaman, OMML Word asli, tanpa TeX); untuk nomor
-                      persamaan di tepi kiri tulis «\\tag{1}» di dalamnya (angkanya mengikuti @angka). Teks Arab di dalam
-                      rumus: «\\text{صافي الربح}». Rumus ditulis menurut urutan bacanya: yang tanpa huruf Latin/Yunani
-                      (teks Arab, angka) dicetak kanan-ke-kiri, yang memuatnya kiri-ke-kanan seluruhnya. Angka di rumus
-                      selalu 0-9, dan bilangan yang ditulis rapat tetap utuh («2.5», «2,5», «1\\,250», «1/2», «1:2»):
-                      pasangan, daftar, dan selang ditulis berspasi «(1, 2)», «[0, 1)». Dolar «\\$». Sintaks LaTeX yang rusak = GAGAL
-  #R teks             awal المصادر والمراجع; sesudahnya satu kitab per baris (diurutkan abjad otomatis, القرآن الكريم paling atas, rujukan Arab sebelum rujukan berhuruf Latin;
-                      baris tanpa huruf Arab dicetak kiri-ke-kanan).
-                      Wajib, kecuali «@tanpa: pustaka»; semua bagian isi harus sebelum #R (tidak boleh ada baris #… sesudahnya).
-                      Kitab berbukti <<…>> di catatan kaki yang judulnya tidak ada di satu baris #R = perhatian (draf: `pustaka`)
-  **...**             tebal
-  {Q:s:a} {Q:s:a-b} {Q:s:a:i-j}   ayat surat s ayat a (atau a-b; atau kata ke-i s.d. j): teks resmi rasm Utsmani + masuk فهرس الآيات.
-                      Ayat sesudah «قال الله تعالى»/«وقال:» yang dirujuk [^سورة …، آية: n.] tanpa {Q:} = GAGAL;
-                      nomor rujukan (juga «(الفاتحة: 5)», «الفاتحة/5», «الآية 5 من سورة الفاتحة») harus nomor {Q:}.
-                      Di dalam kutipan: cetak persis sebatas ayat yang dikutip kitab di situ (lebih panjang/lain = GAGAL)
-  {H:طرف|راوٍ|kunci}   daftarkan hadits (atau atsar, kalau tidak dipisah lewat {AT:}) ke فهرس الأحاديث; taruh di matan, tepat sebelum «matan», bukan di catatan kaki. Kunci: huruf kecil a-z, satu kunci satu hadits
-  {H2:kunci}          halaman tambahan untuk hadits yang sama (juga atsar {AT:})
-  {AT:طرف|قائل|kunci}  atsar (ucapan sahabat/tabiin, bukan hadits marfu'): bentuk dan aturannya sama dengan {H:} (طرف dan
-                      قائل dicek ke halaman bukti, {H2:kunci} dan {P:kunci} berlaku), tetapi masuk فهرس الآثار sendiri,
-                      dicetak sesudah فهرس الأحاديث tanpa tabel «طرف (القائل) ...... ص» urut abjad. Dengan {AT:}, فهرس الأحاديث
-                      bawaan berjudul فهرس الأحاديث النبوية. Tidak perlu baris takhrij8 di riset.txt
-  {N:nama}            daftarkan nama orang ke فهرس الأعلام (tidak tercetak); tempelkan langsung ke namanya di matan, tanpa spasi
-                      sesudahnya («قال {N:ابن منظور}ابن منظور»; spasi di kedua sisinya jadi dua spasi), bukan di catatan kaki
-                      atau judul. Nama yang sama tiap kali (beda harakat/hamzah tetap satu) = satu baris فهرس dengan semua
-                      halamannya, halaman berurutan jadi rentang (٢٥-٢٩). Urut abjad tanpa «ال/ابن/أبو/أبي» di depan
-                      («ابن القيم» di ق). فهرس الأعلام dicetak sesudah فهرس الأحاديث
-  {M:nama}            daftarkan firqah/mazhab ke فهرس الفرق والمذاهب (tidak tercetak), aturannya sama dengan {N:}:
-                      «… عند {M:المعتزلة}المعتزلة»; dicetak sesudah فهرس الأعلام. Tanpa {M:} = tidak ada فهرس itu
-  {B:nama} {QB:nama} {G:kata}   aturannya sama dengan {N:}, dicetak tanpa tabel «nama ...... ص» urut abjad (tanpa «ال»):
-                      {B:} tempat/negeri → فهرس الأماكن والبلدان («{B:مكة}مكة»), {QB:} kabilah/kaum/pemeluk agama → فهرس القبائل
-                      والطوائف («{QB:اليهود}اليهود»; firqah akidah dan mazhab fikih tetap {M:}), {G:} kata gharib atau istilah
-                      yang dijelaskan → فهرس الغريب والمصطلحات («{G:الإصر}الإصر»). Tanpa tandanya = tidak ada فهرس itu
-  {V:القائل}          di baris #V: bait itu masuk فهرس الأشعار (tidak tercetak), tabel م | صدر البيت | القافية | القائل |
-                      الصفحة. صدر البيت = paruh sebelum « ... » bait pertama baris itu; القافية = kata terakhir paruh terakhirnya
-                      (عجز). Urut حرف الروي = huruf terakhir القافية tanpa harakat («ا» penutup = ألف الإطلاق, dihitung huruf
-                      sebelumnya: «سُلَّمَا» di م), hamzah dulu; lalu القافية, lalu صدر. Penyair tidak dikenal: {V:غير معروف}.
-                      Di luar baris #V = GAGAL
-  {A:kunci}           titik rujukan silang di matan (tidak tercetak), mis. di awal paragraf yang mau ditunjuk
-  {X}                 di awal paragraf matan: paragraf خلاصة (tidak tercetak). `rakit` membuat juga «<@berkas> - الخلاصات.pdf»:
-                      hanya halaman-halaman yang memuat paragraf {X}, dengan paragraf itu distabilo kuning (.docx dan PDF
-                      utama tetap tanpa stabilo). Di tengah paragraf atau di catatan kaki = GAGAL
-  {F:ب|bacaan}        tahqiq: perbedaan naskah pada kata tepat sebelumnya, ditempel tanpa spasi («هدانا{F:ب|أرشدنا}»);
-                      kata itu tebal (beberapa kata: «**…**{F:…}»), catatan kakinya ditulis mesin: «في (ب): «أرشدنا».».
-                      Beberapa naskah: {F:ب|x|ج|y}; tidak ada di naskah itu: {F:ب|-} → «سقط من (ب).». Rumuz harus ada di
-                      @nuskhah. Word hanya punya satu deret catatan kaki: nomornya bersambung dengan catatan kaki biasa
-  {W:2/أ} {W:ب|2/ب}   tahqiq: awal lembar naskah (lembar 2 wajah أ), tercetak «[٢/أ]» / «[ب: ٢/ب]» di tempatnya; hanya matan
-  {SJ:judul}          di awal paragraf biasa: judul tepi tebal kecil (1-3 kata) di tepi kiri halaman, sejajar baris pertama
-                      paragraf itu, ikut pindah bersama paragrafnya («{SJ:قاعدة}الأمور بمقاصدها…»)
-  {MT:lafaz}          lafaz matan di tengah syarah: «(lafaz)» tebal («قوله: {MT:معرفة} المراد بها…»); ikut dicek seperti teks
-  {U:https://…}       di catatan kaki: alamat sumber daring tercetak, lalu kode QR kecil-nya (bidang DISPLAYBARCODE Word)
-  {E:rumus-LaTeX}     persamaan matematika sebaris (OMML Word asli) di dalam paragraf, tabel #J, atau catatan kaki,
-                      mis. «{E:\\alpha = 0.05}» atau «{E:ROE = \\frac{\\text{صافي الربح}}{\\text{حقوق الملكية}}}»;
-                      tidak bentrok dengan tanda mata uang «$». Sintaks LaTeX rusak atau «\\tag{…}» di sini = GAGAL
-  {P:kunci}           nomor halaman {H:..|kunci} atau {A:kunci}; hanya di dalam catatan kaki: [^سبق تخريجه، ص{P:kunci}.],
-                      [^انظر: ص{P:kunci} من هذا البحث.]. {A:} boleh sesudah {P:}-nya («سيأتي»); nomornya diisi `rakit`
-  [^ ... ]            catatan kaki; kurung siku di dalamnya («[هكذا]») berpasangan, tidak menutupnya
-  <<sid|juz|hal>>     bukti di dalam catatan kaki (tidak ikut tercetak): kutipan bertanda petik tepat sebelum catatan kaki
-                      harus ada di kitab sid pada juz/hal itu, utuh per kata. Kutipan yang dipotong: tulis ... di tempat
-                      potongannya; tiap bagian dicek, harus berurutan. Kutipan tanpa bukti = GAGAL.
-                      Salah di kitab: salin apa adanya lalu «[هكذا]», atau tulis kata yang benar dalam kurung siku
-                      (tanpa angka); yang di luar kurung tetap dicek. Kurung siku selain «[هكذا]»/«[كذا]» = perhatian
-                      Kamus (bidang Shamela الغريب والمعاجم) boleh dirujuk lewat materinya tanpa juz/halaman, «مادة (قدر)»
-                      atau «(قدر)»; materinya harus ada di halaman bukti: [^القاموس المحيط، الفيروزآبادي، مادة (قدر). <<7283|-|460>>]
-                      Beberapa kitab di catatan kaki «انظر:»: urut dari pengarang yang lebih dulu wafat, kalau tidak = perhatian
-                      Beberapa sumber di satu catatan kaki (bukan takhrij) dipisah «؛», dipisah «،» = perhatian.
-                      Rujukan pertama tiap kitab (di luar takhrij) memuat data cetak dari `kartu`, kalau tidak = perhatian;
-                      nama tanpa gelar di depannya («تحقيق: د. …»، «، الشيخ …» = perhatian, juga di baris #R)
-  <<sid|juz|hal|potongan>>   bukti dengan potongan lafaz sendiri (untuk nukilan makna «انظر», tanpa tanda petik).
-                      #123 = nomor hadits: harus berdiri sebagai kepala hadits di halaman itu («123 - حدثنا», «36 - (123)», «(123) - حدثنا»).
-                      Kutipan bertanda petik sebelum catatan kaki tetap dicek ke halaman bukti itu.
-                      Catatan kaki berakhir «بتصرف» (boleh «بتصرف يسير»): kutipan bertanda petik yang lafaznya diubah
-                      sedikit, dicek menurut kemiripan (batasnya: mesin/cek_kutipan.py); terlalu jauh atau terlalu pendek
-                      = GAGAL, sama persis = perhatian. Takhrij hadits tidak memakainya: selalu dicek persis
-                      Potongan hanya membuktikan potongannya, bukan kalimat yang dirujuk. Cara menukil = perhatian: deret kata
-                      panjang di luar tanda petik yang sama persis dengan halaman bukti (lafaz kitab tanpa tanda petik),
-                      nukilan makna tanpa «انظر:»/«راجع:», kutipan lafaz yang diantar «قال …:» tetapi dirujuk «انظر:»,
-                      dan kutipan yang terlalu panjang di luar ayat dan hadits (batasnya: mesin/cek_naql.py)
-                      juz "-" = kitab tanpa juz di rekamannya; kitab berjilid walau halamannya bersambung tetap ditulis
-                      juz-nya (bentuknya: baris «bukti:» di `kartu <id>`); hal boleh rentang 12-14. Kitab yang bagiannya
-                      bernama (المقدمة، الكتاب): "-" dibaca di bagian tempat kutipannya cocok; ada di dua bagian = tulis
-                      bagiannya, <<sid|الكتاب|5>>, tercetak «ص5»، «الكتاب، ص5», atau «الكتاب/5»
-  Beberapa bukti      kutipan sebelum catatan kaki dicek ke TIAP bukti <<sid|juz|hal>> tanpa potongan di catatan kaki itu,
-                      bukan cukup salah satunya. Takhrij dari beberapa kitab: kitab yang lafaznya dikutip tanpa potongan,
-                      riwayat berlafaz lain dan derajat dari kitab lain berpotongan lafaz halaman itu, mis.
-                      [^أخرجه أبو داود، …، رقم الحديث (3502)، 3/283، وابن ماجه، …، رقم الحديث (2192)، 2/738، وهو حديث ضعيف،
-                      ضعفه النووي في المجموع، 9/335. <<1726|3|283>> <<1198|2|738|نهى عن بيع العربان>>
-                      <<2186|9|335|فالحاصل أن هذا الحديث ضعيف>>]
-  <<luar>>            kutipan dari sumber yang tidak ada di Shamela (jurnal, PDF penelitian): lolos, tetapi masuk
-                      perhatian; lafaz dan halamannya dicocokkan sendiri ke sumbernya. Judul kitab Shamela = GAGAL
-  <<luar|berkas.pdf|hal>>   kutipan dari PDF penelitian yang disimpan di folder bahts:
-                      kutipan bertanda petik dicari di teks PDF itu. hal = urutan halaman di berkas PDF (mulai 1),
-                      bukan nomor tercetak jurnal; boleh rentang 3-4. Mesin hanya MENUNJUK halaman, tidak pernah lolos:
-                      ada di halaman itu = perhatian «ditemukan di halaman …» (cocokkan sendiri lafaz, angka, urutan);
-                      ada di halaman lain, berkas tidak ada atau di luar folder bahts, halaman di luar PDF, atau bagian
-                      kutipan < 6 huruf = GAGAL; tidak ada di teks PDF atau scan = perhatian. Nukilan makna (انظر) = perhatian
-  Tanda petik yang dikenali: "…" «…» “…” ‘…’ '…' ❝…❞ 〝…〞 ‟…” ❮…❯ ❛…❜. Perhatian: kutipan yang dipotong ... di
-                      tengahnya atau disambung ... dengan kutipan lain, dan tanda petik tanpa pasangan
-                      (…) tepat sebelum catatan kaki berbukti yang diantar «قال …:»، «ﷺ:», atau tepat sesudah {H:} = kutipan,
-                      dicek seperti "…". Kutipan pendek (≤3 kata) yang diantar «قال …:» juga dicek; tanpa pengantar = istilah
-  Judul (#K/#F/#B/#M/#S/#R) tidak boleh memuat [^, <<, {Q:/{H:/{A:/{N: atau ** ({A:} ditaruh di awal paragraf sesudahnya)
-  Contoh: قال ابن القيم: "…"[^مدارج السالكين، ابن القيم، 2/15. <<8370|2|15>>]."""
-TANDA_BERTAHAP = """Bahts dikumpulkan bertahap per فصل: tetap SATU naskah; tiap potongan dirakit dengan «rakit <folder> --fasl n» (#F ke-n;
-                      rentang 1-2 = #F ke-1 dan ke-2). Yang sebelum #F pertama (المقدمة) ikut potongan pertama, yang
-                      sesudah #F terakhir (الخاتمة) ikut potongan terakhir. Sampul hanya di potongan pertama; المصادر
-                      dan الفهارس hanya di potongan terakhir (فهرس berisi isi potongan itu saja); nomor halaman tiap
-                      potongan mulai ١. Hasil: «<@berkas> - المقدمة والفصل الأول.pdf» dst. dan laporan-fasl<n>.txt;
-                      `cek` tetap memeriksa seluruh naskah. {P:kunci} yang menunjuk hadits atau {A:} di potongan lain =
-                      berhenti sebelum Word: tulis takhrij lengkap, atau sebut bagiannya dengan kata, di catatan kaki itu"""
-TANDA_RISET = """riset.txt (di folder bahts, di samping naskah.txt): jejak langkah riset yang tidak meninggalkan bukti di kitab lokal.
-  takhrij8 <kunci>    `shamela_search_phrase` kategori 8 (التخريج والأطراف) sudah dijalankan untuk {H:…|kunci}
-  tafsir <s:a>        tafsir ayat sudah dibaca (`tafsir <s:a>` mesin lalu `halaman`, atau connector `tafsir`; boleh rentang s:a-b)
-  khilaf <istilah>    `shamela_research_scope` sudah dijalankan untuk satu masalah khilaf; satu baris per masalah
-                      (masalah = bagian berjudul yang barisnya diawali «القول الأول», «الرأي الأول», atau «المذهب الأول»)
-  cari <istilah> | <catatan>   istilah kunci satu مبحث sudah dicari di connector `shamela` (`shamela_search_phrase`)
-                      sebelum menulisnya; catatan (hasil, scope) boleh kosong. Tiap مبحث wajib punya paling sedikit
-                      satu baris yang istilahnya tertulis di judul atau matan bagian itu, termasuk مطلب-nya (kata utuh;
-                      boleh diawali و/ف/ب/ك/ل dan ال; catatan kaki dan «المبحث الأول:» di judul tidak dihitung).
-                      مبحث = tiap #B kalau ada #F «الفصل…»/«فصل…», #B «المبحث…», atau tidak ada #F, ditambah #F tanpa
-                      #B (mis. التمهيد); selain itu tiap #F. Tidak bisa dijalankan: «belum cari <istilah> | <alasan>»
-  belum <langkah> <objek> <alasan>   langkah yang tidak bisa dijalankan; sebut di laporan akhir
-  bentrok <istilah> | <sumber> <sumber> …   sumber yang dibaca saling berbeda tentang satu hal (penisbatan pendapat,
-                      derajat hadits, klaim ijmak); sumber dipisah spasi = nomor kitab Shamela, w… Waqfeya, atau nama
-                      berkas PDF bukti <<luar|berkas.pdf|hal>>. Harus ada satu paragraf (matan beserta catatan kakinya)
-                      yang memuat istilah itu dan bukti <<…>> dari semua sumbernya: di situ perbedaannya disebut dan
-                      ditarjih; belum = perhatian (tidak bisa diterima). Ternyata tidak berbeda → hapus barisnya
-  terima <kode> <alasan>   perhatian `cek` berkode itu («  ! 3f9a2c baris …») memang tidak bisa dibereskan, atau salah
-                      tangkap; alasannya dinilai pemeriksa. Tiap perhatian wajib ditangani: dibereskan di naskah, atau
-                      diterima begini (alasan paling sedikit 3 kata); selama ada yang belum, `tahap` tidak menganggap
-                      naskah LOLOS dan `rakit` mencetak BELUM SELESAI. Kode tetap walau barisnya bergeser; isi baris
-                      yang disebut berubah, atau baris baru ikut tergabung = kode baru. Perhatian riset.txt tidak bisa
-                      diterima. «terima» yang basi, kembar, beralasan pendek, atau berkode rusak = perhatian
-  Baris berawalan # = catatan. Tiap {H:}, ayat {Q:} (selain di bukti <<…>> dan di bawah #R), masalah khilaf, dan مبحث yang
-                      belum tercatat = perhatian, juga baris riset.txt yang rusak atau kunci takhrij8 yang tidak ada di naskah.
-                      Tidak pernah GAGAL: isinya ditulis agen sendiri, jadi mesin hanya menunjuk yang belum dicatat"""
 FORMAT = profil_format()  # huruf & ukuran tiap pedoman; dipilih dengan @format
-TANDA_FORMAT = "Profil @format (mesin/format.json; tanpa barisnya imam, kerangka bahts baru baku):\n" + "\n".join(
+TANDA_FORMAT = "Profil @format (mesin/format.json; bawaan imam_ayat16, kerangka bahts baru baku):\n" + "\n".join(
     f"  {nama:<24}{p['huruf']}, matan {p['matan']}, catatan {p['catatan']}, ayat {p.get('ayat', p['matan'])}, "
     f"judul {p['judul']}, spasi {p.get('spasi', 1)}, "
     f"{'ulang/hal' if p['catatan_ulang_tiap_halaman'] else 'bersambung'}"
     for nama, p in FORMAT.items())
-TANDA = "\n\n".join((TANDA_NASKAH, TANDA_FORMAT, TANDA_BERTAHAP, TANDA_RISET))
+_TANDA_DOK = HERE.parent / "dok" / "tanda.md"
+TANDA = (_TANDA_DOK.read_text(encoding="utf8").rstrip() if _TANDA_DOK.is_file() else "") + "\n\n" + TANDA_FORMAT
 # Kunci profil yang boleh tidak ditulis di format.json: nilai bawaannya, atau (IKUT_FORMAT) kunci lain yang nilainya dipakai.
 # rakit.ps1 tidak punya bawaan sendiri: ia membaca profil yang sudah lengkap (format_cetak)
-# garis_catatan = panjang garis pemisah catatan kaki (cm, di kanan); ukuran_kepala = teks dan nomor kepala/kaki halaman;
-# awal_alinea = baris pertama paragraf matan menjorok (cm).
-# Tepi atas, bawah, dan kiri halaman isi selalu 2,5 cm; yang beda antarprofil hanya tepi_kanan
 BAWAAN_FORMAT = {"latin": 12, "spasi": 1, "mulakhas_berjarak": False, "jarak_paragraf": 0, "jarak_judul": 0, "tepi_kanan": 3.5,
-                 "jarak_kepala": 1.25, "jarak_sebelum_sub": 6, "garis_catatan": 4.5, "tepi_kutipan": 1, "awal_alinea": 0.8}
-# tepi_kutipan = jorok kanan dan kiri kutipan blok #Q (cm); ukuran_kutipan = hurufnya. Pedoman yang dipakai tidak menyebut
-# ukuran khusus: bawaannya sebesar matan
-IKUT_FORMAT = {"judul_sub": "judul", "ayat": "matan", "ukuran_kutipan": "matan", "huruf_judul": "huruf", "spasi_mulakhas": "spasi", "ukuran_pustaka": "matan",
+                 "jarak_kepala": 1.25, "jarak_sebelum_sub": 6, "garis_catatan": 4.5, "awal_alinea": 0.8}
+IKUT_FORMAT = {"judul_sub": "judul", "ayat": "matan", "huruf_judul": "huruf", "spasi_mulakhas": "spasi", "ukuran_pustaka": "matan",
                "ukuran_kepala": "catatan"}
-# @sampul: model sampul bahts -> data yang wajib. mahad = mesin/sampul.doc (معهد، كلية الشريعة);
-# qism = mesin/sampul_qism.docx (قسم الشريعة: logo, judul besar, sub-judul dalam kurung kalau ada, العام الجامعي; jenis dan nim tercetak kalau diisi, fasl tidak)
-# jakarta = mesin/sampul_jakarta.docx: model qism dengan «قسم الشريعة بجاكرتا», logo berwarna, baris @sifat di bawah nama,
-# nomor mahasiswa tanpa «الرقم الجامعي:»; tengah = disusun rakit.ps1 tanpa templat: logo berwarna sampul_jakarta.docx di
-# tengah atas (rasio gambarnya dijaga), lalu baris-baris rata tengah: LEMBAGA_TENGAH, @qism, judul, إعداد, إشراف, tahun
-# kop = disusun rakit.ps1 tanpa templat dan tanpa logo/bingkai, semua tebal: kop bertingkat di kanan atas (KOP + @qism),
-# judul besar, @jenis, إعداد + nama + nim, إشراف + musyrif, العام الجامعي; tanpa_kop = judul di atas, إعداد/إشراف di
-# tengah halaman, KOP_BAWAH + @qism + tahun di bawah, semua tebal rata tengah. Baris tiap sampul susunan: _sampul_susun
-# @nama: samaran -> yang tercetak di sampul (_cek_sampul); jelas bukan nama/nomor sungguhan supaya mudah dicari dan diganti
 SAMARAN = {"talib": "محمد بن فلان الفلاني", "thalibah": "فلانة بنت فلان الفلانية", "nim": "٤٤٦٠٠٠٠٠٠"}
-SAMPUL = {"qism": ("judul", "nama"), "mahad": ("judul", "jenis", "nama", "nim", "fasl"), "jakarta": ("judul", "nama"),
-          "tengah": ("judul", "nama", "qism"), "kop": ("judul", "nama"), "tanpa_kop": ("judul", "nama")}
+SAMPUL = {"qism": ("judul", "nama"), "mahad": ("judul", "jenis", "nama", "nim", "fasl"), "tengah": ("judul", "nama", "qism")}
 LEMBAGA_TENGAH = "معهد العلوم الإسلامية والعربية في إندونيسيا"  # baris pertama sampul tengah (model خطة dosen المعهد)
-QISM = "قسم الشريعة"  # qism sampul qism (kop gambar sampul_qism.docx); @qism menggantinya
-KOP_BAWAH = ("جامعة الإمام محمد بن سعود الإسلامية", LEMBAGA_TENGAH)  # kop sampul qism tanpa baris negara
-KOP = ("المملكة العربية السعودية", "وزارة التعليم", *KOP_BAWAH)
 HALAMAN_BARU = ("B", "M")  # judul yang bisa dibuat mulai halaman baru lewat @halaman_baru; K dan F selalu
-TANPA = ("ayat", "hadits", "atsar", *(f.kunci for f in FIHRIS_NAMA), "syir", "maudhuat", "pustaka")  # فهرس dan المصادر yang boleh dibuang lewat @tanpa (bagian_akhir)
-# @tanpa yang bukan bagian: anzhur = «انظر:»/«ينظر:»/«راجع:» di catatan kaki tidak dicetak (dosen minta hasyiyah tanpa
-# kata itu; dasar.TANPA_ANZHUR). Naskah tetap menulisnya: `cek` membedakan nukilan makna lewat kata itu
+TANPA = ("ayat", "hadits", "maudhuat", "pustaka")  # فهرس dan المصادر yang boleh dibuang lewat @tanpa (bagian_akhir)
 TANPA_CETAK = ("anzhur",)
 MUQADDIMAH = "المقدمة"  # judul persis awal halaman isi: HALAMAN_ISI dihitung dari sini, dan @nomor: mukadimah mulai ١ di sini
-# @angka: bawaannya hindi. Pedoman Jāmiʿat al-Imām tidak menyebut jenis angka; contoh resminya (pedoman 1443هـ,
-# مجلة العلوم الشرعية) memakai hindi di nomor halaman, catatan kaki, rujukan, tahun, ayat, dan فهرس
 ANGKA = ("hindi", "latin")
-# Kunci naskah yang menimpa satu nilai profil @format (kombinasi permintaan dosen tanpa profil baru):
-# @kunci -> (kunci di format.json yang dibaca rakit.ps1, {nilai di naskah: nilai di profil})
 TIMPA = {"catatan_kaki": ("catatan_ulang_tiap_halaman", {"bersambung": False, "ulang": True}),
          "spasi": ("spasi", {"1": 1, "1.5": 1.5})}
-# Bagian tata letak yang bisa dicampur: tiap kunci memilih bentuk satu bagian, nilai pertama = bawaan.
-# kepala_judul = judul pendek di kepala halaman (bawaan @judul); sifat = baris di bawah nama di sampul
-# kepala: bentuk tiap nilai ditulis di mesin/kepala.ps1 (kotak = mesin/kepala_kotak.docx)
-GAYA = {"kepala": ("klasik", "-", "kotak", "bagian", "bagian_hias", "bintang", "bergantian", "kaki"),
-        # terbuka = الآية | السورة | رقمها | الصفحة tanpa garis tegak, garis hanya di atas/bawah kepala dan di akhir; tabel =
-        # kolom yang sama bergaris penuh; surah = kolom السورة (digabung per surat) | الآية «… الآية n» | الصفحة; titik =
-        # tanpa tabel: judul tiap surat, lalu «﴿… n﴾ ...... ص» per ayat (n bermotif mushaf); baris_surah = الآية | رقمها |
-        # الصفحة, tiap surat satu baris penuh «٢- سورة البقرة» di dalam tabel
-        "fihris_ayat": ("terbuka", "tabel", "surah", "titik", "baris_surah"),
-        # terbuka = طرف الحديث | الراوي | الصفحة bergaris seperti fihris_ayat terbuka; tabel = kolom yang sama bergaris penuh;
-        # ringkas = الأحاديث | الصفحة, tanpa kolom الراوي; titik = فهرس أطراف الأحاديث النبوية tanpa tabel «طرف ...... ص»;
-        # huruf = dikelompokkan «حرف الهمزة …», baris «طرف (الراوي) ...... ص»
+GAYA = {"kepala": ("klasik", "-", "kotak", "bagian"),
+        "fihris_ayat": ("terbuka", "tabel", "surah", "baris_surah"),
         "fihris_hadits": ("terbuka", "tabel", "ringkas", "titik", "huruf"),
-        "fihris_alam": ("nomor", "tabel"),  # nomor = tabel م | العلم | الصفحة berkepala abu-abu; tabel = العلم | الصفحة
-        "maudhuat": ("titik", "tabel"),      # titik = baris bertitik-titik ke nomor halaman, tanpa tabel; #S «❖ …» ikut
-        "maudhuat_letak": ("akhir", "awal"),  # awal = فهرس الموضوعات sesudah الإهداء/الشكر, tepat sebelum المقدمة (atau #F pertama)
-        # judul_tebal = baris muallif dicetak bernomor «١. **judul**. لفلان (ت: …). data» (pustaka_judul_dulu), baris lain
-        # judulnya ditebalkan (pustaka_judul_tebal); butir = judul_tebal dengan «•» di kolom nomor; judul = baris apa
-        # adanya, bernomor; muallif = القرآن الكريم ikut bernomor; **…** tebal dan __…__ miring di #R
+        "maudhuat": ("titik", "tabel"),
+        "maudhuat_letak": ("akhir", "awal"),
         "pustaka_gaya": ("judul_tebal", "butir", "judul", "muallif"),
-        "judul_kanan": ("-", "B", "M", "B, M"),  # judul #B/#M rata kanan (bawaan: di tengah)
-        "fihris": ("baru", "sambung"),  # sambung = المصادر/فهرس sesudah yang pertama menyambung di halaman yang sama
-        "rujukan_ayat": ("catatan", "matan"),  # matan = [^سورة …، آية: n.] dicetak «[السورة: n]» tepat sesudah ayatnya
-        "logo": ("-", "berwarna"),  # berwarna = sampul qism dengan logo berwarna dari sampul_jakarta.docx, sisanya tetap
-        "isyraf": ("atas", "bawah"),  # bawah = sampul qism: «إعداد الطالب» dulu, lalu «تحت إشراف:» + pembimbing
-        "judul_fasl": ("dua_baris", "-", "pemisah", "pemisah_bingkai", "kotak"),  # dua_baris = judul #F «الفصل الأول: المقدمة»
-        # dicetak dua baris (judul_dua_baris); pemisah = halaman pemisah sendiri tanpa nomor (halaman_pemisah), _bingkai = di
-        # dalam bingkai ganda bersudut bulat; kotak = judul #F di kotak bergaris ganda tebal-tipis, isi langsung menyusul
-        "ihda": ("tengah", "-")}  # tengah = paragraf di bawah «#K الإهداء» rata tengah, tebal, berjarak (paragraf_ihda)
-# Nilai yang menuntut tempatnya di naskah (dua_baris: #F bertitik dua; ihda tengah: «#K الإهداء»; judul_tebal: baris #R
-# berbentuk muallif) hanya GAGAL kalau ditulis sendiri atau lewat @model (Pemeriksaan.gaya_ditulis). Sebagai bawaan,
-# naskah tanpa tempat itu dicetak seperti biasa: #F tanpa titik dua satu baris, baris #R lain bernomor, judul tebal
-# @pustaka_gaya yang mencetak judul tebal di depan (pustaka_judul_tebal); butir hanya beda penanda di kolom nomor
+        "judul_kanan": ("-", "B", "M", "B, M"),
+        "fihris": ("baru", "sambung"),
+        "rujukan_ayat": ("catatan", "matan"),
+        "logo": ("-", "berwarna"),
+        "isyraf": ("atas", "bawah"),
+        "judul_fasl": ("dua_baris", "-")}
 PUSTAKA_JUDUL_DULU = ("judul_tebal", "butir")
-# @model: satu nama untuk sekumpulan pilihan di atas (dan @sampul, @format, @pustaka, @catatan_kaki); kunci yang ditulis
-# sendiri di naskah tetap menang, jadi model bisa dicampur, mis. «@model: jakarta» + «@sampul: qism»
-MODEL = {"jakarta": {"sampul": "jakarta", "format": "jakarta", "kepala": "kotak", "fihris_ayat": "surah",
-                     "fihris_hadits": "ringkas", "maudhuat": "titik", "pustaka_gaya": "muallif", "pustaka": "akhir",
-                     "judul_kanan": "B, M", "catatan_kaki": "bersambung", "fihris": "sambung", "rujukan_ayat": "matan"}}
 # Batas bawaan @minimal_*: 0 = tidak dinilai. Halaman = seluruh PDF (sampul s.d. فهرس), aturan pemakai; jumlah kitab
 # hanya dinilai kalau dosen menulis batasnya (mis. «@minimal_kitab: 20»)
 MINIMAL = {"halaman": 25, "kitab": 0}
@@ -547,16 +178,12 @@ def potong(d, fasl):
                          f"luar potongan ini, jadi nomor halamannya tidak ada di sini: ganti catatan kaki itu dengan "
                          f"takhrij lengkapnya")
     d["ayat"] = [a for a in d["ayat"] if a["k"] in bm]
-    d["syir"] = [v for v in d["syir"] if v["k"] in bm]
-    for jenis in ("hadits", "atsar"):
-        hadits = []
-        for h in d[jenis]:
-            ks = [k for k in [h["k"], *h.get("lagi", [])] if k in bm]
-            if ks:  # {H:} di potongan lain, {H2:} di sini: halaman di فهرس hanya yang di sini
-                hadits.append({**h, "k": ks[0], "lagi": ks[1:]})
-        d[jenis] = hadits
-    for f in FIHRIS_NAMA:  # nama yang juga disebut di potongan lain: halaman di فهرس hanya yang di sini
-        d[f.kunci] = [{**a, "k": ks} for a in d[f.kunci] if (ks := [k for k in a["k"] if k in bm])]
+    hadits = []
+    for h in d["hadits"]:
+        ks = [k for k in [h["k"], *h.get("lagi", [])] if k in bm]
+        if ks:  # {H:} di potongan lain, {H2:} di sini: halaman di فهرس hanya yang di sini
+            hadits.append({**h, "k": ks[0], "lagi": ks[1:]})
+    d["hadits"] = hadits
     d["cetak"] = rencana_cetak(d)
     return label
 
@@ -593,10 +220,7 @@ def periksa(folder):
     _cek_tata_letak(ctx)
     _malahiq(ctx)
     profil = _profil(ctx)
-    _render_rumus(ctx, profil)
     _angka_cetak(ctx)
-    if _pilih(ctx, "rujukan_ulang") == "halaman":
-        rujukan_ulang.susun(ctx.catatan)
     sidik_naskah = hashlib.sha256(naskah).hexdigest()
     d = _bahan(ctx, _bait_syair(ctx.blok), profil, quran, sumber)
     _cek_jumlah_halaman(ctx, d)
@@ -694,12 +318,9 @@ def _baris_gambar(ctx, n, k, t):
 
 
 def _pisah_sel(t):
-    """Pecah baris #J pada « | » di luar {E:…} dan catatan kaki [^…] (supaya P(A | B) atau bukti ber-«|» tidak membelah sel)."""
+    """Pecah baris #J pada « | » di luar catatan kaki [^…] (supaya bukti ber-«|» tidak membelah sel)."""
     sel, awal, i, n = [], 0, 0, len(t)
     while i < n:
-        if t.startswith("{E:", i):
-            i = akhir_rumus(t, i + 3) + 1
-            continue
         if t.startswith("[^", i):
             i = akhir_catatan(t, i + 2) + 1
             continue
@@ -805,14 +426,13 @@ def _baris_latin(ctx, n, k, t):
 
 
 # «#T jenis | teks» kotak bergaris seperti kitab cetak lama (bentuk garis tiap jenis: rakit KOTAK di sisipan.ps1)
-KOTAK = ("فائدة", "تنبيه", "تعريف", "خلاصة", "متن")
+KOTAK = ("فائدة", "تنبيه", "تعريف", "خلاصة")
 
 
 def _baris_kotak(ctx, n, k, t):
     """«#T jenis | teks» atau «#T jenis | judul | teks»: paragraf biasa di dalam bingkai (catatan kaki dan kutipannya
     dicek seperti paragraf). Tanpa judul, «jenis:» tebal mengawali teksnya; dengan judul, judul itu tebal di tengah
-    bagian atas kotak. «#T متن | lafaz» = lafaz matan tebal dalam kurung, garis ganda di bawahnya (syarahnya «قوله:
-    {MT:…}» di paragraf sesudahnya)."""
+    bagian atas kotak."""
     try:
         bagian = _pisah_sel(t)
     except TandaRusak as e:
@@ -829,13 +449,7 @@ def _baris_kotak(ctx, n, k, t):
         return
     runs = _urai_aman(ctx, teks)
     if runs is not None:
-        if jenis == "متن":  # nomor catatan kaki di ujung lafaz di luar kurung: «(…بالوضع)(١)»
-            ujung = len(runs)
-            while ujung and ("fn" in runs[ujung - 1] or "bm" in runs[ujung - 1]):
-                ujung -= 1
-            runs = [{"t": "(", "b": True}, *({**r, "b": True} if "t" in r else r for r in runs[:ujung]),
-                    {"t": ")", "b": True}, *runs[ujung:]]
-        label = [] if judul or jenis == "متن" else [{"t": f"{jenis}: ", "b": True}]
+        label = [] if judul else [{"t": f"{jenis}: ", "b": True}]
         ctx.blok.append({"k": "P", "runs": [*label, *runs], "n": n, "kotak": {"jenis": jenis, "judul": "".join(judul)}})
 
 
@@ -894,54 +508,9 @@ def _baris_daftar(ctx, n, k, t):
                          "daftar": {"tingkat": tingkat, "jenis": jenis, "gantung": gantung}})
 
 
-def _baris_paralel(ctx, n, k, t):
-    """«#P teks Arab | terjemah»: satu baris tabel dua kolom (Arab di kanan, terjemah Latin kiri-ke-kanan di kiri); baris
-    #P berturut-turut = satu tabel. Teks Arab diurai dan dicek seperti paragraf; terjemahnya tercetak apa adanya (#L)."""
-    try:
-        sel = _pisah_sel(t)
-    except TandaRusak as e:
-        ctx.galat.append(f"{e} :: #P {t[:40]}")
-        return
-    if len(sel) != 2 or not all(sel):
-        ctx.galat.append(f"#P butuh dua sel berisi: «#P teks Arab | terjemah» :: #P {t[:40]}")
-        return
-    if KETERANGAN_RUSAK.search(sel[1]):
-        ctx.galat.append(f"terjemah #P tidak boleh memuat catatan kaki, bukti, atau tanda {{…}}: taruh di sel Arab :: "
-                         f"#P {t[:40]}")
-        return
-    runs = _urai_aman(ctx, sel[0])
-    if runs is not None:
-        ctx.blok.append({"k": "P", "runs": runs, "n": n, "paralel": sel[1]})
-
-
-def _baris_nuskhah(ctx, n, k, t):
-    """«#N» (tanpa teks): جدول رموز النسخ dari @nuskhah di tempat ini; @nuskhah harus sudah ditulis (awal naskah)."""
-    try:
-        rumuz = nuskhah(ctx.meta["nuskhah"]) if "nuskhah" in ctx.meta else None
-    except TandaRusak:
-        return  # bentuk @nuskhah yang salah GAGAL sekali di _cek_tahqiq
-    if rumuz is None:
-        ctx.galat.append("#N mencetak tabel naskah dari @nuskhah: tulis dulu «@nuskhah: أ = نسخة … | ب = نسخة …» di awal naskah")
-        return
-    baris = [[[{"t": f"({r})"}], [{"t": ket}]] for r, ket in rumuz.items()]
-    ctx.blok.append({"k": "N", "nuskhah": baris, "runs": [r for b in baris for s in b for r in (*s, {"t": " "})], "n": n})
-
-
-def _baris_qr(ctx, n, k, t):
-    """«#U alamat | keterangan»: kode QR (bidang DISPLAYBARCODE Word) di tengah, alamat dan keterangannya di bawahnya."""
-    url, _, ket = (x.strip() for x in t.partition(" | "))
-    if not QR.fullmatch(url) or not ket:
-        ctx.galat.append(f"#U = «#U https://… | keterangan» (alamat tanpa spasi, keterangan wajib) :: #U {t[:40]}")
-        return
-    runs = _urai_aman(ctx, ket)
-    if runs is not None:
-        ctx.blok.append({"k": "U", "qr": url, "runs": runs, "n": n})
-
-
 def _baris_bait(ctx, n, k, t):
     """«#V teks» (bait syair): paragraf biasa (boleh bercatatan kaki); kata yang dipecah «...~» dicek dan dicetak utuh,
     bukan sebagai dua bagian kutipan."""
-    v0 = len(ctx.syir_idx)
     ctx.bait = True
     try:
         runs = _urai_aman(ctx, GABUNG_PARUH.sub("", t))
@@ -949,68 +518,12 @@ def _baris_bait(ctx, n, k, t):
         ctx.bait = False
     if runs is not None:
         ctx.blok.append({"k": k, "runs": runs, "n": n})
-        for v in ctx.syir_idx[v0:]:  # {V:القائل}: صدر البيت dan القافية dari bait pertama baris ini
-            v["t"], v["qf"] = _bait_fihris(t)
-    else:
-        del ctx.syir_idx[v0:]
-
-
-def _baris_kutipan(ctx, n, k, t):
-    """«#Q "…"[^…]» kutipan blok: lafaz yang harus utuh dan lebih dari empat baris (أبو سليمان، كتابة البحث العلمي،
-    ص219), satu paragraf sendiri yang menjorok di dua sisi. Isinya hanya kutipan bertanda petik, dicek seperti kutipan
-    di paragraf biasa; pengantarnya («…:») di paragraf sebelumnya."""
-    tanpa = tanpa_catatan(t)
-    luar = luar_petik(re.sub(r"\{[A-Z0-9]+:[^}]*\}|\{X\}", " ", tanpa))
-    if re.search("[ء-ي]", luar) or not kutipan_semua(tanpa):
-        ctx.galat.append('#Q hanya berisi kutipan bertanda petik («#Q "…"[^…]»): pengantarnya («قال …:») ditulis di '
-                         f"paragraf sebelumnya :: {t[:40]}")
-        return
-    lalu = ctx.blok[-1] if ctx.blok else None
-    teks_lalu = "".join(r.get("t", "") for r in lalu["runs"]).strip() if lalu and lalu["k"] == "P" else ""
-    if not (lalu and lalu.get("kutipan_blok")) and not teks_lalu.endswith(":"):
-        ctx.perhatian.append("kutipan blok #Q tanpa pengantar berakhir «:» di paragraf sebelumnya: «وتدوين نقطتين رأسيتين "
-                             "قبل النص المقتبس» (أبو سليمان، كتابة البحث العلمي، ص219)")
-    ctx.kutipan_blok = True
-    try:
-        runs = _urai_aman(ctx, t)
-    finally:
-        ctx.kutipan_blok = False
-    if runs is not None:
-        ctx.blok.append({"k": "P", "runs": runs, "n": n, "kutipan_blok": True})
-
-
-def _matan_bait(t):
-    """Teks baris #V seperti dibaca: tanpa catatan kaki [^…], tanda {…}, **, dan tanda petik."""
-    return re.sub(r'\{[^{}]*\}|\*\*|["«»“”]', "", tanpa_catatan(t))
-
-
-def _bait_fihris(t):
-    """(صدر البيت, القافية) bait pertama baris #V `t` untuk فهرس الأشعار: صدر = paruh sebelum « ... » (atau « ...~ »),
-    القافية = kata terakhir paruh terakhirnya (عجز), tanpa tanda baca di ujungnya. Bait satu paruh: صدر = seluruhnya."""
-    bait = re.split(r"\s*//\s*", _matan_bait(t))[0]
-    paruh = [x.strip() for x in re.split(r"\s*\.\.\.~?\s*", bait) if x.strip()]
-    kata_ = paruh[-1].split() if paruh else []
-    return (paruh[0] if paruh else ""), (re.sub(r"[^\w\u064b-\u065f\u0670]+$", "", kata_[-1]) if kata_ else "")
-
-
-# Urutan حرف الروي di فهرس الأشعار: hamzah dulu, alif (maqsurah) terakhir
-RAWI = "ءبتثجحخدذرزسشصضطظعغفقكلمنهويا"
-RAWI_SAMA = str.maketrans("أإآؤئىة", "ءءءءءات")
-
-
-def _rawi(qafiyah):
-    """حرف الروي القافية: huruf terakhirnya tanpa harakat; «ا» penutup kata lebih dari dua huruf = ألف الإطلاق, jadi huruf
-    sebelumnya («سُلَّمَا» → م); ة dihitung ت, ى dan alif lain sebagai alif."""
-    w = norma.HARAKAT.sub("", qafiyah)
-    if len(w) > 2 and w.endswith("ا"):
-        w = w[:-1]
-    return w[-1:].translate(RAWI_SAMA)
 
 
 def _baris_judul(ctx, n, k, t):
     """«#K/#F/#B/#M/#S/#R teks»: judul, tercetak apa adanya (juga di فهرس الموضوعات), jadi tanda naskah ikut tercetak."""
     if KETERANGAN_RUSAK_TEBAL.search(t):
-        ctx.galat.append(f"judul tidak boleh memuat catatan kaki [^, bukti <<, tanda {{Q:/{{H:/{{A:/{{N:/{{E: atau **: "
+        ctx.galat.append(f"judul tidak boleh memuat catatan kaki [^, bukti <<, tanda {{Q:/{{H:/{{A: atau **: "
                          f"pindahkan ke paragraf sesudahnya :: {f'#{k} {t}'[:40]}")
         return
     if k == "R":
@@ -1018,23 +531,10 @@ def _baris_judul(ctx, n, k, t):
     ctx.blok.append({"k": k, "runs": [{"t": t, "b": True}], "judul": t, "n": n})
 
 
-def _baris_rumus(ctx, n, k, t):
-    """«#E latex»: persamaan matematika baris sendiri (OMML Word asli), opsional \\tag{…} untuk nomor persamaan."""
-    latex = t.strip()
-    try:
-        omml, tag = rumus.konversi(latex, display=True)
-    except TandaRusak as e:
-        ctx.galat.append(f"#E {e}")
-        ctx.blok.append({"k": "P", "runs": [], "n": n})
-        return
-    ctx.blok.append({"k": "E", "latex": latex, "omml": omml, "runs": [], "n": n, **({"tag": tag} if tag else {})})
-
-
 # Tanda baris «#X teks» -> penangannya (ctx, nomor baris, X, teks). Tanda baris baru = penangan baru di sini
 TANDA_BARIS = {**dict.fromkeys((*JUDUL_ISI, "R"), _baris_judul), "V": _baris_bait, "L": _baris_latin,
-               "J": _baris_tabel, "G": _baris_gambar, "E": _baris_rumus, "Q": _baris_kutipan,
-               "T": _baris_kotak, "P": _baris_paralel, **dict.fromkeys(("-", "--", "---"), _baris_daftar),
-               "U": _baris_qr}
+               "J": _baris_tabel, "G": _baris_gambar,
+               "T": _baris_kotak, **dict.fromkeys(("-", "--", "---"), _baris_daftar)}
 
 
 def _urai_aman(ctx, teks):
@@ -1066,22 +566,15 @@ def _satu_baris(ctx, n, b):
     elif "#R" in di_baris and b.lstrip().startswith("#"):
         galat.append(f"{b.split()[0]} sesudah #R di baris {di_baris['#R']} tidak dirakit: "
                      "pindahkan bagian isi sebelum #R; sesudah #R hanya satu rujukan per baris")
-    elif b.strip() == "#N":
-        _baris_nuskhah(ctx, n, "N", "")
-    elif b.strip() in ("#H", "#Z"):  # #H pindah halaman: blok sesudahnya mulai halaman baru (awal_halaman); #Z pemisah
-        blok.append({"k": b.strip()[1:], "runs": [], "n": n})
+    elif b.strip() == "#H":  # #H pindah halaman: blok sesudahnya mulai halaman baru (awal_halaman)
+        blok.append({"k": "H", "runs": [], "n": n})
     elif b.startswith("#"):
         k, _, t = b[1:].partition(" ")
         t = t.strip()
         if k not in TANDA_BARIS or not t:
             galat.append(f"judul harus «{'/'.join('#' + x for x in TANDA_BARIS)} teks» :: {b[:40]}")
         else:
-            awal = len(blok)
             TANDA_BARIS[k](ctx, n, k, t)
-            for x in blok[awal:]:  # {SJ:} hanya di paragraf biasa
-                if any(r.get("sj") for r in x.get("runs", ())):
-                    galat.append(f"{{SJ:…}} hanya di awal paragraf biasa, bukan di baris #{k}")
-                    x["runs"][:] = [r for r in x["runs"] if not r.get("sj")]
     elif "#R" in di_baris:
         teks_r = b.strip()
         pustaka.append(teks_r)
@@ -1092,8 +585,7 @@ def _satu_baris(ctx, n, b):
     else:
         runs = _urai_aman(ctx, b)
         if runs is not None:
-            sj = runs.pop(0)["sj"] if runs and runs[0].get("sj") else None
-            blok.append({"k": "P", "runs": runs, "n": n, **({"jaanib": sj} if sj else {})})
+            blok.append({"k": "P", "runs": runs, "n": n})
 
 
 def _baca_data(ctx, n, b):
@@ -1136,17 +628,15 @@ DATA = {
     "judul": TEKS, "jenis": TEKS, "nama": TEKS, "nim": TEKS, "fasl": TEKS, "musyrif": TEKS, "jabatan": TEKS,
     "thalibah": YA_TIDAK,
     "basmalah": Data(sah=("ya", "utsmani"), pesan="«{nilai}» tidak dikenal: tulis «ya» atau «utsmani», atau hapus barisnya"),
-    "tamma": YA_TIDAK,
     "sampul": Data(sah=tuple(SAMPUL), bawaan="qism", pisah="، ", baca=str.lower),
-    "tahun": TEKS, "berkas": Data(), "ayat_pembuka": Data(), "nuskhah": Data(hanya_cek=True),  # dicetak lewat #N
-    "format": Data(sah=tuple(FORMAT), bawaan="imam", pisah="، ",
+    "tahun": TEKS, "berkas": Data(),
+    "format": Data(sah=tuple(FORMAT), bawaan="imam_ayat16", pisah="، ",
                    pesan="«{nilai}» tidak ada di mesin/format.json (yang ada: {ada})"),
     "angka": Data(sah=ANGKA, bawaan="hindi", pisah="، "), "angka_ayat": Data(sah=ANGKA, pisah="، "),  # bawaan = @angka
     "tanpa": Data(sah=TANPA + TANPA_CETAK), "anzhur": Data(sah=ANZHUR, pisah="، ", baca=baca_anzhur), "pustaka": Data(sah=("akhir",)), "malahiq": Data(sah=("akhir",)), "templat": Data(),
     "halaman_baru": Data(sah=HALAMAN_BARU), "nomor": Data(sah=("abjad", "mukadimah")),
-    "rujukan_ulang": Data(sah=("halaman",)),  # rujukan_ulang.py: lengkap di rujukan pertama tiap halaman
     "kepala_letak": Data(sah=("semua",)),  # semua = kepala @kepala juga di halaman depan/belakang (batas_kepala)
-    "model": Data(sah=tuple(MODEL), pisah="، "), "kepala_judul": TEKS, "sifat": TEKS, "qism": TEKS, "judul_sampul": TEKS,
+    "kepala_judul": TEKS, "sifat": TEKS, "qism": TEKS, "judul_sampul": TEKS,
     **{f"minimal_{k}": Data(hanya_cek=True) for k in MINIMAL},
     **{k: Data(sah=tuple(nilai)) for k, (_, nilai) in TIMPA.items()},
     **{k: Data(sah=nilai, bawaan=nilai[0], baca=_baca_judul_kanan if k == "judul_kanan" else str.strip) for k, nilai in GAYA.items()},
@@ -1185,23 +675,12 @@ def _cek_sesudah_naskah(ctx):
     perhatian += periksa_khatimah(blok)
     perhatian += panjang_mulakhas(blok)
     perhatian += kata_ganti_penulis(blok)
-    if "nuskhah" in ctx.meta:
-        try:
-            nuskhah(ctx.meta["nuskhah"])
-            if not any(b["k"] == "N" for b in blok):
-                perhatian.append(ctx.di("@nuskhah") + "@nuskhah tanpa baris #N: جدول رموز النسخ tidak tercetak; tulis #N "
-                                 "di المقدمة (mis. di bawah وصف النسخ)")
-        except TandaRusak as e:
-            galat.append(ctx.di("@nuskhah") + str(e))
     for r in ctx.rujuk_silang:
         if r["k"] not in ctx.jangkar:
             dulu = any(h["k"] == "h_" + r["k"] for h in hadits_idx)
             galat.append(f"baris {r['n']}: {{P:{r['k']}}}: " + (
                 f"{{H:…|{r['k']}}} baru ditulis sesudah catatan kaki ini; «سبق تخريجه» menunjuk hadits yang sudah ditakhrij"
                 if dulu else f"tidak ada {{A:{r['k']}}} atau {{H:…|{r['k']}}} di naskah"))
-
-
-IHDA = re.compile(r"(ال)?[إا]هداء")  # judul #K bagian الإهداء (@ihda), tanpa harakat
 
 
 def judul_dua_baris(blok):
@@ -1213,75 +692,6 @@ def judul_dua_baris(blok):
             if titik and a.strip() and c.strip():
                 dua[str(i)] = [a.strip(), c.strip()]  # kunci teks: bahan JSON
     return dua
-
-
-JUDUL_FASL_PEMISAH = ("pemisah", "pemisah_bingkai")  # @judul_fasl yang mencetak halaman pemisah (halaman_pemisah)
-# kata judul sub-bagian -> (tunggal, mutsanna, jamak, tamyiz 11-99, muannats): «وفيه مطلبان»، «وفيه ثلاثة مطالب»
-KATA_BAGIAN = {"باب": ("باب", "بابان", "أبواب", "بابا", False),
-               "فصل": ("فصل", "فصلان", "فصول", "فصلا", False), "مبحث": ("مبحث", "مبحثان", "مباحث", "مبحثا", False),
-               "مطلب": ("مطلب", "مطلبان", "مطالب", "مطلبا", False), "فرع": ("فرع", "فرعان", "فروع", "فرعا", False),
-               "مسألة": ("مسألة", "مسألتان", "مسائل", "مسألة", True)}
-# bilangan 3-10 berlawanan jenis dengan ma'dudnya: mudzakkar (مطلب) -> ثلاثة، muannats (مسألة) -> ثلاث
-SATUAN = {False: ("ثلاثة", "أربعة", "خمسة", "ستة", "سبعة", "ثمانية", "تسعة", "عشرة"),
-          True: ("ثلاث", "أربع", "خمس", "ست", "سبع", "ثماني", "تسع", "عشر")}
-PULUHAN = ("عشرون", "ثلاثون", "أربعون", "خمسون", "ستون", "سبعون", "ثمانون", "تسعون")
-
-
-def kata_jumlah(n, kata):
-    """«مطلب واحد»، «مطلبان»، «ثلاثة مطالب»، «أحد عشر مطلبا»، «واحد وعشرون مطلبا»: n sub-bagian berkata judul `kata`
-    (KATA_BAGIAN): bilangan 3-10 berlawanan jenis, tamyiz 11-99 tunggal manshub."""
-    tunggal, dua, jamak, tamyiz, muannats = KATA_BAGIAN[kata]
-    satuan = SATUAN[muannats]
-    satu, dua_angka = ("واحدة", "اثنتان") if muannats else ("واحد", "اثنان")
-    if n == 1:
-        return f"{tunggal} {satu}"
-    if n == 2:
-        return dua
-    if n <= 10:
-        return f"{satuan[n - 3]} {jamak}"
-    if n <= 19:
-        awal = {11: "إحدى" if muannats else "أحد", 12: "اثنتا" if muannats else "اثنا"}.get(n) or satuan[n - 13]
-        return f"{awal} {'عشرة' if muannats else 'عشر'} {tamyiz}"
-    if n <= 99:
-        sat = n % 10
-        depan = "" if not sat else (satu if sat == 1 else dua_angka if sat == 2 else satuan[sat - 3]) + " و"
-        return f"{depan}{PULUHAN[n // 10 - 2]} {tamyiz}"
-    return f"{n} {jamak}"
-
-
-def _kata_judul(judul):
-    """Kata bagian di awal judul («المبحث الأول: …» -> «مبحث»), atau None."""
-    awal = norma.HARAKAT.sub("", judul).split(maxsplit=1)[:1]
-    kata = awal[0].removeprefix("ال") if awal else ""
-    return kata if kata in KATA_BAGIAN else None
-
-
-def halaman_pemisah(blok):
-    """@judul_fasl: pemisah/pemisah_bingkai -> {indeks blok #F: {judul: [baris besar, baris kedua], pengantar: «وفيه
-    مطلبان:», anak: [judul #B di bawahnya]}}. Kata bagiannya dari judul #B-nya (kalau semuanya sama), lalu dari judul
-    #F (فصل -> مبحث، مبحث -> مطلب، باب -> فصل); tidak dikenal -> «وفيه:». Tanpa #B: hanya judulnya."""
-    hasil = {}
-    for i, b in enumerate(blok):
-        if b["k"] != "F":
-            continue
-        anak = []
-        for c in blok[i + 1:]:
-            if c["k"] in ("K", "F", "R"):
-                break
-            if c["k"] == "B":
-                anak.append(c["judul"])
-        a, titik, c = b["judul"].partition(":")
-        isi = {"judul": [a.strip(), c.strip()] if titik and a.strip() and c.strip() else [b["judul"], ""], "anak": anak,
-               "pengantar": ""}
-        if anak:
-            kata_anak = {_kata_judul(t) for t in anak}
-            induk = _kata_judul(b["judul"])
-            kata = (next(iter(kata_anak)) if len(kata_anak) == 1 and None not in kata_anak
-                    else {"فصل": "مبحث", "مبحث": "مطلب", "باب": "فصل"}.get(induk))
-            dhamir = "وفيها" if induk == "مسألة" else "وفيه"
-            isi["pengantar"] = f"{dhamir} {kata_jumlah(len(anak), kata)}:" if kata else f"{dhamir}:"
-        hasil[str(i)] = isi  # kunci teks: bahan JSON
-    return hasil
 
 
 # baris #R @pustaka_gaya: muallif: «**pengarang** (ت …هـ). __judul__. data cetak» (pengarang boleh tidak ada)
@@ -1326,39 +736,16 @@ def pustaka_judul_tebal(baris):
     return f"{baris[:m.start(1)]}**{m[1]}**{baris[m.end(1):]}"
 
 
-def paragraf_ihda(blok):
-    """Indeks paragraf (P) di bawah «#K الإهداء» sampai judul berikutnya (@ihda: tengah)."""
-    hasil, dalam = [], False
-    for i, b in enumerate(blok):
-        if b["k"] in JUDUL_ISI or b["k"] == "R":
-            dalam = b["k"] == "K" and bool(IHDA.fullmatch(norma.HARAKAT.sub("", b["judul"]).strip()))
-        elif dalam and b["k"] == "P":
-            hasil.append(i)
-    return hasil
-
-
 def _terapkan_model_gaya(ctx):
-    """@model mengisi pilihan tata letak yang tidak ditulis sendiri; tiap pilihan @GAYA dicek."""
+    """Tiap pilihan @GAYA dicek."""
     meta, blok, catatan = ctx.meta, ctx.blok, ctx.catatan
-    if "model" in meta and (model := _pilih(ctx, "model")):
-        for k, v in MODEL[model].items():
-            if k == "sampul" and meta.get("templat"):  # @templat membawa sampulnya sendiri
-                continue
-            meta.setdefault(k, v)
     ctx.gaya_ditulis = {k for k in GAYA if k in meta and DATA[k].baca(meta[k]) in GAYA[k]}
     for k in GAYA:  # yang tidak dikenal dirakit dengan bawaannya
         meta[k] = _pilih(ctx, k) or DATA[k].bawaan
-    # bawaan GAYA tidak menuntut tempatnya: #F tanpa titik dua tetap satu baris (judul_dua_baris), tanpa الإهداء tetap jalan
     ditulis = ctx.gaya_ditulis
-    if "judul_fasl" in ditulis:
-        if meta["judul_fasl"] == "dua_baris" and not judul_dua_baris(blok):
-            ctx.galat.append(ctx.di("@judul_fasl") + "@judul_fasl: dua_baris memerlukan judul #F bertitik dua, mis. "
-                             "«#F الفصل الأول: المقدمة» (tercetak «الفصل الأول» lalu «المقدمة»)")
-        elif meta["judul_fasl"] != "-" and not any(b["k"] == "F" for b in blok):
-            ctx.galat.append(ctx.di("@judul_fasl") + f"@judul_fasl: {meta['judul_fasl']} memerlukan judul #F (فصل, atau "
-                             "مبحث di bahts pendek tanpa فصل)")
-    if meta["ihda"] == "tengah" and "ihda" in ditulis and not paragraf_ihda(blok):
-        ctx.galat.append(ctx.di("@ihda") + "@ihda: tengah memerlukan «#K الإهداء» dengan paragraf di bawahnya")
+    if "judul_fasl" in ditulis and meta["judul_fasl"] == "dua_baris" and not judul_dua_baris(blok):
+        ctx.galat.append(ctx.di("@judul_fasl") + "@judul_fasl: dua_baris memerlukan judul #F bertitik dua, mis. "
+                         "«#F الفصل الأول: المقدمة» (tercetak «الفصل الأول» lalu «المقدمة»)")
     if meta["rujukan_ayat"] == "matan":  # [^سورة …، آية: n.] jadi «[السورة: n]» di matan, catatan kakinya tidak dicetak
         for b in blok:
             deret = b["sel"] if b["k"] == "J" else [b.get("runs", [])]
@@ -1449,17 +836,6 @@ def _urutkan_fihris(ctx):
     for a in ayat_idx:
         a["surah"] = SURAH[a["s"] - 1]
     hadits_idx.sort(key=lambda h: kunci_urut(h["t"]))
-    # فهرس الأشعار urut حرف الروي, lalu قافيةnya, lalu صدرnya
-    ctx.syir_idx.sort(key=lambda v: (RAWI.index(r) if (r := _rawi(v["qf"])) and r in RAWI else len(RAWI),
-                                     kunci_urut(v["qf"]), kunci_urut(v["t"])))
-    # فهرس nama: satu baris per nama (semua penandanya); فهرس الأعلام urut tanpa «ال/ابن/أبو» seperti pengarang di المصادر
-    # nama yang hanya beda harakat atau hamzah («ابنُ عثيمين»، «احمد») = orang yang sama: satu baris, bentuk pertamanya
-    for f in FIHRIS_NAMA:
-        gabung = {}
-        for a in ctx.nama_idx[f.kunci]:
-            kunci = re.sub("[إأآ]", "ا", norma.HARAKAT.sub("", a["t"]))
-            gabung.setdefault(kunci, {"t": a["t"], "k": []})["k"].append(a["k"])
-        ctx.fihris_nama[f.kunci] = sorted(gabung.values(), key=lambda a: kunci_urut(a["t"], f.pengarang))
     ctx.pustaka = pustaka
     return quran
 
@@ -1585,24 +961,19 @@ def perkiraan_halaman(d):
             bagian[-1] += kata(b["runs"]) * (1.4 if b["k"] == "J" else 1) + fn * (fmt["catatan"] / fmt["matan"]) ** 2
             if b["k"] == "G":  # gambar selebar teks (lebar:tinggi bidang teks ±0,68), paling tinggi 70% halaman
                 bagian[-1] += per_hal * min(b["rasio"] * 0.68, 0.7)
-            elif b["k"] == "E":  # persamaan baris sendiri (OMML): kira-kira 3-4 baris teks
-                bagian[-1] += per_hal * 0.12
         return sum(max(1, math.ceil(x / per_hal)) for x in bagian)
 
     i_r = next((i for i, b in enumerate(d["blok"]) if b["k"] == "R"), len(d["blok"]))
     blok, malahiq = d["blok"][:i_r], d["blok"][i_r + 1:]  # @malahiq: akhir = sesudah #R
     # الإهداء dst. sebelum المقدمة bukan halaman isi, dengan atau tanpa @nomor (sama dengan HALAMAN_ISI)
     mula = rencana["awal_isi"] or 0
-    isi = halaman(blok[mula:]) + len(rencana["pemisah"])  # halaman pemisah (@judul_fasl) di dalam halaman isi
-    rinci = {"sampul": 1 + rencana["basmalah"] + bool(rencana["ayat_pembuka"]) if not rencana["buang_sampul"] else 0,
-             "sebelum المقدمة": halaman(blok[:mula]) if mula else 0, "الملاحق": halaman(malahiq) if malahiq else 0,
-             "penutup": int(rencana["tamma"])}
+    isi = halaman(blok[mula:])
+    rinci = {"sampul": 1 + rencana["basmalah"] if not rencana["buang_sampul"] else 0,
+             "sebelum المقدمة": halaman(blok[:mula]) if mula else 0, "الملاحق": halaman(malahiq) if malahiq else 0}
     judul = sum(b["k"] in JUDUL_FIHRIS for b in blok)  # baris فهرس الموضوعات
     dicetak = {b["jenis"] for b in rencana["bagian"]}
     for nama, jenis, n, per in (("المصادر", "pustaka", len(d["pustaka"]), 12), ("فهرس الآيات", "ayat", len(d["ayat"]), 26),
-                                ("فهرس الأحاديث", "hadits", len(d["hadits"]), 20), ("فهرس الآثار", "atsar", len(d["atsar"]), 20),
-                                *((f.judul, f.kunci, len(d[f.kunci]), 20) for f in FIHRIS_NAMA),
-                                ("فهرس الأشعار", "syir", len(d["syir"]), 20),
+                                ("فهرس الأحاديث", "hadits", len(d["hadits"]), 20),
                                 ("فهرس الموضوعات", "maudhuat", max(judul, 1), 25)):
         # baris per halaman dari 30 PDF bahts nyata (selisih paling banyak 1 halaman)
         rinci[nama] = math.ceil(n / per) if jenis in dicetak else 0
@@ -1648,11 +1019,6 @@ def _cek_sampul(ctx):
         elif _rapat(meta["judul_sampul"].replace("//", " ")) != _rapat(meta.get("judul", "")):
             galat.append(di("@judul_sampul") + "@judul_sampul harus sama dengan @judul, hanya ditambah « // » di tempat "
                          "pindah baris: samakan kata-katanya")
-    if meta.get("ayat_pembuka"):  # «s:a» atau «s:a-b»: dicek di sini, teksnya diambil rencana_cetak
-        try:
-            ayat(meta["ayat_pembuka"].translate(ANGKA_LATIN))
-        except TandaRusak as e:
-            galat.append(di("@ayat_pembuka") + "@ayat_pembuka: " + re.sub(r"\{Q:([^}]*)\}", r"«\1»", str(e)))
     if meta.get("tahun") and not re.fullmatch(r"[1١][34٣٤][0-9٠-٩]{2}(?:\s*[-–]\s*[12١٢][0-9٠-٩]{3}|\s*/\s*[1١][34٣٤][0-9٠-٩]{2})?", meta["tahun"]):
         galat.append(di("@tahun") + f"@tahun: «{meta['tahun']}» bukan tahun hijriah 1300-1499 (mis. ١٤٤٨), dua tahun hijriah "
                      "(mis. «١٤٤٨/١٤٤٩»), atau hijriah - masehi (mis. «١٤٤٨ - ٢٠٢٦», tercetak «١٤٤٨هـ – ٢٠٢٦م»)")
@@ -1735,13 +1101,11 @@ def _cek_tata_letak(ctx):
         if id(a) in kosong:  # sekaligus menggantikan «tercetak sendirian»: menulis isinya membereskan keduanya
             perhatian.append(f"baris {a['n']}: bagian «{a['judul'][:40]}» masih kosong: belum ada paragraf isi sebelum "
                              f"judul berikutnya yang setingkat atau lebih tinggi; tulis isinya, atau hapus judulnya")
-        elif (a["k"] in JUDUL_FIHRIS and (b["k"] == "H" or i + 1 in halaman_baru)
-              and not (a["k"] == "F" and meta["judul_fasl"] in JUDUL_FASL_PEMISAH)):
+        elif a["k"] in JUDUL_FIHRIS and (b["k"] == "H" or i + 1 in halaman_baru):
             perhatian.append(f"baris {a['n']}: judul «{a['judul'][:40]}» tercetak sendirian di halamannya, karena judul "
                              f"sesudahnya mulai halaman baru: tulis paragraf pengantar di bawahnya (kaitannya dengan bagian "
                              f"sebelumnya dan isinya, mis. وفيه مطلبان…, tanpa klaim baru tanpa bukti)")
         elif (a["k"] in ("F", "B") and b["k"] in ("B", "M") and "FBM".index(b["k"]) > "FBM".index(a["k"])
-              and not (a["k"] == "F" and meta["judul_fasl"] in JUDUL_FASL_PEMISAH)  # halaman pemisah = pengantarnya
               and not re.search(r"تمهيد|مدخل", norma.HARAKAT.sub("", b["judul"]))):  # judul «تمهيد» di bawahnya = pengantar itu sendiri
             # فصل/مبحث yang langsung disusul مبحث/مطلب-nya: judul bertumpuk tanpa تمهيد (dikeluhkan dosen)
             perhatian.append(f"baris {a['n']}: judul «{a['judul'][:40]}» langsung disusul judul «{b['judul'][:40]}» "
@@ -1771,31 +1135,6 @@ def _profil(ctx):
         if pilihan and profil:
             profil = {**profil, kunci: nilai[pilihan]}
     return profil
-
-
-def _render_rumus(ctx, profil):
-    """Render ulang OMML rumus (#E dan {E:…}) memakai huruf Arab dan ukuran profil @format yang sudah utuh."""
-    fmt = format_cetak(profil)
-    if not fmt:
-        return
-    huruf_arab, u_latin, u_arab = fmt["huruf"], fmt["latin"], fmt["matan"]
-    for b in ctx.blok:
-        if b["k"] == "E":
-            b["omml"], _ = rumus.konversi(b["latex"], display=True, huruf_arab=huruf_arab,
-                                          ukuran_latin=u_latin + 1, ukuran_arab=u_arab)
-        else:
-            # sel #J: ukuran huruf tabel ($uTabel di rakit.ps1)
-            u_sel = math.ceil((fmt["matan"] + fmt["catatan"]) / 2) if b["k"] == "J" else u_arab
-            for runs in (b["sel"] if b["k"] == "J" else [b.get("runs", [])]):
-                for r in runs:
-                    if "omml" in r:
-                        r["omml"], _ = rumus.konversi(r["latex"], display=False, huruf_arab=huruf_arab,
-                                                      ukuran_latin=u_latin, ukuran_arab=u_sel)
-    for c in ctx.catatan:
-        for r in c["runs"]:
-            if "omml" in r:
-                r["omml"], _ = rumus.konversi(r["latex"], display=False, huruf_arab=huruf_arab,
-                                              ukuran_latin=max(9, u_latin - 2), ukuran_arab=fmt["catatan"])
 
 
 def _angka_cetak(ctx):
@@ -1847,10 +1186,6 @@ def _angka_cetak(ctx):
             b["judul"] = ubah(b["judul"]).translate(HORMAT_CETAK)
         if b.get("kotak") and b["kotak"].get("judul"):
             b["kotak"]["judul"] = ubah(b["kotak"]["judul"]).translate(HORMAT_CETAK)
-        if b.get("jaanib"):
-            b["jaanib"] = ubah(b["jaanib"]).translate(HORMAT_CETAK)
-        if b["k"] == "E" and b.get("tag"):
-            b["tag"] = ubah(b["tag"])
     for h in hadits_idx:
         h["r"] = ubah(h["r"])
     ctx.pustaka = [ubah(p) for p in ctx.pustaka]
@@ -1930,10 +1265,9 @@ NAMA_HURUF = dict(zip("ابتثجحخدذرزسشصضطظعغفقكلمنهوي"
                        "اللام", "الميم", "النون", "الهاء", "الواو", "الياء")))
 
 
-def _fihris_hadits(meta, hadits, atsar):
+def _fihris_hadits(meta, hadits):
     """Butir bagian فهرس الأحاديث menurut @fihris_hadits: judul, bentuk (terbuka | tabel | ringkas | titik | huruf), judul kolom
-    tabel, dan untuk huruf judul kelompok tiap baris («حرف الهمزة»; None = sama dengan baris sebelumnya) serta rawi
-    (baris bertitik memuat «(الراوي)»)."""
+    tabel, dan untuk huruf judul kelompok tiap baris («حرف الهمزة»; None = sama dengan baris sebelumnya) serta rawi."""
     bentuk = meta.get("fihris_hadits") or GAYA["fihris_hadits"][0]
     if bentuk == "ringkas":
         return {"judul": "فهرس الأحاديث الشريفة", "bentuk": bentuk}
@@ -1943,47 +1277,36 @@ def _fihris_hadits(meta, hadits, atsar):
         nama = [NAMA_HURUF.get(kunci_urut(h["t"])[:1], kunci_urut(h["t"])[:1]) for h in hadits]
         return {"judul": "فهرس الأحاديث النبوية", "bentuk": bentuk, "rawi": True,
                 "kelompok": [f"حرف {x}" if not i or x != nama[i - 1] else None for i, x in enumerate(nama)]}
-    # atsar ber-{AT:} punya فهرس sendiri: judul dan kolom ini hanya untuk hadits
-    return {"judul": "فهرس الأحاديث النبوية" if atsar else "فهرس الأحاديث والآثار", "bentuk": bentuk,
-            "kolom": "طرف الحديث" if atsar else "طرف الحديث أو الأثر"}
+    return {"judul": "فهرس الأحاديث والآثار", "bentuk": bentuk, "kolom": "طرف الحديث أو الأثر"}
 
 
 def bagian_akhir(d):
-    """Bagian yang dicetak sesudah isi, urut: المصادر, الملاحق (blok sesudah #R), tiap فهرس (الآيات، الأحاديث، الآثار،
-    فهرس nama FIHRIS_NAMA, الأشعار), الموضوعات. Tiap butir {jenis, judul}; فهرس الآيات/الأحاديث dan فهرس nama juga
-    {bentuk} (nama: tabel | nomor | titik), فهرس nama juga {kolom}. فهرس kosong atau disebut di @tanpa tidak dicetak;
-    @pustaka: akhir menaruh المصادر sesudah فهرس الأشعار."""
+    """Bagian yang dicetak sesudah isi, urut: المصادر, الملاحق (blok sesudah #R), فهرس الآيات، فهرس الأحاديث، الموضوعات."""
     meta, tanpa = d["meta"], daftar(d["meta"], "tanpa")
     pustaka = "pustaka" not in tanpa
     akhir = meta.get("pustaka") == "akhir"
     i_r = next((i for i, b in enumerate(d["blok"]) if b["k"] == "R"), None)
     ada = lambda jenis: bool(d[jenis]) and jenis not in tanpa
     bentuk_ayat = meta.get("fihris_ayat") or GAYA["fihris_ayat"][0]
-    bentuk_nama = lambda f: "titik" if f.titik else "nomor" if f.kunci == "alam" and meta.get("fihris_alam") == "nomor" else "tabel"
     return [
         *([{"jenis": "pustaka", "judul": "المصادر والمراجع"}] if pustaka and not akhir else []),
         *([{"jenis": "malahiq"}] if i_r is not None and i_r + 1 < len(d["blok"]) else []),
         *([{"jenis": "ayat", "judul": "فهرس الآيات الكريمة" if bentuk_ayat == "surah" else "فهرس الآيات القرآنية",
             "bentuk": bentuk_ayat}] if ada("ayat") else []),
-        *([{"jenis": "hadits", **_fihris_hadits(meta, d["hadits"], ada("atsar"))}] if ada("hadits") else []),
-        *([{"jenis": "atsar", "judul": "فهرس الآثار", "bentuk": "titik", "rawi": True}] if ada("atsar") else []),
-        *({"jenis": f.kunci, "judul": f.judul, "kolom": f.kolom, "bentuk": bentuk_nama(f)} for f in FIHRIS_NAMA if ada(f.kunci)),
-        *([{"jenis": "syir", "judul": "فهرس الأشعار"}] if ada("syir") else []),
+        *([{"jenis": "hadits", **_fihris_hadits(meta, d["hadits"])}] if ada("hadits") else []),
         *([{"jenis": "pustaka", "judul": "فهرس المصادر والمراجع"}] if pustaka and akhir else []),
         *([{"jenis": "maudhuat", "judul": "فهرس الموضوعات"}] if "maudhuat" not in tanpa else []),
     ]
 
 
 # judul #K halaman depan sebelum isi (tanpa harakat): الإهداء، الشكر والتقدير، الملخص/المستخلص
-DEPAN = re.compile(rf"^(?:{IHDA.pattern})$|شكر|تقدير|^(?:ال)?ملخص|مستخلص")
+DEPAN = re.compile(r"^(?:(ال)?[إا]هداء)$|شكر|تقدير|^(?:ال)?ملخص|مستخلص")
 
 
 def batas_kepala(blok, awal_isi, bagian):
     """Kepala halaman (@kepala, juga kotak dan @templat) hanya di halaman isi (المقدمة s.d. الخاتمة); halaman depan
     (الإهداء، الشكر، الملخص، فهرس @maudhuat_letak: awal) dan belakang (المصادر، الملاحق sesudahnya، الفهارس) hanya bernomor
-    di tengah kaki. Kembalikan (indeks blok awal isi bila ada halaman depan sebelumnya, None kalau isi mulai dari halaman
-    pertama sesudah sampul; `bagian` dengan butir pertama yang tidak di depan bertanda «belakang»: bagian Word baru).
-    Awal isi = المقدمة (awal_isi), atau judul #K/#F pertama yang bukan DEPAN."""
+    di tengah kaki."""
     mulai = awal_isi
     if mulai is None:
         i_r = next((i for i, b in enumerate(blok) if b["k"] == "R"), len(blok))  # sesudah #R = الملاحق (@malahiq: akhir)
@@ -1995,7 +1318,7 @@ def batas_kepala(blok, awal_isi, bagian):
     return mulai, [{**b, "belakang": True} if j == i else b for j, b in enumerate(bagian)]
 
 
-KEPALA_BERJALAN = ("bagian", "bagian_hias", "bergantian")  # @kepala yang memuat judul #K/#F yang sedang berjalan
+KEPALA_BERJALAN = ("bagian",)  # @kepala yang memuat judul #K/#F yang sedang berjalan
 
 
 def judul_berjalan(blok, kepala_mulai):
@@ -2012,7 +1335,7 @@ def _pengantar(b):
     return bool(tk) and (tk[-1]["t"].rstrip().endswith(":") or all(r.get("b") for r in tk))
 
 
-def _blok_tempel(blok, ihda):
+def _blok_tempel(blok):
     """Indeks blok (#P biasa, #-, #V) yang menempel ke paragraf sesudahnya (KeepWithNext)."""
     def menempel(j):
         nx = blok[j + 1] if j + 1 < len(blok) else None
@@ -2027,8 +1350,7 @@ def _blok_tempel(blok, ihda):
             nx = blok[i + 1] if i + 1 < len(blok) else None
             if menempel(i) and nx and nx["k"] != "V" and not _pengantar(nx):
                 out.append(i)
-        elif b["k"] == "P" and not (b.get("kotak") or b.get("paralel") is not None or b.get("kutipan_blok")
-                                    or b.get("qr") or str(i) in ihda):
+        elif b["k"] == "P" and not b.get("kotak"):
             if _pengantar(b) and menempel(i):
                 out.append(i)
     return out
@@ -2093,26 +1415,12 @@ def rencana_cetak(d):
             halaman_baru = sorted([*halaman_baru, maudhuat_awal])
         if awal_isi is None:  # halaman isi (HALAMAN_ISI) mulai sesudah فهرس itu, bukan dari halaman pertama
             awal_isi = maudhuat_awal
-    pembuka = None  # @ayat_pembuka: satu halaman ayat sesudah sampul (dan sesudah basmalah), tanpa nomor
-    if meta.get("ayat_pembuka") and not buang_sampul:
-        try:
-            t, s, a = ayat(meta["ayat_pembuka"].translate(ANGKA_LATIN))
-            pembuka = {"t": t, "rujukan": f"[{SURAH[s - 1]}: {a}]"}
-        except TandaRusak:  # sudah GAGAL di _cek_sampul
-            pass
     fmt = format_cetak(d["format"])
-    # @judul_fasl: pemisah = judul #F di halaman sendiri; isi sesudahnya (blok berikutnya selain #H) mulai halaman baru
-    pemisah = halaman_pemisah(blok) if meta.get("judul_fasl") in JUDUL_FASL_PEMISAH else {}
-    for i in map(int, pemisah):
-        j = next((j for j in range(i + 1, len(blok)) if blok[j]["k"] != "H"), None)
-        if j is not None and blok[j]["k"] != "R" and j not in halaman_baru:
-            halaman_baru = sorted([*halaman_baru, j])
     mulakhas = [(i, j) for i, b in enumerate(blok)
                 if b["k"] == "K" and MULAKHAS.match(j := norma.HARAKAT.sub("", b["judul"]))]
     kepala_mulai, bagian = batas_kepala(blok, awal_isi, bagian)
     if meta.get("kepala_letak") == "semua":  # kepala juga di halaman depan dan belakang (seperti mesin sebelum 14.1.0)
         kepala_mulai, bagian = None, [{k: v for k, v in b.items() if k != "belakang"} for b in bagian]
-    ihda = _jarak_ihda(blok, fmt) if meta.get("ihda") == "tengah" else {}
     musyrif = _isi(meta, "musyrif")
     return {"format": fmt, "sampul": sampul,
             "hindi": meta.get("angka") == "hindi",
@@ -2124,7 +1432,6 @@ def rencana_cetak(d):
             "pustaka_muallif": meta.get("pustaka_gaya") == "muallif",
             "pustaka_butir": meta.get("pustaka_gaya") == "butir",
             "fihris_sambung": meta.get("fihris") == "sambung",
-            "rujuk_halaman": meta.get("rujukan_ulang") == "halaman",
             "musyrif": musyrif, "jabatan": _isi(meta, "jabatan") if musyrif else "",
             "jenis": _isi(meta, "jenis"), "nim": _isi(meta, "nim"), "sifat": _isi(meta, "sifat"),
             "thalibah": meta.get("thalibah") == "ya",
@@ -2139,22 +1446,17 @@ def rencana_cetak(d):
             # @basmalah: utsmani = teks Al-Fatihah:1 huruf mushaf, bukan ligatur ﷽ Arabic Typesetting
             "basmalah_utsmani": ayat("1:1")[0] if meta.get("basmalah") == "utsmani" and not buang_sampul else None,
             "abjad": meta.get("nomor") in ("abjad", "mukadimah"), "nomor_satu": nomor_satu, "halaman_baru": halaman_baru,
-            "awal_isi": awal_isi, "maudhuat_awal": maudhuat_awal, "ayat_pembuka": pembuka,
+            "awal_isi": awal_isi, "maudhuat_awal": maudhuat_awal,
             "judul_kanan": [t for t in daftar(meta, "judul_kanan") if t != GAYA["judul_kanan"][0]],
-            "susun": _sampul_susun(meta, sub, judul, sampul) if sampul in SAMPUL_SUSUN else None,
-            # @judul_fasl: dua_baris dan kotak = judul #F dua baris (kotak: baris kedua lebih kecil); pemisah: halaman_pemisah
+            "susun": _sampul_susun(meta, sub, judul) if sampul == "tengah" else None,
             "judul_fasl": meta.get("judul_fasl"),
-            "judul_dua_baris": judul_dua_baris(blok) if meta.get("judul_fasl") in ("dua_baris", "kotak") else {},
-            "pemisah": pemisah,
-            # @tamma: halaman penutup «تمّ بحمد الله وتوفيقه» sesudah الفهارس (halaman terakhir), tanpa nomor
-            "tamma": meta.get("tamma") == "ya",
+            "judul_dua_baris": judul_dua_baris(blok) if meta.get("judul_fasl") == "dua_baris" else {},
             # @pustaka_gaya: judul_tebal/butir: baris المصادر yang tercetak (urutannya = d["pustaka"], urut judul)
             "pustaka_tebal": [pustaka_judul_tebal(p) for p in d.get("pustaka", [])]
             if meta.get("pustaka_gaya") in PUSTAKA_JUDUL_DULU else None,
-            "ihda": ihda,
             "jarak_sub": _jarak_sub(blok, fmt),
             "mufradat": baris_mufradat(blok),
-            "tempel": _blok_tempel(blok, ihda),
+            "tempel": _blok_tempel(blok),
             "sel_angka": sel_angka(blok),
             "fihris_ayat": _fihris_ayat(d.get("ayat", [])),
             "mulakhas": {
@@ -2192,16 +1494,6 @@ def _jarak_sub(blok, fmt):
             if b["k"] in ("B", "M") and i and blok[i - 1]["k"] not in ("K", "F", "B", "M")}
 
 
-def _jarak_ihda(blok, fmt):
-    """@ihda: tengah -> {indeks paragraf الإهداء: celah di atasnya (pt)}. Celah = jarak paragraf profil, paling sedikit
-    satu baris kosong matan (tinggi satu baris Traditional Arabic ±1,5 × ukurannya); paragraf tepat di bawah judulnya
-    dikurangi jarak_judul yang sudah ada di bawah judul itu."""
-    celah = max(fmt["jarak_paragraf"], round(1.5 * fmt["matan"])) if fmt else 0
-    return {str(i): max(0, celah - fmt["jarak_judul"]) if fmt and blok[i - 1]["k"] == "K" else celah
-            for i in paragraf_ihda(blok)}
-
-
-SAMPUL_SUSUN = ("tengah", "kop", "tanpa_kop")  # sampul yang disusun rakit.ps1 baris demi baris (_sampul_susun), tanpa templat
 TAHUN_SAMPUL = "{tahun}"  # diganti rakit.ps1 dengan tahun sampul (@tahun, atau tahun ajaran hijriah yang dihitung di sana)
 
 
@@ -2211,52 +1503,28 @@ def _isi(meta, k):
     return "" if v == "-" else v
 
 
-def _sampul_susun(meta, sub, judul, model):
-    """Sampul yang disusun rakit.ps1 tanpa templat: {logo, baris}. Tiap baris {t, uk (pt), atas (pt di atasnya), jenis
-    (judul = huruf judul sampul, dikecilkan kalau tidak muat; lentur = sisa tinggi halaman dibagi ke jarak di atas
-    baris-baris ini; kop = baris kop bertingkat di kanan atas), celah (jaraknya dipendekkan dulu kalau sampul meluap),
-    hias (huruf judul hias rakit.ps1, PT Bold Heading)}.
-    Semua tebal. tengah = model خطة dosen المعهد (logo berwarna di atas; ukuran dan jarak dari contoh PDF-nya; @jenis,
-    @nim, @fasl, @jabatan, @sifat tidak tercetak); kop dan tanpa_kop: lihat SAMPUL. Judul: per « // » di @judul_sampul
-    (tengah), atau @judul dengan sub-judul « - …» baris sendiri."""
+def _sampul_susun(meta, sub, judul):
+    """Sampul tengah yang disusun rakit.ps1 tanpa templat: logo berwarna + baris rata tengah tebal Traditional Arabic 18."""
     judul_baris = (([PISAH_SUB.sub("", b).strip() for b in meta["judul_sampul"].split("//") if PISAH_SUB.sub("", b).strip()]
-                    if model == "tengah" and meta.get("judul_sampul")
+                    if meta.get("judul_sampul")
                     else [sub.group(1).strip(), sub.group(2).strip()] if sub else [judul]) or [judul])
     qism = [b.strip() for b in meta.get("qism", "").split("//") if b.strip() not in ("", "-")]  # «-» = tanpa baris qism
-    musyrif, jabatan, nim, jenis = _isi(meta, "musyrif"), _isi(meta, "jabatan"), _isi(meta, "nim"), _isi(meta, "jenis")
+    musyrif = _isi(meta, "musyrif")
     talib = "إعداد الطالبة" if meta.get("thalibah") == "ya" else "إعداد الطالب"
 
     def b(t, uk, atas, jenis=""):
-        return {"t": t, "uk": uk, "atas": atas, "jenis": jenis, "celah": False, "hias": False}
-    if model == "tengah":  # jarak baris ke baris di contoh 33,6 pt = tinggi baris TA 18 + 6 pt; celah = satu baris lagi
-        baris = [{**b(LEMBAGA_TENGAH, 18, 39), "celah": True}, *(b(q, 18, 6) for q in qism), *(b(j, 18, 6, "judul") for j in judul_baris),
-                 b(f"{talib}: {meta.get('nama', '')}", 18, 6), *([b(f"إشراف: {musyrif}", 18, 6)] if musyrif else []),
-                 b(TAHUN_SAMPUL, 18, 6)]
-        baris[1] = {**baris[1], "atas": 6 + 33.6, "celah": True}
-        return {"logo": True, "baris": baris}
-    utama = [{**b(judul_baris[0], 32, 0, "judul"), "hias": True}, *(b(j, 20, 6, "judul") for j in judul_baris[1:]),
-             *([b(jenis, 16, 14)] if jenis else [])]
-    pelajar = [b(f"{talib}:" if model == "kop" else talib, 16, 0), b(meta.get("nama", ""), 20, 4),
-               *([b(f"الرقم الجامعي: {nim}", 16, 2)] if nim else [])]
-    pembimbing = [b("إشراف:" if model == "kop" else "إشراف", 16, 24), b(musyrif, 20, 4),
-                  *([b(jabatan, 16, 2)] if jabatan else [])] if musyrif else []
-    if model == "kop":  # kop bertingkat kanan atas, lalu isi bertumpuk dengan jarak tetap (tanpa (٠٣٢): kode resmi kampus lain)
-        kop = [{**b(t, 14, 0 if not i else 2), "jenis": "kop"} for i, t in enumerate([*KOP, *(qism or [QISM])])]
-        baris = [*kop, {**utama[0], "atas": 60}, *utama[1:], {**pelajar[0], "atas": 40}, *pelajar[1:], *pembimbing,
-                 b(f"العام الجامعي {TAHUN_SAMPUL}", 18, 40)]
-    else:  # tanpa_kop: judul di atas, إعداد/إشراف di tengah, kampus dan tahun di bawah; sisa halaman ke dua jarak lentur
-        bawah = [b(t, 16, 4) for t in [*KOP_BAWAH, *(qism or [QISM]), TAHUN_SAMPUL]]
-        baris = [{**utama[0], "atas": 24}, *utama[1:], {**pelajar[0], "jenis": "lentur"}, *pelajar[1:], *pembimbing,
-                 {**bawah[0], "jenis": "lentur"}, *bawah[1:]]
-    return {"logo": False, "baris": baris}
+        return {"t": t, "uk": uk, "atas": atas, "jenis": jenis, "celah": False}
+    baris = [{**b(LEMBAGA_TENGAH, 18, 39), "celah": True}, *(b(q, 18, 6) for q in qism), *(b(j, 18, 6, "judul") for j in judul_baris),
+             b(f"{talib}: {meta.get('nama', '')}", 18, 6), *([b(f"إشراف: {musyrif}", 18, 6)] if musyrif else []),
+             b(TAHUN_SAMPUL, 18, 6)]
+    baris[1] = {**baris[1], "atas": 6 + 33.6, "celah": True}
+    return {"logo": True, "baris": baris}
 
 
 def _bahan(ctx, blok, profil, quran, sumber):
     """Bahan rakit; blok = blok seperti dicetak."""
     d = {"meta": ctx.meta, "format": profil, "blok": blok, "catatan": ctx.catatan,
-         "ayat": ctx.ayat_idx, "hadits": [h for h in ctx.hadits_idx if not h.get("atsar")],
-         "atsar": [{k: v for k, v in h.items() if k != "atsar"} for h in ctx.hadits_idx if h.get("atsar")],
-         **ctx.fihris_nama, "syir": ctx.syir_idx, "pustaka": ctx.pustaka,
+         "ayat": ctx.ayat_idx, "hadits": ctx.hadits_idx, "pustaka": ctx.pustaka,
          "quran": bool(quran), "tautan": TAUTAN.pattern, "latin": LATIN.pattern, "sumber": sumber}
     d["cetak"] = rencana_cetak(d)
     return d

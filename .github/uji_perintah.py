@@ -106,10 +106,6 @@ for a in (["cari", "1082", "العربان", "--potongan", "--potongan"],
     if kode != 1 or "disebut lebih dari sekali" not in err:
         gagal.append(f"{' '.join(a)}: bendera kembar harus ditolak dengan pesan ganda; kode {kode}, galat {err[:120]!r}")
 if os.name == "nt":
-    kode, out, err = jalankan("periksa")
-    baris_sm = [b for b in out.splitlines() if "Sakkal Majalla" in b]
-    if not baris_sm or "jakarta" not in baris_sm[0]:
-        gagal.append(f"periksa: Sakkal Majalla harus menyebut profil jakarta (huruf_judul); dapat {baris_sm!r}")
     # Nama huruf di daftar huruf Windows bisa berbentuk PostScript tanpa spasi («NotoNaskhArabic-Regular (TrueType)»):
     # profil «Noto Naskh Arabic» tetap terbaca terpasang. Daftarnya ditiru (runner tanpa huruf itu), periksa sungguhan
     sys.path.insert(0, str(AKAR / "mesin"))
@@ -117,7 +113,8 @@ if os.name == "nt":
     profil_jalur = AKAR / "mesin" / "format.json"
     profil_asli = profil_jalur.read_bytes()
     profil = json.loads(profil_asli)
-    profil["uji_noto"] = {**profil["imam"], "huruf": "Noto Naskh Arabic"}
+    profil["uji_noto"] = {**profil["imam_ayat16"], "huruf": "Noto Naskh Arabic"}
+    profil["uji_sakkal"] = {**profil["imam_ayat16"], "huruf_judul": "Sakkal Majalla"}
     profil_jalur.write_text(json.dumps(profil, ensure_ascii=False), encoding="utf8")
     tiruan = [("NotoNaskhArabic-Regular", Path("NotoNaskhArabic-Regular.ttf")), ("Traditional Arabic", Path("trado.ttf"))]
     try:
@@ -131,8 +128,8 @@ if os.name == "nt":
     if not baris_noto or not baris_noto[0].startswith("SIAP"):
         gagal.append(f"periksa: «Noto Naskh Arabic» terdaftar sebagai «NotoNaskhArabic-Regular» harus SIAP; dapat {baris_noto!r} {err[-300:]!r}")
     baris_sm = [b for b in out.splitlines() if "Sakkal Majalla" in b]
-    if not baris_sm or not baris_sm[0].startswith("BELUM"):
-        gagal.append(f"periksa: Sakkal Majalla tidak ada di daftar tiruan, harus BELUM; dapat {baris_sm!r}")
+    if not baris_sm or not baris_sm[0].startswith("BELUM") or "uji_sakkal" not in baris_sm[0]:
+        gagal.append(f"periksa: Sakkal Majalla tidak ada di daftar tiruan, harus BELUM (uji_sakkal); dapat {baris_sm!r}")
 
 # Penolakan bendera duplikat/tak-dikenal, `baru` perangkat Windows, `--fasl --fasl`, `kartu` putus, `sumber_tertimpa` khulasah
 uji_cli = AKAR / "uji-cli"

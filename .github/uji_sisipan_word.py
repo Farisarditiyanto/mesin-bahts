@@ -1,12 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Sisipan bergaya kitab cetak lama lewat `rakit` dan Word asli, diukur di PDF hasil: kotak #T فائدة bergaris di
+"""Sisipan lewat `rakit` dan Word asli, diukur di PDF hasil: kotak #T فائدة bergaris di
 keempat sisinya (garis kanan di kanan teks, garis kiri di kiri teks), catatan kaki di dalam kotak tercetak, dan kotak
 yang lebih panjang daripada satu halaman tetap bergaris di kedua halamannya; #T تنبيه hanya bergaris atas-bawah; butir
-#- tiga tingkat makin ke kiri tiap tingkat dengan label «أولًا:»/«أ-»/«١-»; #P = teks Arab di kanan dan terjemah Latin di
-kiri pada baris yang sama dengan garis tegak di antaranya; #P dan #N berbingkai luar garis ganda; jarak ujung label
-butir ke awal teksnya sama untuk tiap label dan tingkat; tanda baca sesudah {U:} di baris alamatnya, bukan sesudah kode
-QR; baris lanjutan rujukan المصادر (Arab dan Latin) menjorok gantung; #Z = «٭ ٭ ٭» di tengah. Runner tanpa Word
-melaporkan lewati. Semua bahan di TEMP."""
+#- tiga tingkat makin ke kiri tiap tingkat dengan label «أولًا:»/«أ-»/«١-»; jarak ujung label
+butir ke awal teksnya sama untuk tiap label dan tingkat; baris lanjutan rujukan المصادر (Arab dan Latin) menjorok
+gantung. Runner tanpa Word melaporkan lewati. Semua bahan di TEMP."""
 import importlib.util, sys, tempfile
 from pathlib import Path
 
@@ -19,8 +17,7 @@ RUJUKAN = ("متن الآجرومية، ابن آجروم، محمد بن محم
            "Natural Earth, free vector and raster map data at 1:10m, 1:50m, and 1:110m scales, public domain, "
            "https://github.com/nvkelso/natural-earth-vector.")
 NASKAH = ("@judul: فحص السيسبان\n" + SAMPUL_UJI + "@berkas: hasil\n@tanpa: ayat, maudhuat\n"
-          "@nuskhah: أ = نسخة أولى للفحص | ب = نسخة ثانية للفحص\n"
-          "#K المقدمة\nوهذا تمهيد للفحص[^ونصه في المكتبة الشاملة: {U:https://shamela.ws/book/11371}.].\n"
+          "#K المقدمة\nوهذا تمهيد للفحص.\n"
           "#T فائدة | وقسم الشيخ الناس في القدر[^انظر: رسالة في القضاء والقدر، ابن عثيمين، ص6. "
           "<<11223|-|6|انقسمت في القدر إلى ثلاثة أقسام>>]، ويظهر للباحث أن التقسيم حاصر.\n"
           "#T تنبيه | ويظهر للباحث أن تقديم التعريف على التقسيم أولى.\n"
@@ -28,10 +25,7 @@ NASKAH = ("@judul: فحص السيسبان\n" + SAMPUL_UJI + "@berkas: hasil\n@t
           "#- tartib مسائل التعريف:\n#-- abjad التعريف اللغوي:\n#--- raqm أصل الكلمة.\n#--- اشتقاقها.\n"
           "#-- التعريف الاصطلاحي.\n#- مسائل الأدلة.\n"
           "ومثاله في الحروف:\n#- abjad الطهارة.\n#- ستر العورة.\n#- استقبال القبلة.\n#- دخول الوقت.\n"
-          "#-- alif ما يُنقل بلفظه.\n#-- ما يُنقل بمعناه.\n"
-          "#P العلم قبل القول والعمل. | Ilmu sebelum ucapan dan perbuatan.\n"
-          "#N\n"
-          "#Z\n" + ISI + "\n"
+          "#-- alif ما يُنقل بلفظه.\n#-- ما يُنقل بمعناه.\n" + ISI + "\n"
           "#T فائدة | " + ISI * 16 + "\n"
           "#K الخاتمة\nأهم النتائج: انتهى الفحص.\n"
           "#R المصادر والمراجع\n" + "\n".join(RUJUKAN) + "\n")
@@ -102,7 +96,6 @@ def utama():
             kata = [h.get_text("words") for h in pdf]
             huruf = [[(c["c"], c["bbox"]) for blk in h.get_text("rawdict")["blocks"] for ln in blk.get("lines", [])
                       for s in ln["spans"] for c in s["chars"]] for h in pdf]
-            tengah = pdf[0].rect.width / 2
         isi = next(i for i, (b, _, _) in enumerate(hal) if any("وقسم الشيخ" in x[3] for x in b))
         b, datar, tegak = hal[isi]
         # kotak فائدة: garis tegak di kanan dan kiri teksnya, garis mendatar di atas dan di bawahnya
@@ -120,19 +113,6 @@ def utama():
         # daftar: label tiap tingkat makin ke kiri (tepi kanan baris = awal baris kanan-ke-kiri)
         tepi = [round(awal(b, t)) for t in TINGKAT]
         assert tepi[0] > tepi[1] > tepi[2], f"tingkat daftar tidak makin menjorok: {tepi}"
-        # #P: Arab di kanan, Latin di kiri pada baris yang sama, garis tegak di antaranya
-        bp, _, tp = next(h for h in hal if any("Ilmu sebelum" in x[3] for x in h[0]))
-        lat = next(x for x in bp if "Ilmu sebelum" in x[3])
-        arab = next(x for x in bp if "قبل القول" in x[3])
-        assert lat[2] < tengah < arab[0] and abs(lat[1] - arab[1]) < 12, (lat, arab)
-        assert any(lat[2] <= g[0] <= arab[0] for g in tp), "#P tanpa garis tegak di tengah"
-        # #P dan #N: bingkai luar garis ganda (dua garis mendatar di atas baris pertamanya, dua garis tegak di kanannya)
-        for teks in ("قبل القول", "النسخة"):
-            bb, dt, tg = next(h for h in hal if any(teks in x[3] for x in h[0]))
-            x = next(x for x in bb if teks in x[3])
-            atas = {round(g[1]) for g in dt if 0 < x[1] - g[1] < 12}
-            kanan = {round(g[0]) for g in tg if 0 < g[0] - x[2] < 40 and g[1] <= x[1] + 5 <= g[3]}
-            assert len(atas) >= 2 and len(kanan) >= 2, f"{teks}: bingkai luar tidak ganda (atas {atas}, kanan {kanan})"
         # butir berlabel gantung: ujung kiri label ke awal teks sama jaraknya untuk «أ» yang sempit dan «ب» yang lebar
         sela = {}
         for teks in BUTIR:  # baris butir = baris yang memuat teksnya dan «-» label; huruf urut dari kanan
@@ -142,11 +122,6 @@ def utama():
             j = next(j for j, h in enumerate(urut) if h[0] == "-")
             sela[teks] = round(urut[j][1][0] - urut[j + 1][1][2], 1)
         assert max(sela.values()) - min(sela.values()) <= 1.5, f"jarak label butir ke teksnya berbeda-beda: {sela}"
-        # {U:}.: titik sesudah alamat di baris alamatnya (sebaris, di luar kotak alamat), bukan sendirian sesudah QR
-        i, url = next((i, w) for i, k in enumerate(kata) for w in k if "11371" in w[4])
-        dekat = [b for c, b in huruf[i] if c == "." and url[1] <= (b[1] + b[3]) / 2 <= url[3]
-                 and not url[0] <= b[0] < url[2] and min(abs(b[2] - url[0]), abs(b[0] - url[2])) < 8]
-        assert dekat, f"titik sesudah {{U:}} tidak sebaris dengan alamatnya: alamat {url[:4]}"
         # المصادر: baris lanjutan rujukan menjorok gantung (Arab: tepi kanannya ke kiri; Latin: tepi kirinya ke kanan)
         bb = next(h[0] for h in hal if any("Natural Earth" in x[3] for x in h[0]))
         arab, latin = (next(x for x in bb if t in x[3]) for t in ("متن الآجرومية", "Natural Earth"))
@@ -156,12 +131,9 @@ def utama():
         assert lanjut_arab and lanjut_latin, f"rujukan uji tidak sampai dua baris: {[x[3][:20] for x in teks]}"
         jorok = (arab[2] - max(x[2] for x in lanjut_arab), min(x[0] for x in lanjut_latin) - latin[0])
         assert min(jorok) > 15, f"baris lanjutan المصادر tidak menjorok gantung (Arab, Latin): {jorok}"
-        # #Z di tengah
-        z = next(x for h in hal for x in h[0] if "٭" in x[3])
-        assert abs((z[0] + z[2]) / 2 - tengah) < 30, f"#Z tidak di tengah: {z}"
         # kotak panjang: bergaris tegak di dua halaman berturut-turut
         panjang = [i for i, (bb, _, tg) in enumerate(hal) if i >= isi and tg
-                   and any("يعين القارئ" in x[3] for x in bb) and not any("Ilmu" in x[3] for x in bb)]
+                   and any("يعين القارئ" in x[3] for x in bb)]
         assert len(panjang) >= 2 and panjang[1] == panjang[0] + 1, f"kotak panjang tidak bergaris di dua halaman: {panjang}"
         print(f"lolos sisipan Word: kotak bergaris 4 sisi (teks {x0:.0f}-{x1:.0f}), awal butir tingkat 1-3 di x {tepi}, "
               f"kotak panjang di halaman {panjang[:2]}, jarak label butir {sorted(set(sela.values()))} pt, "

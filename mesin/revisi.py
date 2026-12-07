@@ -3,7 +3,7 @@
 pembanding / git HEAD) tanpa internet.
 
 Menunjukkan rentang baris yang berubah (untuk pemeriksaan ulang terarah `bukti <folder> <awal-akhir>`) serta token
-penting yang hilang atau bertambah saat revisi: bukti <<…>>, penanda ({Q:}, {H:}, {P:}, {A:}, {E:}, #E, {X}), angka,
+penting yang hilang atau bertambah saat revisi: bukti <<…>>, penanda ({Q:}, {H:}, {P:}, {A:}, {X}), angka,
 dan kata syarat/pengecualian/tarjih fikih («إلا», «ما لم», «بشرط», «على الراجح», «في الأصح», …)."""
 import difflib, re, subprocess, sys, typing, unicodedata
 from collections import Counter
@@ -12,7 +12,7 @@ from pathlib import Path
 import norma
 import produk
 from berkas import sementara
-from dasar import ANGKA_LATIN, TandaRusak, akhir_rumus, perintah
+from dasar import ANGKA_LATIN, perintah
 
 MESIN = Path(__file__).resolve().parent
 AKAR = MESIN.parent
@@ -20,8 +20,7 @@ SALINAN_DIR = MESIN / "_tmp" / "revisi"
 MAKS_SALINAN = 50
 
 BUKTI = re.compile(r"<<[^<>\n]+>>")
-PENANDA_LAIN = re.compile(r"\{(?:Q|H2?|P|A|AT|V|N|M|B|G|QB|SJ|U|F|W|MT):[^{}\n]*\}|\{X\}")
-BARIS_RUMUS = re.compile(r"(?m)^[ \t]*#E[ \t]+(.+)$")
+PENANDA_LAIN = re.compile(r"\{(?:Q|H2?|P|A):[^{}\n]*\}|\{X\}")
 ANGKA = re.compile(r"\d+(?:[.,/%]\d+)?%?")
 
 # Syarat, pengecualian, dan kualifikasi fikih yang rawan terhapus diam-diam saat meringkas atau merevisi naskah.
@@ -61,28 +60,6 @@ def simpan_salinan(sidik, naskah):
         pass
 
 
-def _ambil_rumus_sebaris(teks):
-    """(daftar token `{E:...}`, teks tanpa `{E:...}`) per baris, dengan kurung kurawal bersarang."""
-    token, baris_sisa = [], []
-    for baris in teks.splitlines():
-        sisa, i = [], 0
-        while (j := baris.find("{E:", i)) >= 0:
-            sisa.append(baris[i:j])
-            try:
-                k = akhir_rumus(baris, j + 3) + 1
-            except TandaRusak:
-                token.append(re.sub(r"\s+", " ", baris[j:]).strip().translate(ANGKA_LATIN))
-                sisa.append(" ")
-                i = len(baris)
-                break
-            token.append(re.sub(r"\s+", " ", baris[j:k]).strip().translate(ANGKA_LATIN))
-            sisa.append(" ")
-            i = k
-        sisa.append(baris[i:])
-        baris_sisa.append("".join(sisa))
-    return token, "\n".join(baris_sisa)
-
-
 def ekstrak_token(teks):
     """Kembalikan {kategori: Counter} token yang perlu dijaga konservasinya selama revisi."""
     teks = unicodedata.normalize("NFKC", teks or "")
@@ -91,16 +68,9 @@ def ekstrak_token(teks):
     bukti = Counter(re.sub(r"\s+", " ", m.group(0).translate(ANGKA_LATIN)).strip() for m in BUKTI.finditer(baris_isi))
     tanpa_bukti = BUKTI.sub(" ", baris_isi)
 
-    rumus_baris = [
-        f"#E {re.sub(r'\s+', ' ', m.group(1)).strip().translate(ANGKA_LATIN)}"
-        for m in BARIS_RUMUS.finditer(tanpa_bukti)
-    ]
-    tanpa_e_baris = BARIS_RUMUS.sub(" ", tanpa_bukti)
-    rumus_sebaris, tanpa_rumus = _ambil_rumus_sebaris(tanpa_e_baris)
-    penanda_lain = [m.group(0).translate(ANGKA_LATIN) for m in PENANDA_LAIN.finditer(tanpa_rumus)]
-    penanda = Counter(penanda_lain + rumus_sebaris + rumus_baris)
+    penanda = Counter(m.group(0).translate(ANGKA_LATIN) for m in PENANDA_LAIN.finditer(tanpa_bukti))
 
-    prosa = PENANDA_LAIN.sub(" ", tanpa_rumus)
+    prosa = PENANDA_LAIN.sub(" ", tanpa_bukti)
     prosa_angka = prosa.translate(ANGKA_LATIN).translate(str.maketrans("٪٫٬", "%.,"))
     angka = Counter(ANGKA.findall(prosa_angka))
 

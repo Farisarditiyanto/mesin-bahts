@@ -21,8 +21,6 @@ def utama():
             "#K المقدمة\n"
             "الحمد لله {Q:1:2}، وبلغت النسبة 25% في ٧ حالات.\n"
             "وهذه المسألة تجوز بشرط أن تكون خالية من الغرر، إلا إذا دعت الحاجة على الراجح[^انظر: رسالة، ص5. <<11223|-|5>>].\n"
-            "#E x = y + 1\n"
-            "والمعادلة {E:\\frac{a}{b}} ثابتة.\n"
             "#K الخاتمة\n"
             "تم البحث.\n"
         )
@@ -33,7 +31,7 @@ def utama():
         assert r.returncode == 0 and "Tidak ada perubahan" in r.stdout, r.stdout + r.stderr
 
         # 2. Revisi mengubah metadata @, mengganti angka Arab-Indic ٧ -> 7 (harus netral),
-        #    menghapus {Q:1:2}, bukti <<11223|-|5>>, rumus #E & {E:...}, angka 25%, dan syarat/qayd fikih,
+        #    menghapus {Q:1:2}, bukti <<11223|-|5>>, angka 25%, dan syarat/qayd fikih,
         #    serta menambah bukti baru dan syarat «ما لم».
         baru = (
             "@judul: عنوان معدل بعد المراجعة\n"
@@ -41,7 +39,6 @@ def utama():
             "#K المقدمة\n"
             "الحمد لله، في 7 حالات فقط.\n"
             "وهذه المسألة تجوز ما لم تفض إلى ضرر[^انظر: رسالة، ص6. <<11223|-|6>>].\n"
-            "والمعادلة ثابتة.\n"
             "#K الخاتمة\n"
             "تم البحث.\n"
         )
@@ -53,8 +50,6 @@ def utama():
         assert "Token HILANG" in out, out
         assert "<<11223|-|5>>" in out, out
         assert "{Q:1:2}" in out, out
-        assert "{E:\\frac{a}{b}}" in out, out
-        assert "#E x = y + 1" in out, out
         assert "25%" in out, out
         # ٧ -> 7 tidak boleh dilaporkan hilang maupun tambah
         baris_angka = [b for b in out.splitlines() if "angka:" in b]
@@ -88,19 +83,14 @@ def utama():
         assert r_hilang.returncode != 0 and "Traceback" not in r_hilang.stderr, r_hilang.stdout + r_hilang.stderr
         assert "tidak ditemukan" in r_hilang.stderr, r_hilang.stderr
 
-        # 5. Regresi: {E: tidak tertutup di satu baris tidak boleh menelan atau memotong baris sesudahnya,
-        #    dan angka desimal Arab «٣٫٥٪» setara dengan «3.5%».
+        # 5. Regresi: angka desimal Arab «٣٫٥٪» setara dengan «3.5%».
         lama_e = (
             "@judul: تجربة\n@nama: طالب\n#K المقدمة\n"
-            "المعادلة {E:x + 1}.\n"
             "والآية {Q:1:2} بنسبة ٣٫٥٪ على الراجح.\n"
-            "نهاية } هنا.\n"
         )
         baru_e = (
             "@judul: تجربة\n@nama: طالب\n#K المقدمة\n"
-            "المعادلة {E:x + 1.\n"
             "والآية {Q:1:2} بنسبة 3.5% على الراجح.\n"
-            "نهاية } هنا.\n"
         )
         (f / "lama_e.txt").write_text(lama_e, encoding="utf8")
         (f / "naskah.txt").write_text(baru_e, encoding="utf8")
@@ -118,16 +108,6 @@ def utama():
         subprocess.run(["git", "-C", str(akar), "commit", "-q", "-m", "init"], check=True, env=git_env)
         r_git = bahts(akar, "ubah", "uji")
         assert r_git.returncode == 0 and "Tidak ada perubahan sejak git HEAD" in r_git.stdout, r_git.stdout + r_git.stderr
-
-        # 7. Regresi: {N:}, {AT:}, {U:} ikut dijaga sebagai penanda dan angka di URL {U:} tidak bocor ke angka prosa
-        lama_p = "@judul: تجربة\n@nama: طالب\n#K المقدمة\nقال {N:ابن عثيمين} و{AT:أثر مهم|عمر|athar} و{U:https://example.com/123}.\n"
-        baru_p = "@judul: تجربة\n@nama: طالب\n#K المقدمة\nقال هنا.\n"
-        (f / "lama_p.txt").write_text(lama_p, encoding="utf8")
-        (f / "naskah.txt").write_text(baru_p, encoding="utf8")
-        r_p = bahts(akar, "ubah", "uji", "lama_p.txt")
-        assert r_p.returncode == 0, r_p.stdout + r_p.stderr
-        assert "{N:ابن عثيمين}" in r_p.stdout and "{AT:أثر مهم|عمر|athar}" in r_p.stdout and "{U:https://example.com/123}" in r_p.stdout, r_p.stdout
-        assert "- angka: 123" not in r_p.stdout, r_p.stdout
 
     print("lolos uji revisi (diff baris, konservasi token, salinan rakit otomatis, dan galat pembanding)")
 

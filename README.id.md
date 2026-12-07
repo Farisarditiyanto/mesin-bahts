@@ -126,17 +126,15 @@ Semua perintah = `python mesin/bahts.py <perintah>`. Daftar lengkap dan argumenn
 | `mesin/shamela.py` | unduh kitab, katalog, `cari`, `teks`, `bab`, `halaman` |
 | `mesin/jaringan.py` | transport layanan luar, pengalihan aman, jatah, dan unduhan utuh |
 | `mesin/pustaka.py` | penyusun draf `#R` dari kitab berbukti (`pustaka`) |
-| `mesin/rumus.py` | pengurai rumus LaTeX (`#E` / `{E:…}`) menjadi persamaan OMML Word asli, tanpa TeX |
-| `mesin/peta.py`, `revisi.py`, `rujukan_ulang.py` | peta naskah offline (`peta`), diff revisi (`ubah`), dan rujukan lengkap per halaman (`@rujukan_ulang: halaman`) |
+| `mesin/peta.py`, `revisi.py` | peta naskah offline (`peta`) dan diff revisi (`ubah`) |
 | `mesin/pratinjau.py` | halaman PDF jadi gambar grid PNG 2×2 di TEMP (`pratinjau`) |
 | `mesin/tahap.py`, `rakit.py`, `produk.py` | keadaan bahts; alur `rakit` sisi Python (kunci, folder `.rakit-*`, pemasangan hasil); nama berkas hasil dan baris laporannya |
 | `mesin/rakit.ps1`, `word.ps1`, `teks_pdf.py` | perakit Word/PDF, identitas proses Word miliknya, dan teks PDF |
 | `mesin/format.json` | profil bentuk halaman (`@format`) |
 | `mesin/sampul_qism.docx`, `sampul.doc`, `sampul_jakarta.docx`, `kepala_kotak.docx` | templat sampul dan kepala halaman |
-| `mesin/kepala.ps1`, `hias_kitab.png` | kepala dan kaki halaman tiap `@kepala`, garis pemisah catatan kaki |
-| `mesin/pemisah.ps1` | halaman pemisah tiap #F (`@judul_fasl`) dan halaman penutup (`@tamma`) tanpa nomor |
-| `mesin/fihris.ps1` | فهرس ayat, hadits, atsar, nama, tempat, kabilah, gharib, dan syair (`@fihris_ayat`, `@fihris_hadits`, `@fihris_alam`) |
-| `mesin/sisipan.ps1` | sisipan bergaya kitab cetak lama: kotak bergaris `#T`, daftar bernomor `#-`, teks Arab dan terjemahnya `#P`, pemisah `#Z`, tabel naskah tahqiq `#N`, judul tepi `{SJ:}`, kode QR `#U`/`{U:}` |
+| `mesin/kepala.ps1` | kepala dan kaki halaman tiap `@kepala`, garis pemisah catatan kaki |
+| `mesin/fihris.ps1` | فهرس ayat dan hadits (`@fihris_ayat`, `@fihris_hadits`) |
+| `mesin/sisipan.ps1` | kotak bergaris `#T` dan daftar bernomor `#-` |
 | `mesin/naskah_baru.txt`, `riset_baru.txt` | kerangka dari `baru` |
 | `contoh/` | `naskah.txt` + `riset.txt` contoh dan `jebakan/` untuk tes |
 | `.mcp.json`, `opencode.json` | daftar connector (`opencode.json` = salinan untuk OpenCode) |

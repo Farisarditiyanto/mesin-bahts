@@ -24,19 +24,15 @@ from norma import padat
 JUDUL = "اختبار رأس الصفحة"
 FASL = "المبحث الأول: عنوان الاختبار"
 ISI = "هذا سطر من نص الاختبار يطول قليلا حتى يملأ الصفحة الأولى من المقدمة وينتقل إلى الثانية."
-NASKAH = (f"@judul: {JUDUL}\n@nama: طالب\n@berkas: uji\n@tanpa: ayat, hadits, alam, firaq, pustaka\n"
+NASKAH = (f"@judul: {JUDUL}\n@nama: طالب\n@berkas: uji\n@tanpa: ayat, hadits, pustaka\n"
           "@minimal_halaman: 0\n{kepala}#K الإهداء\nإلى والديّ الكريمين.\n#K المقدمة\n" + f"{ISI}[^حاشية للاختبار.]\n"
           + f"{ISI}\n" * 24
           + f"#F {FASL}\n{ISI}\n#K الخاتمة\n{ISI}\n")
-# judul yang lebih panjang daripada satu baris kepala kotak, dan persamaan #E (bertag dan tanpa tag) yang lebih lebar
-# daripada satu baris matan
+# judul yang lebih panjang daripada satu baris kepala kotak
 JUDUL_PANJANG = "زكاة الأسهم والصناديق الاستثمارية المعاصرة: دراسة فقهية محاسبية مقارنة بين المذاهب الأربعة والمعايير المحاسبية الدولية"
-RUMUS = (r"\text{زكاة أسهم الاقتناء} = \text{عدد الأسهم المملوكة} \times \text{وعاء السهم الزكوي في آخر الحول}"
-         r" \times \text{نسبة الزكاة الواجبة} \times 2.5\%")
-NASKAH_KOTAK = (f"@judul: {JUDUL_PANJANG}\n@nama: طالب\n@berkas: uji\n@tanpa: ayat, hadits, alam, firaq, pustaka\n"
+NASKAH_KOTAK = (f"@judul: {JUDUL_PANJANG}\n@nama: طالب\n@berkas: uji\n@tanpa: ayat, hadits, pustaka\n"
                 f"@minimal_halaman: 0\n@kepala: kotak\n#K الإهداء\nإلى والديّ الكريمين.\n#K المقدمة\n{ISI}\n"
-                f"#E {RUMUS} \\tag{{1}}\n{ISI}\n"
-                f"#E {RUMUS}\n{ISI}\n#K الخاتمة\n{ISI}\n")
+                f"#K الخاتمة\n{ISI}\n")
 TEPI = 72  # pt dari tepi atas/bawah kertas: kepala/kaki halaman (bidang teks mulai 2,5 cm = 71 pt)
 CM = 72 / 2.54
 
@@ -67,7 +63,7 @@ def berjalan_panjang(akar):
     f = akar / "berjalan_panjang"
     f.mkdir()
     (f / "naskah.txt").write_text(
-        f"@judul: {JUDUL}\n@nama: طالب\n@berkas: uji\n@tanpa: ayat, hadits, alam, firaq, pustaka\n@minimal_halaman: 0\n"
+        f"@judul: {JUDUL}\n@nama: طالب\n@berkas: uji\n@tanpa: ayat, hadits, pustaka\n@minimal_halaman: 0\n"
         f"@kepala: bagian\n#K المقدمة\n{ISI}\n#F المبحث الأول: {JUDUL_PANJANG}\n{ISI}\n#K الخاتمة\n{ISI}\n", encoding="utf8")
     r = bahts(akar, "rakit", f.name, batas=1800)
     assert r.returncode == 0, r.stdout + r.stderr
@@ -76,13 +72,13 @@ def berjalan_panjang(akar):
 
 
 def kotak(akar):
-    """@kepala: kotak + judul panjang + #E yang turun baris: rakit jadi; di kepala halaman isi judul rata kanan, tanpa
+    """@kepala: kotak + judul panjang: rakit jadi; di kepala halaman isi judul rata kanan, tanpa
     kasyidah, tidak masuk kotak nomor di kiri; PERINGATAN @kepala_judul. Mengembalikan jumlah baris judul."""
-    f = akar / "kotak_rumus"
+    f = akar / "kotak_panjang"
     f.mkdir()
     (f / "naskah.txt").write_text(NASKAH_KOTAK, encoding="utf8")
     r = bahts(akar, "rakit", f.name, batas=1800)
-    assert r.returncode == 0, "@kepala: kotak + #E: " + r.stdout + r.stderr
+    assert r.returncode == 0, "@kepala: kotak: " + r.stdout + r.stderr
     assert "(@kepala: kotak)" in r.stdout and "@kepala_judul" in r.stdout, "PERINGATAN judul kepala kotak panjang\n" + r.stdout
     doc = pymupdf.open(stream=(f / "uji.pdf").read_bytes(), filetype="pdf")
     ihda, hal = doc[1], doc[2]   # الإهداء (halaman depan), lalu halaman pertama المقدمة
@@ -138,7 +134,7 @@ def utama():
     with tempfile.TemporaryDirectory(prefix="bahts-kepala-word-") as t:
         akar = Path(t)
         salin_mesin(akar)
-        pdf = {k: rakit(akar, k) for k in ("", "-", "bagian", "bagian_hias", "bintang", "bergantian", "kaki")}
+        pdf = {k: rakit(akar, k) for k in ("", "-", "bagian")}
         n = len(pdf["-"])
         assert n == 7, f"naskah uji: sampul, الإهداء, المقدمة 2 halaman, مبحث, الخاتمة, فهرس = 7 halaman, bukan {n}"
         for k, doc in pdf.items():
@@ -147,22 +143,20 @@ def utama():
             # halaman depan (الإهداء, nomor ١) dan belakang (فهرس, nomor ٦): tanpa kepala, nomor polos di tengah kaki
             for i, no in ((1, "١"), (6, "٦")):
                 assert tepi(doc[i]) == ("", no), f"@kepala: {k or '(bawaan)'}: halaman {i + 1} di luar isi: {tepi(doc[i])}"
-                assert not [d for d in doc[i].get_drawings() if d["rect"].y1 < TEPI + 20], f"@kepala: {k}: garis/bintang di luar isi"
-                assert not [g for g in doc[i].get_image_info() if g["bbox"][1] < TEPI], f"@kepala: {k}: hiasan di luar isi"
+                assert not [d for d in doc[i].get_drawings() if d["rect"].y1 < TEPI + 20], f"@kepala: {k}: garis di luar isi"
         isi = range(2, 6)   # halaman PDF المقدمة (2), مبحث, الخاتمة; nomor tercetak = indeks halaman PDF
         kepala = {k: {i: tepi(doc[i]) for i in isi} for k, doc in pdf.items()}
         nomor = dict(zip(range(1, 7), "١٢٣٤٥٦"))
         # bawaan (klasik): judul bahts + nomor di kepala, kaki kosong. Lapisan teks PDF bisa memisah
         # tanda hamzah «أ» dari alifnya («رأس» = «را س»): dicocokkan `padat` (tanpa spasi, alif disatukan)
         # nomor di kaki halaman tetap huruf profil (bukan huruf kepala)
-        for k in ("-", "kaki", "bergantian"):
-            for i in isi:
-                hal = pdf[k][i]
-                kaki = {sp["font"] for b in hal.get_text("dict")["blocks"] for ln in b.get("lines", ())
-                        for sp in ln["spans"] if sp["bbox"][1] > hal.rect.height - TEPI and sp["text"].strip()}
-                assert kaki and not any("Sakkal" in h for h in kaki), (k, i + 1, "nomor kaki", kaki)
+        for i in isi:
+            hal = pdf["-"][i]
+            kaki = {sp["font"] for b in hal.get_text("dict")["blocks"] for ln in b.get("lines", ())
+                    for sp in ln["spans"] if sp["bbox"][1] > hal.rect.height - TEPI and sp["text"].strip()}
+            assert kaki and not any("Sakkal" in h for h in kaki), ("-", i + 1, "nomor kaki", kaki)
         # semua tulisan kepala = huruf kepala kotak (Sakkal Majalla tebal), juga nomor halamannya
-        for k in ("", "bagian", "bagian_hias", "bintang", "bergantian"):
+        for k in ("", "bagian"):
             for i in isi:
                 huruf = {sp["font"] for b in pdf[k][i].get_text("dict")["blocks"] for ln in b.get("lines", ())
                          for sp in ln["spans"] if sp["bbox"][3] < TEPI and sp["text"].strip()}
@@ -186,46 +180,22 @@ def utama():
             assert 0.2 * CM < kiri_judul - g.x1 < 0.55 * CM, ("klasik: celah garis-judul", i + 1, (kiri_judul - g.x1) / CM)
         for i, (atas, bawah) in kepala["-"].items():
             assert not atas and bawah == nomor[i], ("-", i + 1, atas, bawah)
-        for i, (atas, bawah) in kepala["kaki"].items():
-            assert not atas and bawah == f"-{nomor[i]}-", ("kaki", i + 1, atas, bawah)
         # judul bagian berjalan: halaman ke-2 المقدمة (tanpa judul di halaman itu), lalu مبحث, الخاتمة
         berjalan = {2: "المقدمة", 3: "المقدمة", 4: fasl, 5: "الخاتمة"}
-        for k in ("bagian", "bagian_hias"):
-            for i, (atas, bawah) in kepala[k].items():
-                assert berjalan[i] in atas and nomor[i] in atas and not bawah, (k, i + 1, atas, bawah)
-        for i, (atas, bawah) in kepala["bergantian"].items():   # nomor ganjil: judul bagian, genap: judul bahts
-            harap = berjalan[i] if i % 2 else j
-            assert harap in atas and bawah == nomor[i], ("bergantian", i + 1, atas, bawah)
-        for i, (atas, bawah) in kepala["bintang"].items():
-            assert j in atas and nomor[i] in atas and not bawah, ("bintang", i + 1, atas, bawah)
+        for i, (atas, bawah) in kepala["bagian"].items():
+            assert berjalan[i] in atas and nomor[i] in atas and not bawah, ("bagian", i + 1, atas, bawah)
         # judul #F dua baris: dua baris tengah di halamannya, judul utuh sekali di kepala, tanpa teks ganda di lapisan teks
         # PDF; di فهرس الموضوعات satu baris
         for k, doc in pdf.items():
             hal = doc[4]; w = hal.rect.width
-            isi = [(sp["text"].strip(), (sp["bbox"][0] + sp["bbox"][2]) / 2) for b in hal.get_text("dict")["blocks"]
-                   for ln in b.get("lines", ()) for sp in ln["spans"] if sp["bbox"][1] > TEPI - 8 and sp["text"].strip()]   # judul di atas bidang teks (71 pt)
-            dua = [x for t, x in isi if rata(t) in (fasl.split(":")[0], fasl.split(":")[1])]
-            assert len(dua) == 2 and all(abs(x - (w - 3.5 * CM + 2.5 * CM) / 2) < 15 for x in dua), (k, "judul #F", isi[:4])
+            isi_t = [(sp["text"].strip(), (sp["bbox"][0] + sp["bbox"][2]) / 2) for b in hal.get_text("dict")["blocks"]
+                     for ln in b.get("lines", ()) for sp in ln["spans"] if sp["bbox"][1] > TEPI - 8 and sp["text"].strip()]   # judul di atas bidang teks (71 pt)
+            dua = [x for t, x in isi_t if rata(t) in (fasl.split(":")[0], fasl.split(":")[1])]
+            assert len(dua) == 2 and all(abs(x - (w - 3.5 * CM + 2.5 * CM) / 2) < 15 for x in dua), (k, "judul #F", isi_t[:4])
             semua = rata(hal.get_text())
-            assert semua.count(fasl.split(":")[1]) == (2 if k in ("bagian", "bagian_hias") else 1), (k, "teks ganda", semua)
+            assert semua.count(fasl.split(":")[1]) == (2 if k == "bagian" else 1), (k, "teks ganda", semua)
             daftar = [rata(ln) for ln in doc[6].get_text().split("\n")]
             assert any(fasl.split(":")[0] in x and fasl.split(":")[1] in x for x in daftar), (k, "فهرس satu baris", daftar)
-        hias = [g for g in pdf["bagian_hias"][2].get_image_info() if g["bbox"][1] < TEPI]
-        assert hias and not [g for g in pdf["bagian"][2].get_image_info() if g["bbox"][1] < TEPI], "hiasan kitab bagian_hias"
-        # bintang: kecil (setinggi baris judul, ±0,7 cm), nomornya di tengah bintang
-        hal = pdf["bintang"][2]
-        bentuk = [d["rect"] for d in hal.get_drawings() if d["rect"].y1 < TEPI + 10 and d["rect"].x1 < hal.rect.width / 2]
-        assert len(bentuk) >= 2, f"bintang delapan (persegi, belah ketupat) di kiri atas: {len(bentuk)} bentuk"
-        luar = max(bentuk, key=lambda r: r.width)
-        assert 0.5 * CM < luar.width < 0.9 * CM and abs(luar.width - luar.height) < 1, f"ukuran bintang: {luar}"
-        # pusat gambar angka (kotak huruf yang pas di gambarnya, bukan kotak span: tinggi baris dan spasi ikut di situ)
-        rd = hal.get_text("rawdict", flags=pymupdf.TEXT_ACCURATE_BBOXES)
-        no = [pymupdf.Rect(c["bbox"]) for b in rd["blocks"] for ln in b.get("lines", ()) for sp in ln["spans"]
-              for c in sp["chars"] if c["c"] == nomor[2] and c["bbox"][1] < TEPI]
-        assert no, "nomor halaman di bintang"
-        tengah = ((no[0].x0 + no[0].x1) / 2, (no[0].y0 + no[0].y1) / 2)
-        assert abs(tengah[0] - (luar.x0 + luar.x1) / 2) < 1.5 and abs(tengah[1] - (luar.y0 + luar.y1) / 2) < 1.5, \
-            f"nomor {no[0]} tidak di tengah bintang {luar}"
         # garis pemisah catatan kaki: 4,5 cm, ujung kanannya di tepi kanan bidang teks (tepi kanan kertas 3,5 cm)
         for k, doc in pdf.items():
             hal = doc[2]; w, h = hal.rect.width, hal.rect.height
@@ -237,8 +207,8 @@ def utama():
         berjalan_panjang(akar)
         baris = kotak(akar)
         print(f"lolos kepala halaman Word: {len(pdf)} bentuk @kepala hanya di halaman isi, {n} halaman tanpa sisipan; "
-              f"الإهداء dan فهرس bernomor polos di kaki; judul berjalan = #F utuh, judul panjang diperingatkan; bintang {luar.width / CM:.2f} cm bernomor di tengah; garis pemisah "
-              f"catatan kaki 4,5 cm di kanan; kotak + #E turun baris: judul {baris} baris di samping kotak nomor")
+              f"الإهداء dan فهرس bernomor polos di kaki; judul berjalan = #F utuh, judul panjang diperingatkan; garis pemisah "
+              f"catatan kaki 4,5 cm di kanan; kotak: judul {baris} baris di samping kotak nomor")
 
 
 if __name__ == "__main__":

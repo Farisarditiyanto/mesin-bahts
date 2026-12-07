@@ -1,21 +1,20 @@
 ﻿# SPDX-License-Identifier: AGPL-3.0-or-later
-# فهرس sesudah isi selain المصادر dan الموضوعات: الآيات، الأحاديث، الآثار، فهرس nama ({N:}، {M:}، {B:}، {QB:}، {G:}),
-# dan الأشعار. Di-dot-source rakit.ps1 dan memakai $word, $doc, $sel, $sec, Para, Tulis, Tabel, Sel, Huruf, Angka, Hal,
-# Rentang, serta huruf/ukuran profil miliknya. Yang dicetak, urutan, judul, dan bentuk tiap فهرس sudah diputuskan
+# فهرس sesudah isi selain المصادر dan الموضوعات: الآيات dan الأحاديث.
+# Di-dot-source rakit.ps1 dan memakai $word, $doc, $sel, $sec, Para, Tulis, Tabel, Sel, Huruf, Angka, Hal,
+# serta huruf/ukuran profil miliknya. Yang dicetak, urutan, judul, dan bentuk tiap فهرس sudah diputuskan
 # olah.bagian_akhir ($bg = satu butir $RENCANA.bagian); di sini hanya cara menulisnya.
 # Tiap penulis mencatat tempat nomor halamannya lewat Catat-Isian; rakit.ps1 bagian 4 memanggil Isi-Fihris sampai tetap.
 
 $script:isian = New-Object System.Collections.ArrayList
-# satu isian: halaman bookmark $k (beberapa digabung «، »; $rentang = angka berurutan jadi «٢٥-٢٩», untuk فهرس nama),
-# ditulis di bookmark $tujuan.bm (baris bertitik) atau sel $tujuan.tbl/r/c (tebal $tujuan.tebal)
-function Catat-Isian($k, $rentang, $tujuan) { [void]$script:isian.Add(@{ k = @($k); rentang = $rentang; t = $tujuan; lama = $null }) }
+# satu isian: halaman bookmark $k (beberapa digabung «، »), ditulis di bookmark $tujuan.bm atau sel $tujuan.tbl/r/c
+function Catat-Isian($k, $rentang, $tujuan) { [void]$script:isian.Add(@{ k = @($k); t = $tujuan; lama = $null }) }
 
 # Isi tiap nomor halaman فهرس yang berubah; kembalikan jumlah yang berubah (0 = sudah tetap)
 function Isi-Fihris {
     $ubah = 0
     foreach ($e in $script:isian) {
         $hal = @($e.k | ForEach-Object { Hal $_ } | Select-Object -Unique)
-        $pg = Angka $(if ($e.rentang) { Rentang $hal } else { $hal -join '، ' })
+        $pg = Angka ($hal -join '، ')
         if ($e.lama -eq $pg) { continue }
         $e.lama = $pg; $ubah++
         $t = $e.t
@@ -82,41 +81,12 @@ function Sel-Ayat($tbl, $r, $c, $pot, $ekor) {
 }
 
 # فهرس الآيات: satu baris per ayat (ayat yang sama di beberapa tempat = satu baris), urut mushaf. Bentuk $bg.bentuk:
-# tabel = الآية | السورة | رقمها | الصفحة; surah = السورة (digabung per surat) | الآية «… الآية n» | الصفحة; titik = nama
-# surat lalu «﴿… n﴾ ...... ص»; baris_surah = الآية | رقمها | الصفحة dengan baris surat «٢- سورة البقرة» selebar tabel;
+# tabel = الآية | السورة | رقمها | الصفحة; surah = السورة (digabung per surat) | الآية «… الآية n» | الصفحة;
+# baris_surah = الآية | رقمها | الصفحة dengan baris surat «٢- سورة البقرة» selebar tabel;
 # terbuka = kolom tabel tanpa garis tegak, garis hanya di atas/bawah kepala dan di akhir tabel
 function Fihris-Ayat($bg) {
     $urut = @($RENCANA.fihris_ayat)
     switch ($bg.bentuk) {
-    'titik' {
-        $sTadi = -1
-        foreach ($a in $urut) {
-            if ($a.s -ne $sTadi) {                       # nama surat: tebal, menempel ke ayat pertamanya
-                Para 3 $(if ($sTadi -ge 0) { 12 } else { 0 }) 0
-                $sTadi = $a.s
-                $sel.ParagraphFormat.Alignment = 0; $sel.ParagraphFormat.SpaceAfter = 4; $sel.ParagraphFormat.KeepWithNext = -1
-                Tulis ('سورة ' + $a.surah) $TA $uMatan 1 0
-                $sel.TypeParagraph()
-            }
-            Para 3 0 0
-            $pf = $sel.ParagraphFormat; $pf.Alignment = 0; $pf.SpaceAfter = 4; $pf.RightIndent = $word.CentimetersToPoints(0.6)
-            $pf.TabStops.ClearAll(); [void]$pf.TabStops.Add($LEBAR_TEKS, 2, 1)   # 2 = rata ujung (kiri di teks kanan-ke-kiri), 1 = titik-titik
-            # tanda akhir ayat di dalam potongan ayat rentang dibuang: nomornya dicetak sekali di ujung
-            $pot = ($a.pot -replace '\s*[٠-٩۝]+(?=\s|$)', '') -replace '\s{2,}', ' '
-            $nq = if ($pot.EndsWith(' ...')) { $pot.Length - 4 } else { $pot.Length }
-            Tulis '﴿' $TA $uMatan 0 0
-            Tulis $pot.Substring(0, $nq) $QF $uAyat 0 0
-            Tulis ($pot.Substring($nq) + ' ') $TA $uMatan 0 0
-            # nomor ayat seperti di mushaf, di dalam kurung: huruf mushaf menggambar angka ٠-٩ sebagai bulatan akhir ayat
-            $nomor = @(([string]$a.a -split '-') | ForEach-Object { -join ($_.ToCharArray() | ForEach-Object { [char](0x0660 + [int]$_ - 48) }) })
-            for ($i = 0; $i -lt $nomor.Count; $i++) {
-                if ($i) { Tulis ' - ' $TA $uMatan 0 0 }
-                Tulis $nomor[$i] $QF $uAyat 0 0
-            }
-            Tulis '﴾' $TA $uMatan 0 0
-            Tutup-Titik $a.bm $false
-        }
-    }
     'surah' {
         $tAy = Tabel-Kepala $urut.Count @(2.6, 10.4, 2.0) @('السورة', 'الآية', 'الصفحة')
         $r = 1
@@ -210,34 +180,5 @@ function Fihris-Hadits($bg) {
         if ($bg.kelompok -and $bg.kelompok[$i]) { Judul-Kelompok $bg.kelompok[$i] ($i -eq 0) }
         Baris-Titik $h.t $(if ($bg.rawi) { $h.r }) (& $kunci $h) $false
         $i++
-    }
-}
-
-# فهرس nama: bentuk $bg.bentuk tabel = kolom | الصفحة; nomor = م | kolom | الصفحة berkepala abu-abu; titik = «nama ...... ص»
-function Fihris-Nama($bg) {
-    $nm = @($DATA.($bg.jenis))
-    if ($bg.bentuk -eq 'titik') { foreach ($a in $nm) { Baris-Titik $a.t $null $a.k $true }; return }
-    if ($bg.bentuk -eq 'nomor') { $tN = Tabel-Kepala $nm.Count @(1.2, 10.3, 3.5) @('م', $bg.kolom, 'الصفحة'); $cN = 2 }
-    else { $tN = Tabel-Kepala $nm.Count @(10.0, 5.0) @($bg.kolom, 'الصفحة'); $cN = 1 }
-    $r = 1
-    foreach ($a in $nm) {
-        $r++
-        if ($cN -eq 2) { Sel $tN $r 1 (Angka ($r - 1)) 1 0 }
-        Sel $tN $r $cN $a.t 3 0; Sel $tN $r ($cN + 1) (Angka '00') 1 0
-        Catat-Isian $a.k $true @{ tbl = $tN; r = $r; c = $cN + 1; tebal = 0 }
-    }
-    $tN.Rows(1).HeadingFormat = -1                        # judul kolom diulang di halaman sambungan
-}
-
-# فهرس الأشعار: م | صدر البيت | القافية | القائل | الصفحة, urut حرف الروي (olah._urutkan_fihris)
-function Fihris-Syir {
-    $vs = @($DATA.syir)
-    $tV = Tabel-Kepala $vs.Count @(1.0, 6.8, 2.4, 2.8, 2.0) @('م', 'صدر البيت', 'القافية', 'القائل', 'الصفحة')
-    $r = 1
-    foreach ($v in $vs) {
-        $r++
-        Sel $tV $r 1 (Angka ($r - 1)) 1 0; Sel $tV $r 2 $v.t 3 0; Sel $tV $r 3 $v.qf 1 0; Sel $tV $r 4 $v.q 1 0
-        Sel $tV $r 5 (Angka '00') 1 0
-        Catat-Isian $v.k $false @{ tbl = $tV; r = $r; c = 5; tebal = 0 }
     }
 }

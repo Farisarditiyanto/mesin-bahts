@@ -59,16 +59,15 @@ def utama():
         # @logo: berwarna = rakit.ps1 menukar word/media/image2.png sampul_qism.docx dengan milik sampul_jakarta.docx
         cek("logo berwarna di sampul qism", "@logo: berwarna\n" + dasar)
         cek("logo tidak dikenal", "@logo: biru\n" + dasar, True, "@logo: «biru» tidak dikenal")
-        for sampul, pesan in (("@sampul: jakarta", "@sampul: jakarta memakai logonya sendiri"),
-                              ("@sampul: mahad", "@sampul: mahad memakai logonya sendiri")):
-            cek("logo berwarna bukan di sampul qism", f"@logo: berwarna\n{sampul}\n" + dasar, True, pesan)
+        cek("logo berwarna bukan di sampul qism (mahad)", "@logo: berwarna\n@sampul: mahad\n" + dasar, True,
+            "@sampul: mahad memakai logonya sendiri")
         cek("logo berwarna bukan di sampul qism", "@logo: berwarna\n@sampul: tengah\n@qism: قسم اللغة العربية\n" + dasar,
             True, "@sampul: tengah memakai logonya sendiri")
         # @isyraf: bawah = susunan sampul qism (blok pembimbing di bawah blok mahasiswa); sampul lain = GAGAL
         cek("isyraf bawah di sampul qism", "@isyraf: bawah\n" + dasar)
         cek("isyraf tidak dikenal", "@isyraf: kiri\n" + dasar, True, "@isyraf: «kiri» tidak dikenal")
-        cek("isyraf bawah bukan di sampul qism", "@isyraf: bawah\n@sampul: kop\n" + dasar, True,
-            "@sampul: kop punya susunannya sendiri")
+        cek("isyraf bawah bukan di sampul qism", "@isyraf: bawah\n@sampul: mahad\n" + dasar, True,
+            "@sampul: mahad punya susunannya sendiri")
         # @sampul: tengah: @qism wajib; @judul_sampul = @judul persis + « // », hanya untuk sampul tengah
         tengah = "@sampul: tengah\n@qism: قسم اللغة العربية\n"
         cek("sampul tengah", tengah + "@judul_sampul: مثال: // توحيد  الربوبية\n" + dasar)
@@ -79,16 +78,14 @@ def utama():
             + dasar.replace("@judul: مثال: توحيد الربوبية", "@judul: مثال - توحيد الربوبية"))
         cek("@judul_sampul bukan di sampul tengah", "@judul_sampul: مثال: // توحيد الربوبية\n" + dasar, True,
             "@judul_sampul hanya untuk @sampul: tengah")
-        # @judul_fasl dan @ihda tanpa tempatnya = GAGAL, bukan diabaikan diam-diam
+        # @judul_fasl tanpa tempatnya = GAGAL, bukan diabaikan diam-diam
         cek("@judul_fasl: dua_baris dengan #F bertitik dua", "@judul_fasl: dua_baris\n" + dasar)
         cek("@judul_fasl: dua_baris tanpa #F bertitik dua", "@judul_fasl: dua_baris\n"
             + dasar.replace("#F المبحث الأول: تعريف", "#F المبحث الأول في تعريف"), True, "@judul_fasl: dua_baris memerlukan")
-        cek("@ihda: tengah", "@ihda: tengah\n" + dasar.replace("#K المقدمة", "#K الإهداء\nإلى والديّ الكريمين.\n#K المقدمة"))
-        cek("@ihda: tengah tanpa الإهداء", "@ihda: tengah\n" + dasar, True, "@ihda: tengah memerlukan «#K الإهداء»")
-        # sebagai bawaan (tidak ditulis), dua_baris, ihda tengah, dan judul_tebal tidak menuntut tempatnya: naskah lama lolos
+        # sebagai bawaan (tidak ditulis), dua_baris dan judul_tebal tidak menuntut tempatnya: naskah lama lolos
         lama = dasar.replace("#F المبحث الأول: تعريف", "#F المبحث الأول في تعريف")
-        assert "@judul_fasl" not in dasar and "@ihda" not in dasar and "@pustaka_gaya" not in dasar and "__" not in dasar
-        cek("bawaan tata letak tanpa #F bertitik dua, الإهداء, dan #R muallif", lama)
+        assert "@judul_fasl" not in dasar and "@pustaka_gaya" not in dasar and "__" not in dasar
+        cek("bawaan tata letak tanpa #F bertitik dua dan #R muallif", lama)
         cek("@pustaka_gaya: judul_tebal ditulis, #R bukan muallif", "@pustaka_gaya: judul_tebal\n" + lama, True,
             "@pustaka_gaya: judul_tebal membaca baris #R")
         cek("@pustaka_gaya: butir ditulis, #R bukan muallif", "@pustaka_gaya: butir\n" + lama)   # bentuk berbutir lama
@@ -325,10 +322,10 @@ def utama():
         assert format_bahan() == {**profil["tatbiqi"], "catatan_ulang_tiap_halaman": False, "spasi": 1.5}, format_bahan()
         cek("@catatan_kaki: ulang", dengan("@format: imam_ayat16_bersambung\n@catatan_kaki: ulang\n"))
         assert format_bahan() == {**profil["imam_ayat16_bersambung"], "catatan_ulang_tiap_halaman": True}, format_bahan()
-        cek("@spasi: 1", dengan("@format: tatbiqi_15\n@spasi: 1\n"))
-        assert format_bahan() == {**profil["tatbiqi_15"], "spasi": 1}, format_bahan()
-        cek("profil tanpa kunci timpa", dengan("@format: tatbiqi_15\n"))
-        assert format_bahan() == profil["tatbiqi_15"], format_bahan()
+        cek("@spasi: 1", dengan("@format: baku\n@spasi: 1\n"))
+        assert format_bahan() == {**profil["baku"], "spasi": 1}, format_bahan()
+        cek("profil tanpa kunci timpa", dengan("@format: baku\n"))
+        assert format_bahan() == profil["baku"], format_bahan()
         cek("@catatan_kaki nilai salah", dengan("@format: tatbiqi\n@catatan_kaki: bersambng\n"), True,
             "@catatan_kaki: «bersambng» tidak dikenal (yang ada: bersambung, ulang)")
         cek("@spasi nilai salah", dengan("@format: tatbiqi\n@spasi: 1,5\n"), True, "@spasi: «1,5» tidak dikenal (yang ada: 1, 1.5)")
@@ -517,17 +514,6 @@ def utama():
         assert urut == ["ʿAbd al-Raḥmān Badawī", "Natural Earth", "puppeteer", "pyarud", "Qutrub", "al-Ṯurayyā"], urut
         hasil.append("standar أبو سليمان: الخاتمة, المقدمة رسالة, urutan pustaka muallif, judul pendek, dan Latin")
 
-        # nomor catatan kaki sesudah kurung penutup lafaz matan: «(…بالوضع)(١)», bukan «(…بالوضع(١))», di kotak #T متن
-        # dan di {MT:…}; catatan kaki di tengah lafaz tetap di dalam kurung
-        matn = dasar.replace("#K الخاتمة\n", "#T متن | الكلام هو اللفظ المركب[^أي من كلمتين فأكثر.] المفيد بالوضع"
-                             "[^أي بالقصد.]\nقوله: {MT:المفيد}[^أي ما أفاد فائدة تامة.] شرحه ظاهر.\n#K الخاتمة\n", 1)
-        cek("nomor catatan kaki matan sesudah kurung", matn)
-        blok = json.loads(bahan(f).read_text(encoding="utf8"))["blok"]
-        cetak = lambda b: "".join(r.get("t", "") if "fn" not in r else "^" for r in b["runs"])
-        assert cetak(next(b for b in blok if b.get("kotak"))) == "(الكلام هو اللفظ المركب^ المفيد بالوضع)^", blok
-        assert "قوله: (المفيد)^ شرحه" in cetak(next(b for b in blok if cetak(b).startswith("قوله"))), blok
-        hasil.append("nomor catatan kaki matan sesudah kurung")
-
         # `tahap`: keadaan dibaca ulang dari barang aslinya. Yang diam-diam menyesatkan: PDF lama dilaporkan TERKINI sesudah
         # naskah diubah, folder .rakit-* tanpa penanda disuruh/dibiarkan dibuang, atau rakit yang jalan tidak terlihat.
         ikhlas = akar / "bahts" / "ahmad" / "ikhlas"
@@ -699,43 +685,23 @@ def utama():
         assert r.returncode != 0 and 'ambil "naskah uji"' in r.stdout, r.stdout + r.stderr
         hasil.append("sampul kapital + logo berwarna, malahiq akhir tanpa #R, JPEG 0xFF, saran ambil berspasi")
 
-        # Regresi inti cek: crash @judul_sampul //, {H2:} di catatan kaki, @kepala_letak/@model kosong, Waqfeya di luar fn,
-        # _angka_cetak per sel #J + kotak/jaanib/daftar, pemisah+@halaman_baru: B, الباب -> وفيه فصلان, spasi #H sesudah #R,
-        # spasi taraf {H:}, #Q tanpa kutipan matan, @tanpa anzhur, #U berpetik ", @judul_kanan B,M, @rujukan_ulang tanpa spasi koma
-        cek("sampul kop + @judul_sampul // tanpa Traceback", "@sampul: kop\n@judul_sampul: //\n" + dasar, True, "@judul_sampul")
+        # Regresi inti cek: crash @judul_sampul //, {H2:} di catatan kaki, @kepala_letak salah ketik,
+        # _angka_cetak per sel #J + kotak/daftar, spasi #H sesudah #R, spasi taraf {H:}, @tanpa anzhur, @judul_kanan B,M
+        cek("sampul mahad + @judul_sampul // tanpa Traceback", "@sampul: mahad\n@judul_sampul: //\n" + dasar, True, "@judul_sampul")
         cek("{H2:} di catatan kaki ditolak",
             dasar.replace("#K الخاتمة", "{H:الأعمال|عمر|amal}نص[^انظر {H2:amal}.].\n#K الخاتمة"), True, "tidak boleh di dalam catatan kaki")
         cek("@kepala_letak salah ketik ditolak", "@kepala_letak: semuaa\n" + dasar, True, "@kepala_letak")
-        cek("@model kosong ditolak", "@model:\n" + dasar, True, "@model:")
-        cek("@judul_fasl pemisah + @halaman_baru B tanpa tercetak sendirian",
-            "@judul_fasl: pemisah\n@halaman_baru: B\n" + dasar.replace("#K المقدمة", "#F الفصل الأول: التمهيد\n#B المبحث الأول\nفقرة.\n#B المبحث الثاني\nفقرة.\n#K المقدمة"),
-            False, "GAGAL: 0")
-        out_pem = cek("cek tanpa perhatian tercetak sendirian",
-                      "@judul_fasl: pemisah\n@halaman_baru: B\n" + dasar.replace("#K المقدمة", "#F الباب الأول: التمهيد\n#B تمهيد\nفقرة.\n#B الثاني\nفقرة.\n#K المقدمة"))
-        assert "tercetak sendirian" not in out_pem, out_pem
-        bahan_p = json.loads((akar / "mesin" / "_tmp" / next(p.name for p in (akar / "mesin" / "_tmp").glob("*.json") if p.stat().st_mtime == max(q.stat().st_mtime for q in (akar / "mesin" / "_tmp").glob("*.json")))).read_text(encoding="utf8"))
-        assert any(v["pengantar"] == "وفيه فصلان:" for v in bahan_p["cetak"]["pemisah"].values()), bahan_p["cetak"]["pemisah"]
-        cek("@judul_fasl pemisah dengan sub-judul #B الباب tidak crash KeyError",
-            "@judul_fasl: pemisah\n" + dasar.replace("#K المقدمة", "#F القسم الأول: الدراسة\n#B الباب الأول: التمهيد\nفقرة.\n#B الباب الثاني: التطبيق\nفقرة.\n#K المقدمة"),
-            False, "GAGAL: 0")
-        bahan_bab = json.loads((akar / "mesin" / "_tmp" / max((akar / "mesin" / "_tmp").glob("*.json"), key=lambda p: p.stat().st_mtime).name).read_text(encoding="utf8"))
-        assert any(v["pengantar"] == "وفيه بابان:" for v in bahan_bab["cetak"]["pemisah"].values()), bahan_bab["cetak"]["pemisah"]
         cek("baris #H berspasi sesudah #R ditolak", dasar + "  #H\n", True, "sesudah #R")
-        cek("#Q tanpa kutipan di matan (petik hanya di fn) ditolak",
-            dasar.replace("#K الخاتمة", '#Q 123 [^قال: "نص طويل" <<luar>>]\n#K الخاتمة'), True, "#Q hanya berisi kutipan")
         cek("@tanpa salah ketik menyebut anzhur", "@tanpa: anzhurr\n" + dasar, True, "anzhur")
-        cek("#U berpetik ganda ditolak", dasar.replace("#K الخاتمة", '#U https://example.com/"a | موقع\n#K الخاتمة'), True, "#U")
         cek("@judul_kanan B,M dan M, B diterima", "@judul_kanan: M, B\n" + dasar)
-        cek("spasi taraf {H:} dan _angka_cetak per sel #J/kotak/jaanib/daftar",
-            "@angka: hindi\n@rujukan_ulang: halaman\n"
+        cek("spasi taraf {H:} dan _angka_cetak per sel #J/kotak/daftar",
+            "@angka: hindi\n"
             + dasar.replace("#K المقدمة", "#K المقدمة ﵀")
                    .replace("#K الخاتمة",
                             "#J الراجحي | ROE | 24\n"
                             "#T فائدة | القاعدة 1 ﵀ | نص.\n"
-                            "{SJ:قاعدة 1}فقرة.\n"
                             "#- raqm IFRS 9\n"
                             "{H: الأعمال بالنيات | عمر |amal}«إنما الأعمال بالنيات»[^ابن القيم، مدارج السالكين، ط1، (بيروت: دار، 1420)، 1/5. <<luar>>].\n"
-                            "نص[^ابن القيم،مدارج السالكين، 1/6. <<luar>>].\n"
                             "#K الخاتمة"))
         bahan_a = json.loads((akar / "mesin" / "_tmp" / max((akar / "mesin" / "_tmp").glob("*.json"), key=lambda p: p.stat().st_mtime).name).read_text(encoding="utf8"))
         j_blk = next(b for b in bahan_a["blok"] if b["k"] == "J")
@@ -744,14 +710,10 @@ def utama():
         assert "﵀" not in k_blk["judul"] and "رحمه الله" in k_blk["judul"], k_blk["judul"]
         t_blk = next(b for b in bahan_a["blok"] if b.get("kotak"))
         assert t_blk["kotak"]["judul"] == "القاعدة ١ رحمه الله", t_blk["kotak"]
-        sj_blk = next(b for b in bahan_a["blok"] if b.get("jaanib"))
-        assert sj_blk["jaanib"] == "قاعدة ١", sj_blk["jaanib"]
         d_blk = next(b for b in bahan_a["blok"] if b.get("daftar"))
         assert d_blk["runs"][0]["t"] == "\t١-\t", d_blk["runs"]
         assert bahan_a["hadits"][0]["t"] == "الأعمال بالنيات" and bahan_a["hadits"][0]["r"] == "عمر", bahan_a["hadits"]
-        assert any("rujuk" in c for c in bahan_a["catatan"][-2:]), bahan_a["catatan"][-2:]
-        assert "rujuk" in bahan_a["catatan"][-1], bahan_a["catatan"][-1]
-        hasil.append("regresi inti cek (14 kasus)")
+        hasil.append("regresi inti cek")
         print(f"uji struktur: {len(hasil)} skenario sesuai, termasuk beban 2000 nukilan/4000 catatan kaki dan 500 data salah ketik")
 
 

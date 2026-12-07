@@ -184,7 +184,6 @@ def cek_sinkron_hoplite(akar=AKAR):
 
 def cek_sinkron_produk_dan_tabel(folder_mesin=MESIN):
     rakit_ps1 = (folder_mesin / "rakit.ps1").read_text(encoding="utf-8-sig")
-    olah_py = (folder_mesin / "olah.py").read_text(encoding="utf-8")
     for kunci in (produk.HALAMAN, produk.KHULASAH, *produk.HITUNGAN):
         assert f"{kunci}=" in rakit_ps1 or f"{kunci}(" in rakit_ps1, (
             f"Kunci laporan `{kunci}` dari produk.py tidak ditulis di mesin/rakit.ps1 (salinan terpaksa harus sejalan)."
@@ -192,16 +191,10 @@ def cek_sinkron_produk_dan_tabel(folder_mesin=MESIN):
     assert '"$Out.docx"' in rakit_ps1 and '"$Out.pdf"' in rakit_ps1, (
         "Akhiran hasil `.docx`/`.pdf` di produk.py harus sejalan dengan mesin/rakit.ps1 (`\"$Out.docx\"` dan `\"$Out.pdf\"`)."
     )
-    assert "[Math]::Ceiling(($uMatan + $uCatatan) / 2)" in rakit_ps1, (
-        "Rumus `$uTabel` di mesin/rakit.ps1 berubah; samakan dengan `olah._render_rumus` dan perbarui penjaga ini."
-    )
-    assert 'math.ceil((fmt["matan"] + fmt["catatan"]) / 2)' in olah_py, (
-        "Rumus ukuran huruf sel `#J` di `olah._render_rumus` berubah; samakan dengan `$uTabel` di mesin/rakit.ps1."
-    )
 
 
 def _olah_tanpa_deklarasi_gaya(olah_src):
-    """Kembalikan isi `mesin/olah.py` tanpa blok deklarasi `GAYA`, `TANDA_NASKAH`, dan `MODEL` agar cek penanganan
+    """Kembalikan isi `mesin/olah.py` tanpa blok deklarasi `GAYA` agar cek penanganan
     nilai `GAYA` tidak lolos tautologis hanya dari deklarasinya sendiri."""
     baris = olah_src.splitlines(keepends=True)
     pohon = ast.parse(olah_src)
@@ -209,7 +202,7 @@ def _olah_tanpa_deklarasi_gaya(olah_src):
     for simpul in pohon.body:
         if isinstance(simpul, ast.Assign):
             nama = [t.id for t in simpul.targets if isinstance(t, ast.Name)]
-            if any(n in ("GAYA", "TANDA_NASKAH", "MODEL") for n in nama):
+            if any(n == "GAYA" for n in nama):
                 lewati.update(range(simpul.lineno, simpul.end_lineno + 1))
     return "".join(b for i, b in enumerate(baris, 1) if i not in lewati)
 

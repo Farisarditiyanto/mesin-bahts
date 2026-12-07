@@ -1,10 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Bentuk فهرس pilihan dan فهرس tambahan lewat `rakit` dan Word asli, dibaca dari .docx hasilnya:
+"""Bentuk فهرس pilihan lewat `rakit` dan Word asli, dibaca dari .docx hasilnya:
 bawaan `@fihris_ayat: terbuka` dan `@fihris_hadits: terbuka` (tanpa garis tegak; hadits berkolom الراوي),
-`@fihris_alam: nomor` (kolom م), dan `@maudhuat: titik`; `@fihris_ayat: baris_surah` (baris surat selebar tabel) dan
-`tabel` (bergaris penuh), `@fihris_hadits: titik` dan `huruf` (tanpa tabel, kelompok «حرف …»), `@fihris_alam: tabel`
-(tanpa kolom م), `@maudhuat: tabel`, atsar {AT:} di فهرس الآثار sendiri,
-{B:}/{QB:}/{G:} bertitik-titik, dan {V:} di فهرس الأشعار urut حرف الروي. Tiap nomor halaman terisi (bukan «٠٠»).
+dan `@maudhuat: titik`; `@fihris_ayat: baris_surah` (baris surat selebar tabel) dan
+`tabel` (bergaris penuh), `@fihris_hadits: titik` dan `huruf` (tanpa tabel, kelompok «حرف …»),
+`@maudhuat: tabel`. Tiap nomor halaman terisi (bukan «٠٠»).
 Runner tanpa Word melaporkan lewati. Semua bahan di TEMP."""
 import re, sys, tempfile, zipfile
 from pathlib import Path
@@ -16,13 +15,8 @@ ISI = ("#K المقدمة\n"
        "قال الله تعالى: {Q:2:286:1-6}[^سورة البقرة، آية: ٢٨٦.]، وقال: {Q:39:53:1-6}[^سورة الزمر، آية: ٥٣.].\n"
        "وفي الحديث {H:إن الله يبسط يده بالليل|أبو موسى الأشعري|basth}بيان سعة الرحمة.\n"
        "وفي معناه {H:لولا أنكم تذنبون|أبو أيوب الأنصاري|lawla}ما يدل على فضل الاستغفار.\n"
-       "ومن الآثار {AT:التوبة النصوح أن يتوب ثم لا يعود|عمر بن الخطاب|nasuh}وهو تفسير لها، وذكره {N:ابن كثير}ابن كثير.\n"
-       "ونزلوا {B:مصر}مصر، وذكر {QB:اليهود}اليهود، و{G:الإصر}الإصر هو العهد الثقيل.\n"
-       "#V ولما قسا قلبي وضاقت مذاهبي ... جعلت الرجا مني لعفوك سُلَّمَا{V:الشافعي}\n"
-       "#V قفا نبك من ذكرى حبيب ومنزل ... بسقط اللوى بين الدخول فحوملِ{V:امرؤ القيس}\n"
        "#K الخاتمة\nهذا آخر البحث.\n")
-JUDUL = ("فهرس الآيات", "فهرس الأحاديث", "فهرس أطراف", "فهرس الآثار", "فهرس الأعلام", "فهرس الأماكن", "فهرس القبائل",
-         "فهرس الغريب", "فهرس الأشعار", "فهرس الموضوعات")
+JUDUL = ("فهرس الآيات", "فهرس الأحاديث", "فهرس أطراف", "فهرس الموضوعات")
 
 
 def teks(p):
@@ -77,51 +71,39 @@ def utama():
     with tempfile.TemporaryDirectory(prefix="bahts-fihris-word-") as t:
         akar = Path(t)
         salin_mesin(akar)
-        b = rakit(akar, "satu", "@fihris_ayat: baris_surah\n@fihris_hadits: titik\n@fihris_alam: nomor\n")
+        b = rakit(akar, "satu", "@fihris_ayat: baris_surah\n@fihris_hadits: titik\n")
         ay = b["فهرس الآيات"]
         assert ay.count('w:gridSpan w:val="3"') == 2 and "٢- سورة البقرة" in teks(ay) and "٣٩- سورة الزمر" in teks(ay), \
             "@fihris_ayat: baris_surah: baris surat tidak selebar tabel"
         print("lolos @fihris_ayat: baris_surah: tiap surat satu baris penuh di dalam tabel")
         hd = titik(b["فهرس أطراف"], "@fihris_hadits: titik")
-        assert len(hd) == 2 and "الأشعري" not in "".join(hd) and "التوبة النصوح" not in "".join(hd), hd
-        at = titik(b["فهرس الآثار"], "فهرس الآثار")
-        assert len(at) == 1 and "(عمر بن الخطاب)" in at[0], at
-        print("lolos @fihris_hadits: titik dan فهرس الآثار terpisah (القائل dalam kurung)")
-        al = b["فهرس الأعلام"]
-        assert "<w:tbl>" in al and teks(paragraf(al)[0]).strip() == "م", "@fihris_alam: nomor tanpa kolom م"
-        for j in ("فهرس الأماكن", "فهرس القبائل", "فهرس الغريب"):
-            assert len(titik(b[j], j)) == 1
-        sy = [teks(p) for p in paragraf(b["فهرس الأشعار"])]
-        assert "صدر البيت" in sy and sy.index("فحوملِ") < sy.index("سُلَّمَا"), f"فهرس الأشعار tidak urut حرف الروي: {sy}"
-        print("lolos @fihris_alam: nomor, فهرس الأماكن/القبائل/الغريب bertitik, فهرس الأشعار urut حرف الروي")
+        assert len(hd) == 2 and "الأشعري" not in "".join(hd), hd
+        print("lolos @fihris_hadits: titik")
         b = rakit(akar, "dua", "")   # bawaan
         for j in ("فهرس الآيات", "فهرس الأحاديث"):
             assert "<w:tbl>" in b[j] and set(garis(b[j])) == {"top", "bottom"}, f"{j} bawaan (terbuka) bergaris {garis(b[j])}"
         kolom = [teks(p).strip() for p in paragraf(b["فهرس الأحاديث"])[:3]]
-        assert kolom == ["طرف الحديث", "الراوي", "الصفحة"], f"kolom فهرس الأحاديث terbuka: {kolom}"
-        al = b["فهرس الأعلام"]
-        assert "<w:tbl>" in al and teks(paragraf(al)[0]).strip() == "م", "@fihris_alam bawaan (nomor) tanpa kolom م"
+        assert kolom == ["طرف الحديث أو الأثر", "الراوي", "الصفحة"], f"kolom فهرس الأحاديث terbuka: {kolom}"
         titik(b["فهرس الموضوعات"], "@maudhuat bawaan (titik)")
         assert not ABU.search(b["فهرس الآيات"]) and not ABU.search(b["فهرس الأحاديث"]), "tabel terbuka berlatar abu-abu"
         # judul المصادر dan tiap فهرس berjarak ±14 pt (280 twip) dari tabel/daftar di bawahnya
-        for j in ("فهرس الآيات", "فهرس الأحاديث", "فهرس الأعلام", "فهرس الموضوعات"):
+        for j in ("فهرس الآيات", "فهرس الأحاديث", "فهرس الموضوعات"):
             judul = re.search(r"<w:p[ >](?:(?!</w:p>).)*?" + j, b["_xml"], re.S)[0]
             after = re.search(r'w:after="(\d+)"', judul)
             assert after and int(after[1]) >= 280, f"judul {j} menempel ke isinya: {after}"
-        print("lolos bawaan: فهرس الآيات/الأحاديث terbuka (garis mendatar saja), فهرس الأعلام bernomor, الموضوعات bertitik; "
+        print("lolos bawaan: فهرس الآيات/الأحاديث terbuka (garis mendatar saja), الموضوعات bertitik; "
               "judul فهرس berjarak 14 pt")
-        b = rakit(akar, "tiga", "@fihris_ayat: tabel\n@fihris_hadits: huruf\n@fihris_alam: tabel\n@maudhuat: tabel\n")
+        b = rakit(akar, "tiga", "@fihris_ayat: tabel\n@fihris_hadits: huruf\n@maudhuat: tabel\n")
         assert {"insideV", "insideH"} <= set(garis(b["فهرس الآيات"])), "@fihris_ayat: tabel tidak bergaris penuh"
-        assert teks(paragraf(b["فهرس الأعلام"])[0]).strip() != "م", "@fihris_alam: tabel masih berkolom م"
         assert "<w:tbl>" in b["فهرس الموضوعات"], "@maudhuat: tabel tanpa tabel"
-        # tabel bergaris penuh: kepala abu-abu muda seperti @fihris_alam: nomor; tabel terbuka tanpa latar
-        for j in ("فهرس الآيات", "فهرس الأعلام", "فهرس الأشعار", "فهرس الموضوعات"):
+        # tabel bergaris penuh: kepala abu-abu muda; tabel terbuka tanpa latar
+        for j in ("فهرس الآيات", "فهرس الموضوعات"):
             assert ABU.search(b[j]), f"{j} bergaris penuh tanpa kepala abu-abu"
         hd = b["فهرس الأحاديث"]
         isi = [teks(p).strip() for p in paragraf(hd)]
         assert "حرف الهمزة" in isi and "حرف اللام" in isi, isi
         assert any("(أبو موسى الأشعري)" in s for s in titik(hd, "@fihris_hadits: huruf")), isi
-        print("lolos bentuk lama: @fihris_ayat/@fihris_alam/@maudhuat: tabel dan @fihris_hadits: huruf (حرف الهمزة …, "
+        print("lolos bentuk lama: @fihris_ayat/@maudhuat: tabel dan @fihris_hadits: huruf (حرف الهمزة …, "
               "الراوي dalam kurung)")
 
 
