@@ -6,11 +6,13 @@ Rincian rilis lama yang diringkas ada di [rilis GitHub](https://github.com/Faris
 
 ## Belum dirilis
 
-- Pemangkasan besar mesin (fokus penuh ke inti luring `cek` + `rakit` Word/PDF):
-  - Hapus perender sisipan `#D` (`mesin/sisipan/`, `diagram`, `proses.py`) dan parser rumus LaTeX→OMML (`#E`/`{E:}`, `mesin/rumus.py`); diagram/grafik/rumus dibuat jadi PNG di luar lalu dipasang lewat `#G`.
-  - Hapus klien daring yang sudah digantikan connector MCP dan alat riset luar (`dirasat`/`dirasat-pdf`/`dirasat-cek`, `waqfeya`, `temukan`, `scan`, `edisi`, `hadits`, `tafsir`, `takhrij`, `rawi`, `akar`), serta pencarian CLI Shamela lokal (`katalog`, `cari`, `teks`, `bab`, `cek --jejak`). Pembaca kitab lokal (`ambil`, `kitab`, `kartu`, `halaman`) dan seluruh gerbang verifikasi kutipan/ayat/hadits/PDF `cek` tetap utuh 100% luring.
-  - Hapus fitur tahqiq/niche (`#N`, `{F:}`, `{W:}`, `{SJ:}`, `{MT:}`, `#U`/`{U:}`, `#P`, `#Z`, `#Q`, `#T متن`, `@rujukan_ulang`, فهرس tambahan `{N:}`/`{M:}`/`{AT:}`/`{B:}`/`{QB:}`/`{G:}`/`{V:}`) dan variasi layout/profil 0-usage (`@model`, `@ihda`, `@ayat_pembuka`, `@tamma`, `pemisah.ps1`, `hias_kitab.png`, `@sampul: kop/tanpa_kop/jakarta`, `@kepala: bagian_hias/bintang/bergantian/kaki`, 5 profil `@format` tak terpakai; sisa 6 profil aktif dengan bawaan `imam_ayat16`).
-  - Hapus pembungkus alur kerja `tahap`, `peta`, `ubah`, dan gabungkan README ke satu `README.md` + `dok/tanda.md`.
+## 15.0.0 — 2026-12-07
+
+- Pemangkasan besar mesin (−45% kode murni, dari 127 ke 67 berkas kode; fokus penuh ke inti luring `cek` + `rakit` Word/PDF; naskah lama yang memakai fitur yang dihapus tetap bisa dirakit dengan rilis `v14.3.0`):
+  - **Hapus `#D` & rumus `#E`:** perender sisipan `#D` (`mesin/sisipan/`, `diagram`, `proses.py`, paket `libqutrub`/`pyarud`) dan parser LaTeX→OMML (`#E`/`{E:}`, `mesin/rumus.py`) dihapus; diagram, grafik, dan rumus dibuat jadi PNG di luar mesin lalu dimasukkan lewat `#G`.
+  - **Hapus klien daring & pencarian CLI lokal:** `dirasat`/`dirasat-pdf`/`dirasat-cek`, `waqfeya`, `temukan`, `scan`, `edisi`, `hadits`, `tafsir`, `takhrij`, `rawi`, `akar`, serta pencarian Shamela CLI (`katalog`, `cari`, `teks`, `bab`, `cek --jejak`) dihapus karena digantikan connector MCP di `.mcp.json` dan pembaca PDF luar (`<<luar|berkas.pdf|hal>>`). Pembaca kitab lokal (`ambil`, `kitab`, `kartu`, `halaman`) dan seluruh gerbang verifikasi kutipan/ayat/hadits/PDF `cek` tetap utuh 100% luring.
+  - **Hapus fitur tahqiq/niche & variasi layout tak terpakai:** `#N`, `{F:}`, `{W:}`, `{SJ:}`, `{MT:}`, `#U`/`{U:}`, `#P`, `#Z`, `#Q`, `#T متن`, `@rujukan_ulang`, فهرس tambahan (`{N:}`/`{M:}`/`{AT:}`/`{B:}`/`{QB:}`/`{G:}`/`{V:}`), `@model`, `@ihda`, `@ayat_pembuka`, `@tamma`, `pemisah.ps1`, `hias_kitab.png`, `@sampul: kop/tanpa_kop/jakarta`, `@kepala: bagian_hias/bintang/bergantian/kaki`, dan 5 profil `@format` tak terpakai dihapus; tersisa 6 profil aktif di `mesin/format.json` (bawaan `imam_ayat16`).
+  - **Hapus pembungkus alur kerja & rapikan dokumentasi:** `tahap`, `peta`, `ubah`, `README.id.md`, `README.ar.md`, dan meta-tes besar dihapus; dokumentasi disatukan di `README.md`, `AGENTS.md`, `dok/tanda.md`, dan penjaga dasar `.github/uji_dasar.py`.
 
 ## 14.3.0 — 2026-12-05
 
