@@ -707,8 +707,6 @@ def utama():
             dasar.replace("#K الخاتمة", "{H:الأعمال|عمر|amal}نص[^انظر {H2:amal}.].\n#K الخاتمة"), True, "tidak boleh di dalam catatan kaki")
         cek("@kepala_letak salah ketik ditolak", "@kepala_letak: semuaa\n" + dasar, True, "@kepala_letak")
         cek("@model kosong ditolak", "@model:\n" + dasar, True, "@model:")
-        cek("bukti Waqfeya di luar catatan kaki ditolak",
-            dasar.replace("#K الخاتمة", "قال ابن تيمية <<w12345678|1|5>>.\n#K الخاتمة"), True, "hanya boleh di dalam catatan kaki")
         cek("@judul_fasl pemisah + @halaman_baru B tanpa tercetak sendirian",
             "@judul_fasl: pemisah\n@halaman_baru: B\n" + dasar.replace("#K المقدمة", "#F الفصل الأول: التمهيد\n#B المبحث الأول\nفقرة.\n#B المبحث الثاني\nفقرة.\n#K المقدمة"),
             False, "GAGAL: 0")

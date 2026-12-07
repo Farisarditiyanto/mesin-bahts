@@ -5,7 +5,7 @@ melahirkan bug itu (bukan satu kasus harfiah), lalu memeriksa aturan yang dipuli
 dan pemakai); penghitung faraid, perakit HTML sisipan, dan pembaca katalog Waqfeya dipanggil langsung seperti di
 `uji_mawarith`, karena `cek` hanya meneruskannya ke Chrome. `pustaka` dijalankan sebagai proses: kartu kitabnya
 diingat dalam proses. Benih tetap (derandomize) dan tanpa basis data contoh, jadi hasilnya sama di tiap komputer."""
-import csv, html.parser, io, json, re, sys, tempfile, unicodedata, unittest
+import json, re, sys, tempfile, unicodedata, unittest
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
@@ -23,8 +23,6 @@ AKAR = Path(_SEMENTARA.name)
 salin_mesin(AKAR, ("_meta", "11223"), huruf=False)
 sys.path.insert(0, str(AKAR / "mesin"))
 import olah  # dari salinan: bahan yang ditulis `cek` di salinan ini
-import waqfeya
-from sisipan import hajb, isnad, mawarith
 
 FOLDER = AKAR / "u"
 FOLDER.mkdir()
@@ -304,138 +302,6 @@ class AlamatQR(unittest.TestCase):
         qr = next(i for i, r in enumerate(runs) if "qr" in r)
         self.assertEqual(teks_runs(runs[:qr]).rstrip().rsplit(" ", 1)[-1], alamat + tanda)
         self.assertFalse(teks_runs(runs[qr + 1:]).lstrip().startswith(tuple(tanda)))
-
-
-class Tabel(html.parser.HTMLParser):
-    """Sel <th>/<td> tabel HTML pertama: [[teks sel]] per baris."""
-
-    def __init__(self, teks):
-        super().__init__()
-        self.baris, self.sel, self.selesai = [], None, False
-        self.feed(teks)
-
-    def handle_starttag(self, tag, attrs):
-        if self.selesai:
-            return
-        if tag == "tr":
-            self.baris.append([])
-        elif tag in ("td", "th"):
-            self.sel = ""
-
-    def handle_endtag(self, tag):
-        if tag in ("td", "th") and self.sel is not None and not self.selesai:
-            self.baris[-1].append(self.sel.strip())
-            self.sel = None
-        elif tag == "table":
-            self.selesai = True
-
-    def handle_data(self, data):
-        if self.sel is not None:
-            self.sel += data
-
-
-class Mawarith(unittest.TestCase):
-    """be19fdc: tabel #D مواريث selalu memuat kolom سهام الواحد walau kosong di tiap baris («—»)."""
-
-    @given(st.dictionaries(st.sampled_from(sorted(mawarith.WARATHA)), st.integers(1, 3), min_size=1, max_size=5),
-           st.one_of(st.none(), st.integers(1, 10 ** 6)))
-    def test_tabel_tanpa_kolom_kosong(self, waris, tirkah):
-        waris = {k: min(n, mawarith.WARATHA[k][2] or n) for k, n in waris.items()}
-        assume(not {"زوج", "زوجة"} <= set(waris))
-        try:
-            hasil = mawarith.hitung(waris)
-        except mawarith.BelumDidukung:
-            assume(False)
-        tabel = Tabel(mawarith.html({"hasil": hasil, "tirkah": tirkah and mawarith.F(tirkah)}, str)).baris
-        lebar = len(tabel[0])
-        self.assertTrue(all(len(b) == lebar for b in tabel), tabel)
-        for j in range(1, lebar):
-            self.assertTrue(any(b[j] not in ("—", "") for b in tabel[1:]), (tabel[0][j], tabel))
-
-
-class Hajb(unittest.TestCase):
-    """be19fdc: pohon «حاجب: البنتان» memuat juga yang sudah terhalang oleh seorang بنت (ولد الأم). Aturannya: bentuk ganda
-    hanya memuat yang terhalang karena bilangannya, yang cukup terhalang seorang ada di cabang bentuk tunggalnya;
-    penghitung faraid (`hitung`, diuji `uji_mawarith`) jadi rujukannya."""
-
-    @staticmethod
-    def halang(k, jumlah):
-        """Waris yang dihalangi `jumlah` orang k menurut penghitung faraid (masalah yang hanya berisi mereka)."""
-        hasil = set()
-        for y in mawarith.WARATHA:
-            if y == k or {k, y} == {"زوج", "زوجة"}:
-                continue
-            try:
-                if next(b for b in mawarith.hitung({k: jumlah, y: 1}).baris if b.kunci == y).hajib == k:
-                    hasil.add(y)
-            except mawarith.BelumDidukung:
-                pass
-        return hasil
-
-    @given(st.lists(st.sampled_from(sorted(mawarith.GANDA) + sorted(mawarith.WARATHA)), min_size=1, max_size=4, unique=True))
-    def test_bentuk_ganda_tanpa_yang_terhalang_seorang(self, nama):
-        try:
-            d = hajb.urai(1, [(2, "حاجب", "، ".join(nama))])
-        except hajb.Salah:
-            assume(False)
-        cabang = {}  # waris penghalang -> [(jumlah, {yang terhalang})]
-        for teks, terhalang, _ in d["pohon"]:
-            k = mawarith.nama_waris(1, teks)
-            k, jumlah = k if isinstance(k, tuple) else (k, 1)
-            cabang.setdefault(k, []).append((jumlah, {y for y, _ in terhalang}))
-        for k, isi in cabang.items():
-            semua = [y for _, ys in isi for y in ys]
-            self.assertEqual(len(semua), len(set(semua)), (k, isi))  # tiap waris di satu cabang saja
-            self.assertEqual(set(semua), self.halang(k, max(j for j, _ in isi)), (k, isi))
-            for jumlah, ys in isi:
-                if jumlah > 1:
-                    self.assertFalse(ys & self.halang(k, 1), (k, isi))
-
-
-class Isnad(unittest.TestCase):
-    """56788e5: «ﷺ» di simpul pohon isnad: huruf tanpa ligatur itu (Linux) mencetak ruang kosong setinggi baris."""
-
-    nama = st.builds(lambda a, b, s: f"{a} بن {b}" + (" ﷺ" if s else ""), kata_arab, kata_arab, st.booleans())
-
-    @given(st.lists(st.lists(nama, min_size=1, max_size=4, unique=True), min_size=1, max_size=3),
-           st.sampled_from(["النبي ﷺ", "رسول الله ﷺ", "عمر بن الخطاب"]))
-    def test_simpul_tanpa_ligatur(self, jalur, ujung):
-        baris = [(i + 2, "طريق", " | ".join([*j, ujung])) for i, j in enumerate(jalur)]
-        try:
-            d = isnad.urai(1, baris)
-        except isnad.Salah:
-            assume(False)
-        self.assertNotIn("ﷺ", isnad.html(d, str))
-
-
-class KatalogWaqfeya(unittest.TestCase):
-    """4448380: katalog Waqfeya (TSV) yang barisnya bertanda petik, bertab, berpindah baris di dalam sel, atau berakhir CRLF
-    salah terbaca. Aturannya: tiap baris katalog terbaca utuh, sama di katalog lengkap dan ringkas."""
-
-    sel = st.text(st.characters(blacklist_categories=("Cs",), blacklist_characters="\x00\x85  \x1c\x1d\x1e\x0b\x0c"),
-                  max_size=12).map(str.strip)
-
-    @given(st.lists(st.tuples(sel, sel, sel, st.integers(1, 2), st.integers(0, 999)), min_size=1, max_size=6),
-           st.sampled_from(["\n", "\r\n"]))
-    def test_katalog_terbaca_utuh(self, buku, akhir):
-        tulis = io.StringIO()
-        w = csv.writer(tulis, delimiter="\t", lineterminator=akhir)
-        w.writerow(("title", "author", "category", "pages", "pdf_paths", "txt_paths"))
-        harap = {}
-        for i, (judul, pengarang, kategori, n, hal) in enumerate(buku):
-            pdf = [f"./k{i}/{j}.pdf" for j in range(n)]
-            w.writerow((judul, pengarang, kategori, hal, repr(pdf), repr([p[:-3] + "txt" for p in pdf])))
-            harap[f"k{i}"] = (judul, pengarang, kategori, hal, n)
-        waqfeya.KATALOG.parent.mkdir(parents=True, exist_ok=True)
-        waqfeya.KATALOG.write_bytes(tulis.getvalue().encode("utf8"))
-        waqfeya.katalog.cache_clear()
-        waqfeya.katalog_ringkas.cache_clear()
-        lengkap = {b["folder"]: (b["judul"], b["pengarang"], b["kategori"], b["halaman"], len(b["berkas"]))
-                   for b in waqfeya.katalog().values()}
-        ringkas = {b["folder"]: (b["judul"], b["pengarang"], b["kategori"], b["halaman"], b["jumlah_berkas"])
-                   for b in waqfeya.katalog_ringkas().values()}
-        self.assertEqual(lengkap, {"./" + k: v for k, v in harap.items()})
-        self.assertEqual(ringkas, lengkap)
 
 
 class DrafPustaka(unittest.TestCase):

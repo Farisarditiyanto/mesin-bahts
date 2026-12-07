@@ -8,9 +8,7 @@ import cocok
 import norma
 import shamela
 import sumber_pdf
-import waqfeya
-from cek_kutipan import bagian_kutipan
-from dasar import ELIPSIS, JUDUL_BAB, KUTIPAN_MIN, LUAR, WAQFEYA_BUKTI, perintah
+from dasar import ELIPSIS, JUDUL_BAB, KUTIPAN_MIN, LUAR
 from kitab_lokal import Bukti, akhir_rekaman, rekaman_urut
 from olah import periksa
 
@@ -62,26 +60,6 @@ def _penunjuk_pdf(folder, berkas, hal, kutipan):
     letak = ("sekitar kutipan" if status == "terbaca" else
              "kutipan TIDAK ditemukan di teks PDF, awal halaman" if kutipan else "awal halaman")
     return f"{berkas} [PDF hal {hal}{warn}; teks PDF, {letak}; cocokkan sendiri lafaz dan angkanya]: {teks}"
-
-
-def _penunjuk_waqfeya(w, n, hal, kutipan):
-    """Baris `bukti` untuk <<w…|berkas|hal>>: judul kitab Waqfeya, teks OCR di sekitar kutipan, dan scan yang harus
-    dibaca pemeriksa (OCR bukan bukti)."""
-    if not waqfeya.ada(w):
-        return f"kitab Waqfeya belum diunduh: {perintah('ambil ' + w)}"
-    try:
-        teks = waqfeya.cuplikan(w, int(n), hal, kutipan, SEKITAR)
-        bagian = bagian_kutipan(kutipan)
-        keadaan, rinci = waqfeya.periksa_kutipan(w, int(n), hal, bagian) if bagian else ("makna", None)
-    except (ValueError, IndexError, SystemExit) as e:
-        return f"bentuk/letak bukti rusak (lihat `cek`): {e}"
-    ocr = {"persis": "kutipan terbaca persis di OCR", "mirip": f"kutipan mirip {rinci}% di OCR",
-           "tidak": "kutipan TIDAK terbaca di OCR (salah huruf OCR, atau lafaz/halaman salah)",
-           "lain": "kutipan terbaca di halaman lain (lihat `cek`)", "makna": "nukilan makna"}.get(keadaan, keadaan)
-    nc = waqfeya.nomor_cetak(w, int(n), waqfeya.rentang(hal)[0])
-    ocr += f"; nomor cetak terbaca di OCR: {nc}" if nc is not None else "; nomor cetak tidak terbaca di OCR"
-    return (f"{waqfeya.data(w)['judul']} [Waqfeya, OCR; {ocr}]: {_ringkas(teks, 2 * SEKITAR)} || scan: "
-            f"{perintah(f'halaman {w} {n} {hal}')} (lafaz dan nomor halaman cetak dinilai dari scan)")
 
 
 def _penunjuk_bukti(b, kutipan):
@@ -187,9 +165,6 @@ def bukti(folder, dari=None, sampai=None):
                     print(f"{kepala} <<{b}>> {_penunjuk_pdf(folder, bag[1], bag[2], u['kutipan'])}")
                 else:
                     print(f"{kepala} <<{_ringkas(b, 80)}>>: bentuk bukti PDF rusak (lihat `cek`)")
-                continue
-            if m := WAQFEYA_BUKTI.fullmatch(b):
-                print(f"{kepala} <<{b}>> {_penunjuk_waqfeya(*m.groups(), u['kutipan'])}")
                 continue
             try:
                 bukti_ = Bukti.urai(b)

@@ -6,8 +6,7 @@ import typing
 
 import norma
 import shamela
-import waqfeya
-from dasar import ANGKA_LATIN, LUAR, RENTANG_MAKS, TAKHRIJ_AWAL, WAQFEYA_BUKTI, ekor, perintah
+from dasar import ANGKA_LATIN, LUAR, RENTANG_MAKS, TAKHRIJ_AWAL, ekor, perintah
 from kitab_lokal import bagian_kitab, kitab_meta, rekaman
 from laporan import ringkas_rentang
 
@@ -450,21 +449,16 @@ def skor_judul(bentuk, teks):
 
 
 def _kitab_bukti(kunci):
-    """(nama untuk pesan, bentuk judul, ciri pengarang) kitab bukti Shamela atau Waqfeya; None kalau belum diunduh
+    """(nama untuk pesan, bentuk judul, ciri pengarang) kitab bukti Shamela; None kalau belum diunduh
     (`cek` sudah GAGAL di buktinya). Bentuk judul dan ciri pengarang = hasil `kata_rujukan`."""
-    if kunci.isdecimal():
-        try:
-            m = shamela.info(int(kunci))
-        except (LookupError, OSError, ValueError, SystemExit):
-            return None
-        nama, bentuk = m["title_ar"], bentuk_judul(m)
-        pengarang = [x.strip() for x in (m.get("main_author_name_ar") or "").split("،")]
-    else:
-        if not WAQFEYA_BUKTI.fullmatch(f"{kunci}|1|1") or not waqfeya.ada(kunci):
-            return None
-        d = waqfeya.data(kunci)
-        nama, pengarang = d["judul"], [d.get("pengarang") or ""]
-        bentuk = [k for k in (kata_rujukan(waqfeya.pokok(d["judul"])), kata_rujukan(d["judul"])) if k]
+    if not kunci.isdecimal():
+        return None
+    try:
+        m = shamela.info(int(kunci))
+    except (LookupError, OSError, ValueError, SystemExit):
+        return None
+    nama, bentuk = m["title_ar"], bentuk_judul(m)
+    pengarang = [x.strip() for x in (m.get("main_author_name_ar") or "").split("،")]
     ciri = _nama(pengarang)
     return f"«{nama}» (<<{kunci}|…>>)", bentuk, ciri
 
@@ -566,23 +560,6 @@ def kitab_tanpa_pustaka(penunjuk, pustaka_baris, padanan=None):
         hasil.append(f"baris {kitab[kunci]['n']}: kitab {kitab[kunci]['nama']} dirujuk di catatan kaki tetapi tidak ada di "
                      "المصادر والمراجع (#R)" + (" (judulnya ada di #R, tetapi barisnya milik kitab lain berjudul sama)" if nn else "")
                      + ": tambahkan barisnya ke #R; draf dan data cetaknya: " + perintah("pustaka <folder>"))
-    return hasil
-
-
-def kitab_waqfeya(isi, kitab, *, cek_shamela=True):
-    """Perhatian catatan kaki yang buktinya memuat kitab Waqfeya (kitab = nomor «w…»-nya): judul kitab bukti yang tidak
-    disebut (seperti kitab_lain untuk bukti Shamela), dan judul yang ternyata ada di Shamela (bila bukan campuran)."""
-    hasil = []
-    for w in kitab:
-        if waqfeya.ada(w) and not waqfeya.judul_disebut(w, isi):
-            hasil.append(f"catatan kaki tidak menyebut judul kitab buktinya «{waqfeya.data(w)['judul']}» "
-                         f"(<<{w}|…>>): tulis judulnya, atau betulkan nomor kitab di bukti{ekor(isi)}")
-    if cek_shamela:
-        judul, persis, _ = judul_shamela(isi)
-        if persis:  # Waqfeya hanya untuk kitab yang tidak ada di Shamela: teks Shamela dicek `cek`, OCR tidak
-            hasil.append(f"«{judul}» ada di Shamela (nomor {'، '.join(map(str, persis))}): kalau edisinya sama, "
-                         f"ambil kitab Shamela itu lalu tulis <<sid|juz|hal>> (dicek `cek`); edisi Waqfeya sengaja "
-                         f"dipakai (mis. edisi yang diminta dosen) → «terima <kode> <alasan>»{ekor(isi)}")
     return hasil
 
 

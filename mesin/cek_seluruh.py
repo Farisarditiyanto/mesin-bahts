@@ -409,7 +409,7 @@ def periksa_dirasat(blok, catatan):
         isi_fn = " ".join(r.get("t", "") for c in fn for r in c["runs"])
         if not any(c["pdf"] for c in fn):
             kurang.append("hanya dari ringkasan («اطلعت على ملخصه»): sebut di laporan akhir" if "اطلعت على ملخص" in isi_fn else
-                          "PDF-nya belum dibaca: unduh lewat `dirasat-pdf` lalu rujuk <<luar|berkas.pdf|hal>>; PDF memang "
+                          "PDF-nya belum dibaca: simpan PDF di folder bahts lalu rujuk <<luar|berkas.pdf|hal>>; PDF memang "
                           "tidak bisa didapat → tulis «اطلعت على ملخصه» di catatan kakinya dan sebut di laporan akhir")
         if tahun_semua:  # tahun hijriah dibandingkan sebagai masehi (kira-kira; cukup untuk urutan)
             angka, akhiran = tahun_semua[-1]

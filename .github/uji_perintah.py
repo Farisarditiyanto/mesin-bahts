@@ -4,11 +4,9 @@
   («نستعينالحمد»), lalu agent menyalinnya ke naskah dan `cek` meloloskannya karena spasi dipadatkan (kitab 11223 ص3);
 - argumen atau bendera di luar bentuk perintah ditolak (kode keluar 1, tanpa hasil), bukan ditelan diam-diam:
   `katalog … --mazhab` tetap tersaring, `cari <id> … --kitab` tidak mencari di kitab pertama, `halaman … 8 9` tidak mengabaikan 9;
-- `cari`/`teks`/`bab` mencocokkan kata utuh; yang menyeberang batas kata hanya disebut jumlahnya;
-- `hadits` menandai riwayat yang kitabnya sudah diunduh dengan juz/halaman edisi lokal, hanya kalau matan layanan terbaca
-  di hadits itu; nomor yang di edisi lokal hadits lain disebut LAFAZ TIDAK COCOK (layanan alminasa ditiru).
+- `cari`/`teks`/`bab` mencocokkan kata utuh; yang menyeberang batas kata hanya disebut jumlahnya.
 Kitabnya kitab CI (baris `ambil` di tes.yml)."""
-import atexit, io, json, os, re, subprocess, sys, tempfile
+import atexit, json, os, re, subprocess, sys, tempfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -107,9 +105,6 @@ for a in (["cari", "1082", "العربان", "--potongan", "--potongan"],
     kode, out, err = jalankan(*a)
     if kode != 1 or "disebut lebih dari sekali" not in err:
         gagal.append(f"{' '.join(a)}: bendera kembar harus ditolak dengan pesan ganda; kode {kode}, galat {err[:120]!r}")
-kode, out, err = jalankan("cari", "w0123abcd", "الحمد", "--potongan")
-if kode != 1 or "Traceback" in err or "--potongan" not in err:
-    gagal.append(f"cari w… --potongan: harus ditolak dengan pesan jelas; kode {kode}, galat {err[:120]!r}")
 if os.name == "nt":
     kode, out, err = jalankan("periksa")
     baris_sm = [b for b in out.splitlines() if "Sakkal Majalla" in b]
@@ -138,51 +133,6 @@ if os.name == "nt":
     baris_sm = [b for b in out.splitlines() if "Sakkal Majalla" in b]
     if not baris_sm or not baris_sm[0].startswith("BELUM"):
         gagal.append(f"periksa: Sakkal Majalla tidak ada di daftar tiruan, harus BELUM; dapat {baris_sm!r}")
-
-# `hadits`: juz/halaman layanan bisa dari edisi lain (uji pakai: Ibn Majah 2192 «3/311» edisi Risalah, padahal edisi lokal
-# 1198 = 2/738; takhrij yang memercayainya tidak lolos `cek`). Riwayat yang kitabnya sudah diunduh diberi juz/halaman kepala
-# hadits «n -» di edisi lokal: Bukhari 1 = 1681 1/6, Muslim 1907 = 1727 3/1515, Bukhari 856 = 1/171 (rekamannya mulai
-# ص170: halaman penanda, bukan halaman rekaman). Kitab yang belum diunduh tidak ditandai. Juz/halaman lokal hanya kalau
-# matan layanan terbaca di hadits bernomor itu: nomor layanan bisa menunjuk hadits lain di edisi lokal (uji pakai: المستدرك
-# «606» المكنز = hadits ثوبان, padahal «606 -» edisi lokal 2266 1/276 hadits المغيرة; ثوبان = «602 -» 1/275). Di sini
-# ditiru dengan matan Bukhari 1 bernomor 2: harus ditunjuk «1 -» 1/6, bukan halaman «2 -».
-sys.path.insert(0, str(AKAR / "mesin"))
-import jaringan
-
-NIYYA = "إنما الأعمال بالنيات، وإنما لكل امرئ ما نوى"
-ASING = "هذا كلام لا يوجد في أي حديث من أحاديث هذا الكتاب أصلا"  # matan yang tidak ada di 1681
-riwayat = [("صحيح البخاري", 1, NIYYA), ("صحيح البخاري", 856, "وقال أحمد بن صالح بعد حديث يونس عن ابن شهاب وهو يثبت قول يونس"),
-           ("صحيح مسلم", 1907, "إنما الأعمال بالنية، وإنما لامرئ ما نوى"), ("مسند أحمد", 1, NIYYA),
-           ("صحيح البخاري", 999999, ASING), ("صحيح البخاري", 2, NIYYA), ("صحيح البخاري", 3, ASING),
-           ("صحيح البخاري", 888888, "قال: نعم")]
-jawaban = {"hits": {"total": {"value": len(riwayat)}, "hits": [
-    {"_id": str(i), "_source": {"book_name": k, "number": [n], "editions": [{"volume": 9, "page": 999, "edition": "طبعة أخرى"}],
-                                "matn": m}} for i, (k, n, m) in enumerate(riwayat)]}}
-with patch.object(jaringan, "buka", side_effect=lambda *a, **kw: io.BytesIO(json.dumps(jawaban).encode("utf8"))):
-    kode_h, keluar_h, _ = cli_dalam_proses(AKAR, "hadits", "إنما الأعمال بالنيات")
-    if kode_h:
-        gagal.append(f"hadits (layanan tiruan): keluar {kode_h}")
-blok = keluar_h.split("\n\n")
-lokal = lambda k, n: next((b for b in blok if b.startswith(f"{k}، رقم {n}،")), "")
-for k, n, harus in (("صحيح البخاري", 1, "edisi lokal 1681: 1/6"), ("صحيح البخاري", 856, "edisi lokal 1681: 1/171"),
-                    ("صحيح مسلم", 1907, "edisi lokal 1727: 3/1515"),
-                    ("صحيح البخاري", 999999, "«999999 -» tidak ketemu sebagai kepala hadits"),
-                    ("صحيح البخاري", 2, "edisi lokal 1681: 1/6 (kepala hadits «1 -», lafaz matannya cocok; «2 -» di sana "
-                                        "hadits lain (LAFAZ TIDAK COCOK"),
-                    ("صحيح البخاري", 888888, "matannya terlalu pendek untuk dicari"),
-                    ("صحيح البخاري", 3, "«3 -» di sana hadits lain (LAFAZ TIDAK COCOK: penomoran edisinya beda), dan "
-                                        "matannya tidak ketemu")):
-    if harus not in lokal(k, n):
-        gagal.append(f"hadits {k} {n}: tidak ada «{harus}»: {lokal(k, n)!r}")
-# halaman kepala «2 -»/«3 -» (hadits lain) tidak dicetak sebagai edisi lokal
-for n in (2, 3):
-    if re.search(r"edisi lokal 1681: [^(]*\(kepala hadits «" + str(n) + " -»", lokal("صحيح البخاري", n)):
-        gagal.append(f"hadits صحيح البخاري {n}: halaman hadits lain dicetak sebagai edisi lokal: {lokal('صحيح البخاري', n)!r}")
-# matan pendek terbaca di ratusan hadits: tidak boleh menunjuk halaman hadits mana pun
-if "edisi lokal 1681:" in lokal("صحيح البخاري", 888888):
-    gagal.append(f"hadits matan pendek: halaman hadits sembarang dicetak: {lokal('صحيح البخاري', 888888)!r}")
-if "SUDAH DIUNDUH" in lokal("مسند أحمد", 1) or "edisi lain" not in keluar_h:
-    gagal.append(f"hadits: kitab yang belum diunduh ditandai, atau peringatan edisi lain hilang: {keluar_h[-600:]!r}")
 
 # Penolakan bendera duplikat/tak-dikenal, `baru` perangkat Windows, `--fasl --fasl`, `kartu` putus, `sumber_tertimpa` khulasah
 uji_cli = AKAR / "uji-cli"

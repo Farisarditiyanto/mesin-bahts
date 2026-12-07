@@ -42,9 +42,8 @@ PUSTAKA = ("pyarrow", "pypdf", "fontTools", "rapidfuzz")  # nama modul; nama pem
 def siapkan():
     """Lengkapi yang tidak ikut repo: katalog kitab dan font mushaf. Aman diulang."""
     import hashlib
-    import huruf, jaringan, layanan, shamela
+    import huruf, jaringan, shamela
     shamela.siapkan()
-    layanan.siapkan()
     f = MESIN / FONT
     if not f.exists():
         for url in FONT_SUMBER:
@@ -77,7 +76,7 @@ def siapkan():
 def periksa():
     """Apa yang sudah siap di komputer ini, dan perintah untuk tiap yang belum. Tidak mengubah apa pun."""
     import importlib.util, sysconfig
-    import diagram, huruf, layanan, shamela
+    import huruf, shamela
     siap_cek, siap_rakit = True, True
 
     def baris(ok, apa, kalau_belum, untuk_cek=True, untuk_rakit=True):
@@ -98,18 +97,13 @@ def periksa():
     else:
         pip = f'"{sys.executable}" {pip}'
     baris(all(importlib.util.find_spec(m) for m in PUSTAKA), f"pustaka Python ({', '.join(PUSTAKA)})", pip)
-    baris(bool(importlib.util.find_spec("pymupdf")), "pustaka Python pymupdf (untuk gambar PNG scan Waqfeya di "
-          "`halaman w…` dan grid visual `pratinjau`; tanpa itu scan dibuka sebagai PDF)", pip, untuk_cek=False, untuk_rakit=False)
-    import sisipan  # pustaka yang dihitung sebagian jenis #D (tasrif, taqthi'): tanpa itu hanya jenis itu yang GAGAL
-    baris(all(importlib.util.find_spec(m) for m in sisipan.PUSTAKA), f"pustaka Python {', '.join(sisipan.PUSTAKA)} (hanya untuk "
-          f"#D {'، '.join(dict.fromkeys(sisipan.PUSTAKA.values()))})", pip, untuk_cek=False, untuk_rakit=False)
+    baris(bool(importlib.util.find_spec("pymupdf")), "pustaka Python pymupdf (untuk grid visual `pratinjau`)",
+          pip, untuk_cek=False, untuk_rakit=False)
     beda = versi_beda()
     baris(not beda, "versi pustaka Python sesuai patokan requirements.txt" + "".join(
           f"\n       {n}: terpasang {ada}, butuh {patok}" for n, (patok, ada) in beda.items()), pip,
           untuk_cek=False, untuk_rakit=False)
     baris((shamela.ROOT / shamela.KATALOG).exists(), "katalog kitab", perintah("siapkan"))
-    baris(layanan.siap(), "tabel layanan Shamela (hanya untuk `tafsir`, `takhrij`, `rawi`, `akar`)", perintah("siapkan"),
-          untuk_cek=False, untuk_rakit=False)
     baris(os.name == "nt", "Windows", "`rakit` hanya jalan di Windows; di sini mesin berhenti di `cek`", untuk_cek=False)
     if os.name == "nt":
         import winreg
@@ -130,9 +124,6 @@ def periksa():
             profil = [k for k, p in format_.items() if h in (p["huruf"], p.get("huruf_judul"))]
             baris(huruf.huruf_ada(h), f"huruf {h}" + ("" if h == wajib else f" (hanya untuk @format {', '.join(profil)})"),
                   huruf.HURUF_SARAN, untuk_cek=False, untuk_rakit=h == wajib)
-    baris(bool(diagram.npx() and diagram.browser()), "Node.js + Chrome/Edge (hanya untuk `diagram` dan sisipan #D: digambar jadi PNG)",
-          f"pasang {diagram.PASANG_NODE} dan {diagram.PASANG_BROWSER}; tanpa keduanya diagram tetap bisa dicetak dari PNG "
-          "yang dibuat di tempat lain, dan naskah ber-#D yang PNG-nya sudah ada di <folder>/.sisipan tetap lolos `cek`", untuk_cek=False, untuk_rakit=False)
     print(f"\nMenulis dan `cek`: {'SIAP' if siap_cek else 'BELUM'}.  `rakit` (Word + PDF): {'SIAP' if siap_rakit else 'BELUM'}.")
     print("WSL tidak diperlukan. Connector shamela: wajib; connector lain ikut dipasang lewat agent (dok/pemakai-baru.md langkah 4-5).")
     sys.exit(0 if siap_cek else 1)
@@ -281,10 +272,8 @@ def pola(teks):
 def ambil(nomor):
     """Unduh tiap kitab; satu yang gagal tidak membatalkan yang lain. Keluar dengan kode 1 kalau ada yang belum terunduh.
     Nama folder bahts = semua kitab yang dirujuk bukti naskahnya (yang sudah ada dilewati)."""
-    sid, bukan_folder, ww = [], [], []
+    sid, bukan_folder = [], []
     for x in nomor:
-        if wq(x):
-            ww.append(x); continue
         if not x.isdecimal():
             try:
                 f = folder_bahts(x)
@@ -293,13 +282,11 @@ def ambil(nomor):
                     print(f"{x}: {e.code}"); bukan_folder.append(x); continue
                 sid.append(x); continue  # shamela.ambil yang menjelaskan kenapa bukan nomor kitab
             import olah
-            dirujuk, dirujuk_w = olah.kitab_dirujuk(f)
-            print(f"{f.name}: {len(dirujuk) + len(dirujuk_w)} kitab dirujuk naskahnya")
-            sid += dirujuk; ww += dirujuk_w; continue
+            dirujuk = olah.kitab_dirujuk(f)
+            print(f"{f.name}: {len(dirujuk)} kitab dirujuk naskahnya")
+            sid += dirujuk; continue
         sid.append(x)
-    gagal = (bukan_folder
-             + (_mod("shamela").ambil(*dict.fromkeys(sid)) if sid else [])
-             + (_mod("waqfeya").ambil(*dict.fromkeys(ww)) if ww else []))
+    gagal = bukan_folder + (_mod("shamela").ambil(*dict.fromkeys(sid)) if sid else [])
     if gagal:
         sys.exit(f"Belum terunduh: {', '.join(gagal)} (lihat pesan di atas).")
 
@@ -317,14 +304,6 @@ POTONGAN = Bendera("--potongan", ganda="--potongan disebut lebih dari sekali")  
 JEJAK = Bendera("--jejak", ganda="--jejak disebut lebih dari sekali")
 FASL = Bendera("--fasl", "--fasl perlu nomor #F, mis. --fasl 2", lambda x: x.startswith("--"),
                "--fasl disebut lebih dari sekali; rentang ditulis --fasl 1-2")
-SARING = tuple(Bendera(n, f"{n} butuh nilai, mis. {n} {contoh}", lambda x: not x.strip(" ,،"),
-                       f"{n} disebut dua kali; nilai ganda ditulis dengan koma, mis. {n} {contoh},…")
-               for n, contoh in (("--mazhab", "hanbali"), ("--kitab", "8370"), ("--halaman", "2")))
-DIRASAT_BENDERA = tuple(
-    Bendera(n, f"{n} butuh nilai, mis. {n} {contoh}", lambda x: x.startswith("--") or not x.strip(),
-            f"{n} disebut lebih dari sekali")
-    for n, contoh in (("--dari", "2020"), ("--sampai", "2025"), ("--bahasa", "ar"), ("--urut", "terbaru"))
-)
 
 
 def urai(a, sah):
@@ -356,20 +335,6 @@ def pisah(a, sah):
     return [x for n, x in urut if n is None], {n: x for n, x in urut if n}
 
 
-def bendera_temukan(frasa, a):
-    """Argumen `turath.temukan` dari `temukan "<frasa>" [maks] [--mazhab m,…] [--kitab id,…] [--halaman n]`."""
-    maks, saring = 20, {"mazhab": "", "kitab": "", "halaman": "1"}
-    for nama, nilai in urai(a, PERINTAH["temukan"].bendera):
-        if nama:
-            saring[nama] = nilai
-        elif nilai.startswith("--"):
-            raise ValueError(f"bendera «{nilai}» tidak dikenal")
-        else:
-            maks = angka(nilai, "maks")
-    daftar = lambda s: [x.strip() for x in s.replace("،", ",").split(",") if x.strip()]
-    return frasa, maks, daftar(saring["mazhab"]), daftar(saring["kitab"]), angka(saring["halaman"], "halaman")
-
-
 def halaman(sid, juz, hal):
     """`halaman` satu halaman atau rentang «10-14» (angka Arab boleh): agent tidak perlu memanggilnya berkali-kali."""
     import shamela
@@ -385,18 +350,6 @@ def halaman(sid, juz, hal):
         print(f"===== [{sid}] {juz}/{h} =====")
         ada |= shamela.halaman(sid, juz, h)  # jangan berhenti di halaman bolong: kitab bisa melompati nomor di tengah
     return ada
-
-
-def _cari_waqfeya(a, k):
-    if k:
-        raise ValueError("perintah «cari w…» tidak memakai bendera --potongan")
-    import waqfeya
-    return waqfeya.cari(a[0], a[1])
-
-
-def wq(x):
-    """Argumen nomor kitab Waqfeya («w» + huruf), bukan nomor Shamela."""
-    return str(x).startswith("w") and len(str(x)) > 1
 
 
 def ketemu(n):
@@ -431,12 +384,6 @@ def perintah_pratinjau(a):
     pratinjau.render(folder_bahts(a[0]), jalur_ketik(a[0]), *a[1:])
 
 
-def perintah_dirasat(a, **k):
-    """`dirasat "<kata kunci|W…|DOI>" [maks] [saringan] [--dari t] [--sampai t] [--bahasa b] [--urut u]`."""
-    import dirasat
-    dirasat.cari(a[0], *(angka(x, "maks") for x in a[1:2]), *a[2:], **k)
-
-
 KOLOM = 29  # lebar kolom bentuk di teks bantuan
 
 
@@ -464,8 +411,7 @@ DAFTAR = (  # urutan dan judul kelompok = teks bantuan
     "Sekali sesudah mengunduh repo:",
     Perintah("periksa", "apa yang sudah siap di komputer ini, dan perintah untuk tiap yang belum",
              lambda a: periksa(), 0, 0),
-    Perintah("siapkan", "unduh katalog kitab, tabel layanan (tafsir, takhrij, rawi, akar) + font mushaf, lalu pasang\n"
-             "font itu (Windows)",
+    Perintah("siapkan", "unduh katalog kitab + font mushaf, lalu pasang font itu (Windows)",
              lambda a: siapkan(), 0, 0),
     "Bahts (tiap bahts = satu folder berisi naskah.txt):",
     Perintah('baru <folder> "<judul>"', "buat folder bahts baru + kerangka naskah.txt; <folder> boleh bahts/<orang>/<topik>",
@@ -474,7 +420,7 @@ DAFTAR = (  # urutan dan judul kelompok = teks bantuan
              "--jejak: teks yang tidak ada di kitabnya dicari di kitab lain yang sudah diunduh",
              lambda a, **k: sys.exit(1 if cek(a[0], jejak=k.get("jejak", False)) else 0),
              1, 1, (JEJAK,)),
-    Perintah("bukti <folder> [baris|awal-akhir]", "untuk pemeriksa: tiap catatan kaki berbukti <<sid|juz|hal>>, <<w…>>, atau\n"
+    Perintah("bukti <folder> [baris|awal-akhir]", "untuk pemeriksa: tiap catatan kaki berbukti <<sid|juz|hal>> atau\n"
              "<<luar|berkas.pdf|hal>> (kalimat yang dibuktikan, isi catatan kaki, nama kitab/PDF, bab,\n"
              "dan teks halaman itu di sekitar kutipan) dan teks tiap ayat {Q:} persis seperti tercetak,\n"
              "juga tiap paragraf isi tanpa catatan kaki (untuk dinilai: penisbatan tanpa sumber); tiap\n"
@@ -503,9 +449,6 @@ DAFTAR = (  # urutan dan judul kelompok = teks bantuan
              1, 2),
     Perintah("tanda", "daftar tanda yang dipakai di naskah.txt",
              lambda a: print(tanda()), 0, 0),
-    Perintah("diagram <folder>", "tiap diagram Mermaid <nama>.mmd di folder itu jadi <nama>.png (butuh Node.js + Chrome/Edge),\n"
-             "lalu dicetak dengan «#G <nama>.png | keterangan»; `cek` dan `rakit` hanya memakai PNG-nya",
-             lambda a: sys.exit(1 if _mod("diagram").render(folder_bahts(a[0])) else 0), 1, 1),
     Perintah("pratinjau <folder> [halaman]", "halaman PDF hasil `rakit` jadi gambar PNG grid 2×2 di TEMP (atau 1 halaman penuh,\n"
              "mis. «1» atau «1-4»), untuk pemeriksaan tata letak visual (sampul, tabel #J, gambar #G, rumus #E)",
              perintah_pratinjau, 1, 2),
@@ -514,76 +457,23 @@ DAFTAR = (  # urutan dan judul kelompok = teks bantuan
              lambda a: _mod("shamela").daftar(), 0, 0),
     Perintah('katalog "<pola>"', "cari judul/pengarang di katalog Shamela (regex)",
              lambda a: ketemu(_mod("shamela").katalog(pola(a[0]))), 1, 1),
-    Perintah('edisi "<judul|id|w…>" [pengarang]', "cari kandidat cetakan di Shamela dan Waqfeya tanpa internet: pisahkan\n"
-             "riwayat lain serta karya terkait (شرح/مختصر/حاشية), dan jembatani\n"
-             "judul alternatif («تفسير القرطبي» ↔ «الجامع لأحكام القرآن») dengan filter pengarang anti-kerabat/nisbah",
-             lambda a: ketemu(_mod("edisi").cetak(a[0], a[1] if len(a) > 1 else "", wq=_mod("waqfeya"))), 1, 2),
-    Perintah('temukan "<frasa>" [maks] [--mazhab m,…] [--kitab id,…] [--halaman n]', "\n"
-             "cari frasa di isi SEMUA kitab Shamela (turath.io, butuh internet) -> kitab + juz/halaman; 20 hasil\n"
-             "tiap halaman. --mazhab: hanya kitab fikih mazhab itu; --kitab: hanya kitab itu, walau belum\n"
-             "diunduh; --halaman 2: hasil ke-21 dan seterusnya",
-             lambda a: ketemu(_mod("turath").temukan(*bendera_temukan(a[0], a[1:]))), 1, None, SARING),
     Perintah("ambil <id|folder> [...]", "unduh kitab (sekali saja); nama folder bahts = semua kitab yang dirujuk naskahnya",
              ambil, 1, None),
     Perintah("kartu <id>", "data cetak kitab (untuk rujukan pertama & daftar pustaka) + bentuk bukti <<…>> kitab itu",
-             lambda a: _mod("waqfeya").kartu(a[0]) if wq(a[0]) else _mod("shamela").kartu(a[0]), 1, 1),
+             lambda a: _mod("shamela").kartu(a[0]), 1, 1),
     Perintah('cari <id|semua> "<frasa>" [--potongan]', "\n"
              "cari frasa -> juz/halaman cetak; semua: paling banyak 40 baris, lalu jumlah kitab yang cocok.\n"
              "Frasa dicocokkan sebagai kata utuh (huruf sambung و ف ب ل ك dan «ال» di depan kata pertama\n"
              "boleh): «العربان» tidak cocok dengan «العرب ان». Yang hanya cocok sebagai potongan kata\n"
              "disebut jumlahnya; --potongan: ikut ditampilkan (mis. mencari awal kata)",
-             lambda a, **k: ketemu(_cari_waqfeya(a, k) if wq(a[0]) else _mod("shamela").cari(a[0], a[1], **k)), 2, 2, (POTONGAN,)),
+             lambda a, **k: ketemu(_mod("shamela").cari(a[0], a[1], **k)), 2, 2, (POTONGAN,)),
     Perintah('teks <id> "<frasa>" [lebar] [maks] [--potongan]', "teks asli di sekitar frasa, untuk disalin persis",
              lambda a, **k: ketemu(_mod("shamela").teks(a[0], a[1], *(angka(x, apa) for x, apa in zip(a[2:], ("lebar", "maks"))), **k)), 2, 4, (POTONGAN,)),
     Perintah('bab <id> "<frasa>" [--potongan]', "rantai judul kitab/bab tempat frasa berada",
              lambda a, **k: ketemu(_mod("shamela").bab(a[0], a[1], **k)), 2, 2, (POTONGAN,)),
     Perintah("halaman <id> <juz> <hal>", 'isi satu halaman (juz "-" untuk kitab satu jilid); <hal> boleh rentang, mis. 10-14\n'
              "(paling banyak 20 halaman sekali panggil)",
-             lambda a: ketemu(_mod("waqfeya").halaman(*a) if wq(a[0]) else halaman(*a)), 3, 3),
-    Perintah("scan <id> <juz> <hal>", "alamat scan cetakan halaman itu (PDF di turath.io, butuh internet), untuk bacaan yang meragukan",
-             lambda a: ketemu(_mod("turath").scan(*a)), 3, 3),
-    "Kitab Waqfeya (scan cetakan + OCR, untuk kitab yang tidak ada di Shamela; disimpan di kitab/waqfeya, dipakai semua bahts):",
-    Perintah('waqfeya "<judul/pengarang>" [maks]', "cari di katalog Waqfeya (±10.000 kitab) -> nomor w… (diunduh sekali, ±17 MB)",
-             lambda a: ketemu(_mod("waqfeya").cari_katalog(a[0], *(angka(x, "maks") for x in a[1:]))), 1, 2),
-    Perintah("ambil w<nomor> [...]", "unduh OCR + PDF scan kitab itu (sekali saja)"),
-    Perintah("kartu w<nomor>", "data katalog + OCR halaman judul (data cetak disalin dari scan-nya) + bentuk bukti"),
-    Perintah('cari w<nomor> "<frasa>"', "halaman PDF yang OCR-nya memuat frasa; tidak ada yang persis -> yang paling mirip"),
-    Perintah("halaman w<nomor> <berkas> <hal>", "teks OCR halaman PDF ke-hal di berkas itu + nomor cetak yang terbaca + PDF/PNG scan-nya.\n"
-             "OCR bisa salah huruf: lafaz dan juz/halaman cetak disalin dari scan, bukti <<w…|berkas|hal>>"),
-    "Layanan Shamela (penunjuk jalan tanpa internet, dari dataset yang sama dengan `ambil`):",
-    Perintah("tafsir <surat:ayat[-ayat]>", "kitab tafsir yang menafsirkan ayat itu (14 kitab, mis. الطبري، ابن كثير، زاد المسير) +\n"
-             "juz/halaman cetak awal pembahasannya, urut dari pengarang yang lebih dulu wafat",
-             lambda a: ketemu(_mod("layanan").tafsir(a[0])), 1, 1),
-    Perintah("takhrij <id> <juz> <hal>", "hadits di halaman itu ada juga di mana: 8 kitab (البخاري، مسلم، أبو داود، الترمذي، النسائي،\n"
-             "الموطأ، الطيالسي، ابن الجارود) + juz/halaman dan nomor haditsnya; edisi lain kitab itu\n"
-             "(mis. مسلم 1727) lewat nomor hadits, dengan edisi yang dipakai Shamela (mis. 711) sebagai jembatan",
-             lambda a: ketemu(_mod("layanan").takhrij(*a)), 3, 3),
-    Perintah("rawi <id> <juz> <hal>", "sanad tiap hadits di halaman itu, berurutan dari pengarang (layanan sanad Shamela di 8 kitab\n"
-             "hadits; edisi lain lewat jembatan nomor hadits) + rutbah ringkas: ابن حجر، الذهبي، wafat",
-             lambda a: ketemu(_mod("layanan").rawi(*a)) if len(a) != 2 else sys.exit(
-                 "Perintah «rawi»: tulis <id> <juz> <hal>, satu nomor rawi, atau satu nama dalam tanda petik."), 1, 3),
-    Perintah('rawi <nomor> | rawi "<nama>"', "ucapan جرح وتعديل rawi itu + tempat lafaznya di edisi lokal kitab rijal sumbernya (dicari ulang,\n"
-             "bukan juz/halaman tabel); dengan nama: cari nomor rawinya"),
-    Perintah('akar <id> "<akar>"', "bentuk kata berakar itu di kitab (kamus akar Shamela) + jumlahnya, dikelompokkan seperti\n"
-             "`cari` mencocokkan kata: istilah yang tidak tertangkap frasa («الشفيع» untuk شفع)",
-             lambda a: ketemu(_mod("layanan").akar(*a)), 2, 2),
-    "Takhrij (penunjuk jalan, «المنصة الحديثية», butuh internet):",
-    Perintah('hadits "<طرف>" [maks]', "tempat hadits di 12 kitab hadits + hukum ulama; tetap dibaca di kitabnya sendiri. Kitab yang\n"
-             "sudah diunduh: juz/halaman edisi lokal ikut dicetak (juz/halaman layanan bisa edisi lain)",
-             lambda a: ketemu(_mod("hadits").cari(a[0], *(angka(x, "maks") for x in a[1:]))), 1, 2),
-    "Penelitian terdahulu (الدراسات السابقة, katalog OpenAlex dan DOAJ, butuh internet):",
-    Perintah('dirasat "<kata kunci|W…|DOI>" [maks] [saringan] [--dari t] [--sampai t] [--bahasa b] [--urut u]', "\n"
-             "judul, peneliti, tahun, jurnal (+ jilid/nomor/halaman), tautan, dan ringkasan; dicari menurut kata\n"
-             "dan makna. --dari/--sampai (tahun atau YYYY-MM-DD), --bahasa (ar/en), --urut (terbaru/terlama/dikutip)\n"
-             "berlaku di OpenAlex dan DOAJ. Nomor W… atau DOI = tampilkan rincian + ringkasan utuh satu penelitian",
-             perintah_dirasat, 1, 3, DIRASAT_BENDERA),
-    Perintah("dirasat-pdf <W…|DOI> <folder>", "unduh PDF penelitian (nomor OpenAlex W… atau DOI) ke folder bahts;\n"
-             "coba salinan OpenAlex (butuh kunci), lalu otomatis jatuh ke tautan PDF akses terbuka bila ada",
-             lambda a: _mod("dirasat").pdf(a[0], folder_bahts(a[1])), 2, 2),
-    Perintah("dirasat-cek <folder>", "periksa DOI dan nomor OpenAlex (W…) secara online; tampilkan rekaman, status\n"
-             "pencabutan dan petunjuk metadata per baris. Kode 1: ID tidak ditemukan/karya dicabut;\n"
-             "kode 2: metadata perlu dicek atau layanan gagal; kode 0: tidak ada temuan.",
-             lambda a: sys.exit(_mod("dirasat").cek_rujukan(folder_bahts(a[0]))), 1, 1),
+             lambda a: ketemu(halaman(*a)), 3, 3),
 )
 PERINTAH = {p.nama: p for p in DAFTAR if isinstance(p, Perintah) and p.jalankan}
 
