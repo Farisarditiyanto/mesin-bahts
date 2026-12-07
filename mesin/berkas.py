@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Penulisan berkas utuh dan nilai turunan isi berkas yang diingat; tanpa layanan luar."""
-import functools, json, mmap, os, sys, tempfile, zlib
+import functools, json, mmap, os, sys, tempfile, threading, zlib
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -76,6 +76,9 @@ def diingat(f, hitung, tulis=True, fd=None):
     return nilai
 
 
+_UMASK_KUNCI = threading.Lock()
+
+
 @contextmanager
 def sementara(tujuan):
     """Tulis ke nama unik pada volume tujuan; ganti tujuan hanya sesudah penulis selesai."""
@@ -85,7 +88,9 @@ def sementara(tujuan):
     # mkstemp membuat berkas 0600; tanpa ini kitab, cache, dan PDF hasil di Linux/macOS hanya terbaca pemiliknya
     # (berkas biasa = 0666 dikurangi umask, seperti open()). Windows tidak memakai bit ini.
     if os.name != "nt":
-        umask = os.umask(0); os.umask(umask)
+        # os.umask bersifat global satu proses: kunci agar unduhan paralel tidak merusak umask menjadi 0.
+        with _UMASK_KUNCI:
+            umask = os.umask(0); os.umask(umask)
         os.fchmod(fd, 0o666 & ~umask)
     os.close(fd)
     part = Path(nama)

@@ -1,20 +1,12 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Pencocok kutipan per kata di teks `padat` satu rekaman kitab: letak kutipan, batas kata kitab, halaman cetaknya,
-dan matan atau حاشية. Dipakai `cek` (kutipan harus utuh per kata) dan `cari`/`teks`/`bab` (frasa sebagai kata utuh)."""
-import re
+dan matan atau حاشية. Dipakai `cek` dan `bukti` (kutipan harus utuh per kata)."""
+import functools, re
 
 from norma import BUKAN_ABJAD, PENANDA, TAGS, per_halaman, ruas_halaman, norm, padat
 
 SAMBUNG = "وفبلك"  # huruf sambung di depan kata: kutipan boleh mulai sesudahnya («و"الإحياء"» = «والإحياء»)
 NAFI_SAMBUNG = {"ما", "لا", "لم", "لن", "ليس"}  # kutipan tidak boleh mulai dengan kata ini kalau di kitab ia didahului ب/ل
-
-
-def kunci_frasa(frasa):
-    """Bentuk `padat` frasa pencarian; frasa tanpa huruf Arab ditolak dengan pesan."""
-    q = padat(frasa)
-    if not q:
-        raise SystemExit("Frasa pencarian harus berhuruf Arab.")
-    return q
 
 
 def batas_kata(p, bagian):
@@ -36,15 +28,25 @@ def batas_kata(p, bagian):
     return p[kunci]
 
 
+_TITIK_DUA_AKHIR = re.compile(r":\W*$")
+
+
+@functools.lru_cache(maxsize=4096)
+def _kata_padat_token(t):
+    return tuple(w for x in norm(t).split() if (w := x if x.isalpha() else BUKAN_ABJAD.sub("", x)))
+
+
 def kata_titik_dua(p, bagian="body"):
     """[(kata `padat`, diikuti «:»)] tiap kata bagian rekaman p («قال الشافعي (¬١):» -> الشافعي diikuti «:»).
     Urutannya sama dengan `batas_kata` kalau pemotongan katanya sama; pemakai membandingkan dulu."""
     out = []
     for _, b in per_halaman(p, bagian):
-        for t in TAGS.sub(" ", b).split():
-            out += [[w, False] for w in (BUKAN_ABJAD.sub("", x) for x in norm(t).split()) if w]
+        teks_b = TAGS.sub(" ", b) if "<" in b else b
+        for t in teks_b.split():
+            for w in _kata_padat_token(t):
+                out.append([w, False])
             if out:  # tanda tanpa huruf ikut kata sebelumnya: «(¬١):» -> «:»; «[يوسف: ٨٨] .» -> bukan «:» lagi
-                out[-1][1] = bool(re.search(r":\W*$", t))
+                out[-1][1] = bool(_TITIK_DUA_AKHIR.search(t))
     return out
 
 
@@ -165,32 +167,6 @@ def tempat(p, q, bagian="body", utuh=False, kata=(), dalam=None, catatan=None):
             return h
         pertama = pertama or h
     return pertama
-
-
-# awalan yang boleh menempel di depan kata pertama frasa `cari`/`teks`/`bab` selain huruf sambung `potongan_utuh`: «ال» («عربان» →
-# «العربان», «وبالعربان», «كالعربان»), dan «لل» («للعربان»)
-AWALAN_KATA = re.compile(r"[وفبكل]{0,2}ال|[وف]?لل")
-IBNU_SAMBUNG = re.compile(r"[وفبكل]{1,2}ا")
-
-
-def frasa_utuh(p, bagian, j, k, kata):
-    """Frasa `cari`/`teks`/`bab` di teks[j:k] cocok sebagai kata utuh: berakhir di akhir kata kitab, mulai di awal kata kitab
-    (boleh sesudah huruf sambung seperti `potongan_utuh` di `cek`, atau sesudah «ال»/«لل»), dan tiap kata kitab yang mulai di dalamnya
-    juga mulai di awal kata frasa (kata = `kata_dalam`): «العربان» tidak cocok dengan «العرب ان». Kitab yang memisah huruf
-    sambung dari katanya («و الإحياء») tetap cocok, begitu juga frasa yang memisah kata yang di kitab tersambung."""
-    awal, akhir = batas_kata(p, bagian)
-    if k not in akhir:
-        return False
-    teks = ruas_halaman(p, bagian)[0]
-    if any(x in awal and x - j not in kata and not (x - 1 in awal and teks[x - 1] in SAMBUNG) for x in range(j + 1, k)):
-        return False
-    if j in awal or potongan_utuh(p, bagian, j, k):
-        return True
-    a = next((j - d for d in range(1, 5) if j - d in awal), None)
-    if a is None:
-        return False
-    # «ابن» sendirian di-`norm` jadi «بن», yang bersambung tidak («لابن»): frasa «ابن …» tetap menemukan «لابن …»
-    return bool(AWALAN_KATA.fullmatch(teks[a:j]) or teks.startswith("بن", j) and IBNU_SAMBUNG.fullmatch(teks[a:j]))
 
 
 def letak_asli(raw, q, ke=0):

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Akses kitab Shamela yang sudah diunduh: rekaman per juz/halaman, juz dan halaman yang tidak ada, teks
 beberapa halaman yang disambung, bagian kitab (المقدمة، الكتاب…) tempat sebuah kutipan, dan letak bagian-bagian
-kutipan di teks sebuah kitab (dipakai `cek` dan `cek --jejak`)."""
+kutipan di teks sebuah kitab (dipakai `cek` dan `bukti`)."""
 import bisect, dataclasses, re
 
 import cocok

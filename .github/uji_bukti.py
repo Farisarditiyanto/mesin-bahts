@@ -172,6 +172,15 @@ def utama():
     kode, keluar = jalan("bukti", "contoh", str(B_KUTIP))
     assert kode == 0 and "سبحان الله عدد خلقه" in keluar, keluar
     print("lolos: bukti memilih bab halaman yang dirujuk saat kutipan juga muncul di halaman sebelumnya")
+    # 10. Regresi: `bukti` lewat `urai_struktur` tetap menerapkan `_angka_cetak` (angka Hindi + jabaran ligatur hormat)
+    naskah.write_text(
+        asli.replace(_BARIS[B_KUTIP - 1], '1. قال الله ﷿ وذكر النووي: "سبحان الله"[^رياض الصالحين، النووي، ص397. <<2348|-|397>>].'),
+        encoding="utf-8",
+    )
+    kode, keluar = jalan("bukti", "contoh", str(B_KUTIP))
+    matan_baris = next((b for b in keluar.splitlines() if " matan: " in b), "")
+    assert kode == 0 and "١." in matan_baris and "عز وجل" in matan_baris and "﷿" not in matan_baris, matan_baris
+    print("lolos: bukti mencetak angka Hindi dan jabaran ligatur hormat seperti hasil cetak")
 
 
 if __name__ == "__main__":

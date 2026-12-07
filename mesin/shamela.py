@@ -3,7 +3,7 @@
 AuthenticIlm/Shamela4_Full_DB ke folder kitab/, lalu baca halaman dan bukti secara offline
 (tanpa kredit, tanpa internet). Dipanggil lewat bahts.py.
 """
-import bisect, functools, gzip, hashlib, itertools, json, operator, os, re, sys, zlib
+import bisect, functools, gzip, hashlib, itertools, json, operator, os, re, sys, threading, zlib
 from pathlib import Path
 
 import gelar, norma
@@ -26,24 +26,49 @@ API = f"https://huggingface.co/api/datasets/{REPO}/tree/main"
 RAW = f"https://huggingface.co/datasets/{REPO}/resolve/main"
 
 
-@functools.cache  # daftar folder dataset tidak berubah selama satu perintah
-def _ls(path=""):
-    import urllib.parse
-    import jaringan
-    url = API + ("/" + urllib.parse.quote(path) if path else "")
-    out = []
-    while url:
-        with jaringan.buka(url) as r:
-            try:
-                bagian = json.load(r)
-            except ValueError as e:
-                raise ConnectionError("jawaban daftar Hugging Face bukan data yang dikenal mesin") from e
-            if not isinstance(bagian, list):
-                raise ConnectionError("jawaban daftar Hugging Face bukan data yang dikenal mesin")
-            out += bagian
-            link = r.headers.get("Link")
-        url = link.split(";")[0].strip("<> ") if link and 'rel="next"' in link else None
-    return out
+class _DaftarHF:
+    """Cache daftar folder dataset Hugging Face yang aman dipanggil paralel dari `ambil`."""
+
+    def __init__(self):
+        self._cache = {}
+        self._kunci = threading.Lock()
+        self._kunci_jalur = {}
+
+    def cache_clear(self):
+        with self._kunci:
+            self._cache.clear()
+            self._kunci_jalur.clear()
+
+    def __call__(self, path=""):
+        with self._kunci:
+            if path in self._cache:
+                return self._cache[path]
+            kunci_p = self._kunci_jalur.setdefault(path, threading.Lock())
+        with kunci_p:
+            with self._kunci:
+                if path in self._cache:
+                    return self._cache[path]
+            import urllib.parse
+            import jaringan
+            url = API + ("/" + urllib.parse.quote(path) if path else "")
+            out = []
+            while url:
+                with jaringan.buka(url) as r:
+                    try:
+                        bagian = json.load(r)
+                    except ValueError as e:
+                        raise ConnectionError("jawaban daftar Hugging Face bukan data yang dikenal mesin") from e
+                    if not isinstance(bagian, list):
+                        raise ConnectionError("jawaban daftar Hugging Face bukan data yang dikenal mesin")
+                    out += bagian
+                    link = r.headers.get("Link")
+                url = link.split(";")[0].strip("<> ") if link and 'rel="next"' in link else None
+            with self._kunci:
+                self._cache[path] = out
+            return out
+
+
+_ls = _DaftarHF()
 
 
 _CACHE_KITAB = []
@@ -462,9 +487,17 @@ def daftar():
         print("Belum ada kitab yang diunduh. Cari nomornya lewat connector `shamela`/`qaf`, "
               "lalu: " + perintah("ambil <nomor>"))
         return
+    try:
+        katalog = {r["shamela_id"]: (r["title_ar"], r["main_author_name_ar"]) for r in isi_katalog()}
+    except SystemExit:
+        katalog = {}
     root_str = str(ROOT)
     baris = []
     for sid in semua:
+        pas = katalog.get(sid)
+        if pas is not None:
+            baris.append(f"{sid}\t{pas[0]}\t{pas[1]}")
+            continue
         try:
             with open(os.path.join(root_str, str(sid), "book_metadata.json"), "rb") as f:
                 m = json.loads(f.read())
@@ -490,9 +523,14 @@ def kartu(sid):
 
 
 def ambil(*sid):
-    """Unduh kitab (sekali saja). Semua nomor dicoba; unduhan yang putus diulang sampai COBA kali.
-    Kembalikan nomor yang gagal (kosong = semua ada); bahts.py yang memberi kode keluar."""
+    """Unduh kitab (sekali saja). Semua nomor dicoba (paralel bila lebih dari satu); unduhan yang putus diulang sampai
+    COBA kali. Kembalikan nomor yang gagal (kosong = semua ada); bahts.py yang memberi kode keluar."""
     import jaringan
+    if len(sid) > 1:
+        try:  # hangatkan katalog di utas utama sebelum unduhan paralel agar cache katalog bebas balapan
+            isi_katalog()
+        except SystemExit:
+            pass
     return jaringan.unduh_kitab(sid, ambil_satu)
 
 
@@ -559,7 +597,7 @@ class _Lompat:
     Berkas .gz yang anggotanya lebih dari satu (bukan buatan `ambil`) dibuka utuh sekali."""
     LANGKAH = 1 << 19  # 512 KB isi: satu rekaman yang diminta = membuka paling banyak sebanyak ini lebih dulu
     POTONG = 1 << 16  # byte .gz yang diberikan ke zlib sekali jalan
-    BLOK_MAKS = 32
+    BLOK_MAKS = 128
     blok = {}  # (pembaca, nomor titik) -> isi blok itu, urut terakhir dipakai; bersama semua kitab
 
     def __init__(self, f):
@@ -568,51 +606,88 @@ class _Lompat:
         self.ujung = False  # akhir berkas sudah tercapai
         self.utuh = None  # isi utuh, hanya untuk .gz beranggota banyak
 
-    def _buka(self, k):
-        """Isi dari titik k sampai titik k+1 (titik k+1 dibuat dulu kalau belum ada); b"" kalau k = akhir berkas."""
-        if (self, k) in self.blok:
-            self.blok[self, k] = self.blok.pop((self, k))
-            return self.blok[self, k]
-        isi, letak, z = self.titik[k]
-        z, keluar, n = z.copy(), [], 0
-        with open(self.f, "rb") as h:
-            h.seek(letak)
-            if k + 1 < len(self.titik):  # blok lama: masukannya tepat sampai titik berikutnya
-                keluar.append(z.decompress(h.read(self.titik[k + 1][1] - letak)))
-            elif not self.ujung:
-                while n < self.LANGKAH and not z.eof:
-                    masuk = h.read(self.POTONG)
-                    if not masuk:
-                        raise EOFError(f"{self.f} terpotong")
-                    keluar.append(z.decompress(masuk)); n += len(keluar[-1]); letak += len(masuk)
-                if z.eof:
-                    if (z.unused_data + h.read()).strip(b"\0"):  # anggota gzip berikutnya: gzip.open yang membacanya
-                        with gzip.open(self.f) as g:
-                            self.utuh = g.read()
-                    self.ujung = True
-                if n:
-                    self.titik.append((isi + n, letak, z.copy()))
-        hasil = b"".join(keluar)
+    def _simpan_blok(self, k, hasil):
         self.blok[self, k] = hasil
         if len(self.blok) > self.BLOK_MAKS:
             del self.blok[next(iter(self.blok))]
+
+    def _buka_dari(self, h, k):
+        """Isi dari titik k sampai titik k+1 memakai handle berkas `h` yang sudah terbuka; simpan ke cache blok."""
+        isi, letak, z0 = self.titik[k]
+        z, keluar, n = z0.copy(), [], 0
+        h.seek(letak)
+        if k + 1 < len(self.titik):  # blok lama: masukannya tepat sampai titik berikutnya
+            keluar.append(z.decompress(h.read(self.titik[k + 1][1] - letak)))
+        elif not self.ujung:
+            while n < self.LANGKAH and not z.eof:
+                masuk = h.read(self.POTONG)
+                if not masuk:
+                    raise EOFError(f"{self.f} terpotong")
+                pot = z.decompress(masuk)
+                keluar.append(pot); n += len(pot); letak += len(masuk)
+            if z.eof:
+                if (z.unused_data + h.read()).strip(b"\0"):  # anggota gzip berikutnya: gzip.open yang membacanya
+                    with gzip.open(self.f) as g:
+                        self.utuh = g.read()
+                self.ujung = True
+            if n:
+                self.titik.append((isi + n, letak, z.copy()))
+        hasil = b"".join(keluar)
+        self._simpan_blok(k, hasil)
         return hasil
+
+    def _maju_lewat(self, h, batas):
+        """Maju dari titik terakhir mendekati `batas` dalam satu buka berkas tanpa mengisi cache blok dengan
+        potongan yang hanya dilewati (mencegah thrashing blok kitab lain dan buka-tutup berkas berulang)."""
+        isi, letak, z0 = self.titik[-1]
+        z = z0.copy()
+        h.seek(letak)
+        while not self.ujung and isi + self.LANGKAH <= batas:
+            n = 0
+            while n < self.LANGKAH and not z.eof:
+                masuk = h.read(self.POTONG)
+                if not masuk:
+                    raise EOFError(f"{self.f} terpotong")
+                n += len(z.decompress(masuk)); letak += len(masuk)
+            if z.eof:
+                if (z.unused_data + h.read()).strip(b"\0"):
+                    with gzip.open(self.f) as g:
+                        self.utuh = g.read()
+                self.ujung = True
+            if n:
+                isi += n
+                self.titik.append((isi, letak, z.copy()))
 
     def baca(self, a, z=None):
         """Isi [a, z); z None = sampai akhir."""
         if self.utuh is not None:
             return self.utuh[a:z]
-        out = []
-        k = bisect.bisect_right(self.titik, a, key=lambda t: t[0]) - 1
-        while True:
-            mulai = self.titik[k][0]
-            blok = self._buka(k)
-            if self.utuh is not None:
-                return self.utuh[a:z]
-            out.append(blok[max(0, a - mulai):None if z is None else max(0, z - mulai)])
-            k += 1
-            if not blok or z is not None and mulai + len(blok) >= z or k >= len(self.titik):
-                return b"".join(out)
+        out, h = [], None
+        try:
+            # Jika target `a` jauh di depan titik terakhir, maju sekali jalan dalam satu handle berkas
+            if not self.ujung and a >= self.titik[-1][0] + self.LANGKAH:
+                h = open(self.f, "rb")
+                self._maju_lewat(h, a)
+                if self.utuh is not None:
+                    return self.utuh[a:z]
+            k = bisect.bisect_right(self.titik, a, key=lambda t: t[0]) - 1
+            while True:
+                mulai = self.titik[k][0]
+                if (self, k) in self.blok:
+                    blok = self.blok[self, k] = self.blok.pop((self, k))
+                else:
+                    if h is None:
+                        h = open(self.f, "rb")
+                    blok = self._buka_dari(h, k)
+                if self.utuh is not None:
+                    return self.utuh[a:z]
+                out.append(blok[max(0, a - mulai):None if z is None else max(0, z - mulai)])
+                k += 1
+                if not blok or z is not None and mulai + len(blok) >= z or k >= len(self.titik):
+                    return b"".join(out)
+        finally:
+            if h is not None:
+                h.close()
 
 
 @cache_kitab(64)

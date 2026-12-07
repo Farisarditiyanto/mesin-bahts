@@ -36,7 +36,7 @@ BUKA_AYAT = re.compile(r"[﴿{]")
 
 class Jenis(enum.Enum):
     """Jenis temuan `cek` yang dikenali pemeriksa (untuk memutuskan sesuatu) atau jadi kunci sekali-sebut (Catat)."""
-    TIDAK_KETEMU = enum.auto()  # teksnya tidak ada di kitab itu sama sekali: bahan `cek --jejak`
+    TIDAK_KETEMU = enum.auto()  # teksnya tidak ada di kitab itu sama sekali
     HASYIAH = enum.auto()  # bukti ada di حاشية المحقق
     SISIPAN_GANTI = enum.auto()  # kurung siku penulis menggantikan teks kitab
     SISIPAN_TAMBAH = enum.auto()  # kurung siku penulis yang tidak menggantikan apa pun
@@ -208,16 +208,12 @@ def _cek_bagian(b, teks, utuh, perhatian, rinci):
     return Temuan(TIDAK_KETEMU.format(sid), teks[:60], Jenis.TIDAK_KETEMU)
 
 
-def _menyimpang(sid, juz, p1, p2, teks):
-    """Kata pertama kutipan yang berbeda dengan matan halaman itu: awalan terpanjang kutipan yang ada di matan,
-    lalu kata sesudahnya di naskah dan di kitab. '' kalau awalannya terlalu pendek untuk ditunjuk."""
-    if not rekaman(sid, juz, p1, p2):
-        return ""
-    raw = re.sub(r"\s+", " ", norma.HARAKAT.sub("", norma.TAGS.sub("", " ".join(g["body"] for g in gabung(sid, juz, p1, p2)))))
-    raw = norma.PENANDA.sub(" ", raw)
+def _menyimpang_di(raw, teks):
+    """Kata pertama `teks` yang berbeda dengan teks kitab `raw`; '' kalau awalannya terlalu pendek."""
+    raw = norma.PENANDA.sub(" ", re.sub(r"\s+", " ", norma.HARAKAT.sub("", norma.TAGS.sub("", raw))))
     kitab_padat = norma.padat(raw)
     kata = teks.split()
-    lo, hi = 0, len(kata) - 1  # awalan sepanjang kata[:lo] ada di matan; kata[:hi+1] tidak (kutipan utuhnya tidak ketemu)
+    lo, hi = 0, len(kata) - 1  # awalan sepanjang kata[:lo] ada di teks kitab; kata[:hi+1] tidak
     while lo < hi:
         mid = (lo + hi + 1) // 2
         if norma.padat(" ".join(kata[:mid])) in kitab_padat:
@@ -238,6 +234,21 @@ def _menyimpang(sid, juz, p1, p2, teks):
             a = mid + 1
     di_kitab = raw[awal_kata[a]:].split()[0].strip(".,،؛:!؟\"«»()") if a < len(awal_kata) else "(akhir halaman)"
     return f"cocok {lo} dari {len(kata)} kata sampai «…{' '.join(kata[max(0, lo - 3):lo])}», lalu naskah «{kata[lo]}», kitab «{di_kitab}»"
+
+
+def _menyimpang(sid, juz, p1, p2, teks):
+    """Kata pertama kutipan yang berbeda dengan matan (atau حاشية) halaman itu: awalan terpanjang kutipan yang ada,
+    lalu kata sesudahnya di naskah dan di kitab. '' kalau awalannya terlalu pendek untuk ditunjuk."""
+    if not rekaman(sid, juz, p1, p2):
+        return ""
+    rangkaian = gabung(sid, juz, p1, p2)
+    beda = _menyimpang_di(" ".join(g["body"] for g in rangkaian), teks)
+    if beda:
+        return beda
+    fn = " ".join(g["footnotes"] for g in rangkaian if g.get("footnotes"))
+    if fn and (beda_fn := _menyimpang_di(fn, teks)):
+        return beda_fn + " [حاشية]"
+    return ""
 
 
 # awal pesan perhatian kurung siku di kutipan (bukan milik kitab): kata pembetul, dan tambahan penulis

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Yang tercetak di catatan kaki dibandingkan dengan buktinya: juz/halaman dan nomor hadits, judul kitab dan
 pengarang (kitab lain = GAGAL), dan judul kitab Shamela yang ditulis sebagai <<luar>>."""
-import re
+import functools, re
 import typing
 
 import norma
@@ -351,23 +351,45 @@ def judul_kitab(k, sid_bukti):
     return len(sisa) < 2 or len(sisa[1].split()) < 4
 
 
+_TOKEN_RUJUKAN = re.compile(r"[0-9]+|[A-Za-z]+|[^\sA-Za-z0-9]+")
+_ARAB_ANGKA = re.compile(r"[0-9]+|[ء-ي]+")
+
+
+@functools.lru_cache(maxsize=4096)
+def _kata_rujukan_tuple(teks):
+    kata = []
+    for k in _TOKEN_RUJUKAN.findall(teks.translate(ANGKA_LATIN)):
+        if k.isascii() and k.isalnum():
+            kata.append(k.lower())
+        else:
+            kata.extend(_ARAB_ANGKA.findall(norma.norm(k)))
+    return tuple(kata)
+
+
 def kata_rujukan(teks):
     """Kata bentuk sama (`norma.norm`) sebuah judul atau baris #R, tanpa tanda baca dan tanda tebal/miring: «التنزيل،»
     = «التنزيل»; angka dipisah dari huruf («1407هـ» = «1407» + «هـ»); kata Latin (judul penelitian, nomor fatwa
     «DSN-MUI») tanpa besar-kecil, di tempatnya (`norma.norm` membuang huruf Latin)."""
-    kata = []
-    for k in re.findall(r"[0-9]+|[A-Za-z]+|[^\sA-Za-z0-9]+", teks.translate(ANGKA_LATIN)):
-        kata += [k.lower()] if k.isascii() and k.isalnum() else re.findall(r"[0-9]+|[ء-ي]+", norma.norm(k))
-    return kata
+    return list(_kata_rujukan_tuple(teks))
 
 
 def termuat(bagian, baris):
     """Deret kata `bagian` (judul, pengarang) ada utuh dan berurutan di `baris` (keduanya hasil `kata_rujukan`)."""
     n = len(bagian)
-    if not n:
+    if not n or n > len(baris):
         return False
     awal = bagian[0]  # potongan hanya dibandingkan di kata yang sama dengan kata pertama `bagian`
-    return any(k == awal and baris[i:i + n] == bagian for i, k in enumerate(baris[:len(baris) - n + 1]))
+    batas = len(baris) - n + 1
+    i = 0
+    while i < batas:
+        try:
+            i = baris.index(awal, i, batas)
+        except ValueError:
+            return False
+        if n == 1 or baris[i:i + n] == bagian:
+            return True
+        i += 1
+    return False
 
 
 RUJUK_ULANG = re.compile(r"السابق|نفسه|المرجع|المصدر")  # «المرجع السابق»، «المصدر نفسه»: bukan judul

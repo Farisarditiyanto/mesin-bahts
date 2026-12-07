@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Transport unduhan kitab dan font: pengalihan aman, percobaan ulang, dan unduhan utuh."""
-import functools, time, urllib.error, urllib.parse
+import concurrent.futures, functools, time, urllib.error, urllib.parse
 
 from berkas import sementara
 
@@ -86,20 +86,28 @@ def unduh(url, tujuan, tulis):
             raise ConnectionError(f"unduhan terpotong: {n} dari {janji} byte ({tujuan.name})")
 
 
-def unduh_kitab(nomor, ambil):
-    """Unduh tiap nomor; ulangi kegagalan jaringan, bukan nomor salah atau penolakan HTTP tetap."""
-    gagal = []
-    for s in nomor:
-        for coba in range(1, COBA + 1):
-            try:
-                ambil(s)
-                break
-            except LookupError as e:  # nomornya salah: diulang pun sama
-                print(f"{s}: {e}"); gagal.append(str(s)); break
-            except _gagal_jaringan() as e:
-                tetap = isinstance(e, urllib.error.HTTPError) and 400 <= e.code < 500 and e.code != 429
-                if tetap or coba == COBA:
-                    print(f"{s}: GAGAL mengunduh, cek internet lalu ulangi ({e!r})"); gagal.append(str(s)); break
-                print(f"{s}: unduhan putus ({e!r}); mencoba lagi ({coba + 1}/{COBA}) ...", flush=True)
-                time.sleep(5 * coba)
-    return gagal
+def _unduh_satu(s, ambil):
+    for coba in range(1, COBA + 1):
+        try:
+            ambil(s)
+            return None
+        except LookupError as e:  # nomornya salah: diulang pun sama
+            print(f"{s}: {e}"); return str(s)
+        except _gagal_jaringan() as e:
+            tetap = isinstance(e, urllib.error.HTTPError) and 400 <= e.code < 500 and e.code != 429
+            if tetap or coba == COBA:
+                print(f"{s}: GAGAL mengunduh, cek internet lalu ulangi ({e!r})"); return str(s)
+            print(f"{s}: unduhan putus ({e!r}); mencoba lagi ({coba + 1}/{COBA}) ...", flush=True)
+            time.sleep(5 * coba)
+    return str(s)
+
+
+def unduh_kitab(nomor, ambil, pekerja=4):
+    """Unduh tiap nomor (paralel bila > 1); ulangi kegagalan jaringan, bukan nomor salah atau penolakan HTTP tetap."""
+    # Deduplikasi (jaga urutan): nomor ganda tidak boleh menulis ke folder kitab yang sama secara paralel.
+    unik = list({str(s): s for s in nomor}.values())
+    if len(unik) <= 1:
+        return [g for s in unik if (g := _unduh_satu(s, ambil)) is not None]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=min(pekerja, len(unik))) as pool:
+        hasil = list(pool.map(lambda s: _unduh_satu(s, ambil), unik))
+    return [g for g in hasil if g is not None]

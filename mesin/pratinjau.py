@@ -79,6 +79,11 @@ def render(folder, jalur, rentang=None):
     pdf = _pdf_terakhir(folder, _berkas(folder))
     if pdf is None or not pdf.is_file():
         sys.exit(f"PDF hasil rakit belum ada di folder ini: jalankan `{perintah(f'rakit "{jalur}"')}` dulu")
+    naskah = folder / "naskah.txt"
+    with contextlib.suppress(OSError):
+        if naskah.is_file() and pdf.stat().st_mtime < naskah.stat().st_mtime:
+            print(f"PERINGATAN: {pdf.name} lebih lama daripada naskah.txt; jalankan `{perintah(f'rakit \"{jalur}\"')}` "
+                  f"dulu bila baru mengubah naskah.", file=sys.stderr)
     awalan = f"bahts-pratinjau-{folder.name}__"
     _bersihkan_lama(Path(tempfile.gettempdir()), awalan)
     with pymupdf.open(pdf) as doc:

@@ -95,5 +95,54 @@ class AlihProtokol(unittest.TestCase):
         self.assertEqual(req.get_header("Authorization"), BEARER)
 
 
+class UnduhParalel(unittest.TestCase):
+    def test_paralel_dan_urutan_gagal_terjaga(self):
+        import threading, time
+
+        aktif, maks_aktif = 0, 0
+        kunci = threading.Lock()
+
+        def palsu(s):
+            nonlocal aktif, maks_aktif
+            with kunci:
+                aktif += 1
+                maks_aktif = max(maks_aktif, aktif)
+            time.sleep(0.08)
+            with kunci:
+                aktif -= 1
+            if s in ("2", "4"):
+                raise LookupError("tidak ada")
+
+        mulai = time.monotonic()
+        gagal = jaringan.unduh_kitab(["1", "2", "3", "4"], palsu, pekerja=4)
+        durasi = time.monotonic() - mulai
+        self.assertEqual(gagal, ["2", "4"])
+        self.assertGreaterEqual(maks_aktif, 2)
+        self.assertLess(durasi, 0.28)
+
+    def test_nomor_ganda_dideduplikasi_tanpa_balapan(self):
+        import threading, time
+
+        terpanggil, sedang, bentrok = [], set(), False
+        kunci = threading.Lock()
+
+        def palsu(s):
+            nonlocal bentrok
+            k = str(s)
+            with kunci:
+                if k in sedang:
+                    bentrok = True
+                sedang.add(k)
+                terpanggil.append(k)
+            time.sleep(0.05)
+            with kunci:
+                sedang.discard(k)
+
+        gagal = jaringan.unduh_kitab(["100", "100", "200", 100], palsu, pekerja=4)
+        self.assertEqual(gagal, [])
+        self.assertFalse(bentrok)
+        self.assertEqual(sorted(terpanggil), ["100", "200"])
+
+
 if __name__ == "__main__":
     unittest.main()

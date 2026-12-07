@@ -177,7 +177,7 @@ def hadits_janggal(taraf_h, rawi_h, kutipan, terbukti, sekitar):
     # sanad dan lafaz hadits bisa berlanjut ke halaman sesudah halaman bukti (Muslim 2/943: «سمع جابر» di 944)
     rujukan = [rekaman_urut(b.sid, b.juz, max(1, b.p1 - MUNDUR_KEPALA), b.p2 + 1) for b in terbukti]
     teks = " ".join(r.get(b) or "" for rr in rujukan for r in rr for b in ("body", "footnotes"))
-    kata = lambda t: [norma.padat(w) for w in norma.norm(t).split()]  # norm: «عز وجل»/«﷿» dibuang di kedua sisi
+    kata = lambda t: [w if w.isalpha() else norma.BUKAN_ABJAD.sub("", w) for w in norma.norm(t).split()]  # norm: «عز وجل»/«﷿» dibuang di kedua sisi
     lepas = lambda ww: ww | {w[1:] for w in ww if w[:1] in cocok.SAMBUNG}  # «وإني» di kitab = «إني» di طرف
     di_kitab = lepas(set(kata(teks)))
     ada = di_kitab | lepas(set(kata(sekitar)))

@@ -152,12 +152,13 @@ def folder_bahts(nama):
         return f
     import difflib
     ada = semua_bahts()
-    dekat = difflib.get_close_matches(f.name, {Path(a).name for a in ada}, n=1, cutoff=0.6)
-    mirip = [a for a in ada if dekat and Path(a).name == dekat[0]]
+    dekat = difflib.get_close_matches(f.name, {Path(a).name for a in ada}, n=3, cutoff=0.6)
+    mirip = [a for d in dekat for a in ada if Path(a).name == d]
     pesan = [f"Tidak ada bahts «{f.name}» (folder berisi naskah.txt) di {AKAR}."]
     if mirip:
-        pesan.append(f"Maksudnya «{'» atau «'.join(mirip)}»?")
-    pesan.append("Bahts yang ada: " + (", ".join(ada) if ada else "belum ada"))
+        pesan.append(f"Maksudnya «{'» atau «'.join(mirip[:3])}»?")
+    tampil = ", ".join(ada[:15]) + (f", … (dan {len(ada) - 15} lainnya)" if len(ada) > 15 else "") if ada else "belum ada"
+    pesan.append("Bahts yang ada: " + tampil)
     usul = re.sub(r"[^A-Za-z0-9_-]", "", f.name) or "<nama-latin>"
     if not (AKAR / usul).exists():  # folder yang sudah ada (mis. tanpa naskah.txt) tidak bisa dibuat `baru`
         tempat = f"bahts/<orang>/{usul}" if (AKAR / "bahts").is_dir() else usul
