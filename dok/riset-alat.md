@@ -1,15 +1,14 @@
-# Riset bahan, urutan alat, Waqfeya, dan jebakan connector
+# Riset bahan, urutan alat, dan jebakan connector
 
-Lanjutan `AGENTS.md` bagian «Alur kerja» langkah 2. Daftar perintah CLI lengkap ada di `python mesin/bahts.py`, format baris `riset.txt` di `python mesin/bahts.py tanda` dan `mesin/riset_baru.txt`.
+Lanjutan `AGENTS.md` bagian «Alur kerja» langkah 2. Daftar perintah CLI lengkap ada di `python mesin/bahts.py`, format baris `riset.txt` di `python mesin/bahts.py tanda` (`dok/tanda.md`) dan `mesin/riset_baru.txt`.
 
 ## Urutan pilih alat
 
-1. **Perintah `mesin` luring** dulu bila sudah mencukupi (`tafsir`, `takhrij`, `rawi`, `akar`, `cari`/`teks`/`bab`/`halaman`, `edisi`).
-2. **Connector `shamela` (wajib)** untuk kajian syar'i/turats dan istilah kunci tiap مبحث (sekalipun kitab lokal terasa cukup). Semua connector hanya penunjuk jalan: kitab tetap di-`ambil` dan kutipan wajib lolos `cek`. Cari alat connector dulu lewat pencari alat agent (awalan nama bisa berbeda di tiap gateway).
-3. **Cadangan saat `shamela` mati/habis kuota:** `qurangallery` → `turath` → `mesin: temukan` (berjatah, jangan panggil ratusan kali).
-4. **`qaf`** untuk mencari kitab berdasarkan **makna** saat lafaz kitab belum diketahui (Arab/Inggris).
-5. **`waqfeya`** untuk kitab cetak yang tidak ada di Shamela (setelah dicek di `katalog` & `shamela_search_books`/`shamela_suggest_download`).
-6. **`dirasat` + `dirasat-pdf`** (`<<luar|berkas.pdf|hal>>`) untuk jurnal/tesis modern dan bahts قسم العلوم الإدارية والمالية. مبحث kontemporer tetap dicek dulu istilah kuncinya di `shamela` (dicatat apa adanya di `riset.txt`).
+1. **Connector `shamela` (wajib)** untuk kajian syar'i/turats dan istilah kunci tiap مبحث (sekalipun kitab lokal terasa cukup). Semua connector hanya penunjuk jalan: kitab tetap di-`ambil` lokal dan kutipan wajib lolos `cek`. Cari alat connector dulu lewat pencari alat agent (awalan nama bisa berbeda di tiap gateway).
+2. **Cadangan saat `shamela` mati/habis kuota:** `qurangallery` → `turath`.
+3. **`qaf`** untuk mencari kitab berdasarkan **makna** saat lafaz kitab belum diketahui (Arab/Inggris), lalu verifikasi kutipan dan halaman cetak di `shamela` (`shamela_verify_quote`) sebelum `ambil`.
+4. **Connector khusus:** `hadithunlocked` (`search_hadith`) untuk takhrij hadits, `tafsir` (`fetch_tafsir`) untuk tafsir ayat, `quran` (`search_quran`) untuk pencarian ayat.
+5. **Jurnal, tesis, dan kitab PDF di luar Shamela:** cari lewat pencarian web (mis. Exa / OpenAlex / archive.org), unduh PDF-nya ke folder bahts (mis. `alat__unduh`), lalu rujuk dengan `<<luar|berkas.pdf|hal>>`. مبحث kontemporer tetap dicek dulu istilah kuncinya di `shamela` (dicatat apa adanya di `riset.txt`).
 
 ## Langkah wajib `riset.txt` dan konflik sumber
 
@@ -20,16 +19,15 @@ Lanjutan `AGENTS.md` bagian «Alur kerja» langkah 2. Daftar perintah CLI lengka
 ## Konteks = bab
 
 Sebelum mengutip atau menisbatkan pendapat dari satu halaman, baca seluruh bab-nya sekali untuk memastikan siapa pembicaranya, syarat/pengecualiannya, dan pendapat lawan yang dibantah:
-1. Kitab sudah di-`ambil` → `bab <id> "<frasa>"`, lalu `halaman <id> <juz> <a-b>` (maks 20 halaman/panggilan) dari judul bab itu sampai judul bab berikutnya.
+1. Kitab sudah di-`ambil` → baca rentang halaman bab dengan `halaman <id> <juz> <a-b>` (maks 20 halaman/panggilan).
 2. Belum di-`ambil` → `shamela_get_toc` (`containing_page_id`) → `shamela_get_book_section` (`title_id`) → `shamela_get_pages_range` sampai `end_page_id` (`has_more` tetap true sesudah bab habis).
 
 ## Prosedur khusus per jenis riset
 
 - **Khilaf:** (1) `shamela_research_scope` (+ `synonyms`) — satu-satunya alat yang memberi status `silent`; status `found` hanya berarti kata-katanya sehalaman, pastikan frasa dengan `shamela_search_phrase`. (2) Untuk tiap mazhab, `shamela_search_phrase` dengan `scope.book_ids` dari `dok/mutamad.md` (`limit: 100`, lanjutkan `offset` sampai `has_more: false`, ulangi sinonim & kata tunggal spesifik). (3) `shamela_search_titles` dengan `scope.category_ids` (14 حنفي، 15 مالكي، 16 شافعي، 17 حنبلي). (4) Sebelum menyimpulkan «tidak ditemukan», cek `shamela_search_pages` dengan `options: {wildcards: true}` dan baca hasilnya. Cek `shamela_scan_consensus` sebelum menulis ijmak/khilaf dan baca saksinya.
-- **Takhrij:** `hadits` + `takhrij <id> <juz> <hal>` (abaikan baris «LAFAZ TIDAK COCOK»; edisi beda nomor cari dulu di edisi pilihan Shamela) + `rawi` (kutip ucapan ulama hanya dari kitab rijal yang ditunjuk, abaikan baris «lafaznya tidak ditemukan»/«lafaz umum») + **selalu** `shamela_search_phrase` `scope.category_ids: [8]` (`التخريج والأطراف`); bila `hadits` 0 hasil, tambah `search_hadith`. Jangan andalkan kolom `takhrij` di `shamela_search_hadith`.
-- **Tafsir:** `tafsir <s:a>` luring (14 kitab) dulu, lalu `shamela_list_tafsirs_for_aya` (`not_indexed_coverage_unknown` belum tentu kosong); teks panjang di `fetch_tafsir` baca tiap `part` sampai `has_more: false`.
+- **Takhrij:** `hadithunlocked` (`search_hadith`) + **selalu** `shamela_search_phrase` `scope.category_ids: [8]` (`التخريج والأطراف`). Jangan andalkan kolom `takhrij` di `shamela_search_hadith`; pastikan lafaz, nomor hadits, dan derajat di kitab lokal hasil `ambil`.
+- **Tafsir:** `tafsir` (`fetch_tafsir`, baca tiap `part` sampai `has_more: false`) dan `shamela_list_tafsirs_for_aya` (`not_indexed_coverage_unknown` belum tentu kosong), lalu `ambil` kitab tafsir yang dikutip.
 - **Adab/tarajim:** `shamela_search_titles` lalu `shamela_search_phrase` `scope.category_ids` 25, 26, 32 (nama pendek ribuan hasil cukup 4 halaman/kategori; baca agar tidak tertukar kata mirip).
-- **Waqfeya (`w<nomor>`):** OCR salah huruf di ±28% kutipan 15 kata dan sering berubah jadi kata sah lain. Salin **data cetak** (`kartu w…`), **lafaz kutipan**, dan **juz/halaman cetak** hanya dari scan (`halaman w…`, PNG/PDF), bukan OCR. Kamus berkolom / kitab berhamisy: cari lewat daftar isi scan, bukan `cari`. Bukti `<<w<nomor>|<berkas>|<hal PDF>>>`; bila digabung bukti Shamela di satu catatan kaki, bukti Shamela wajib berpotongan.
 
 ## Jebakan dan batas connector luar
 

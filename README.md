@@ -1,7 +1,5 @@
 # Mesin Bahts
 
-**Language:** English · [Indonesia](README.id.md) · [العربية](README.ar.md)
-
 **Mesin Bahts ("bahth engine") is a toolkit for coding agents (Claude Code, Codex, OpenCode and similar) to write a بحث, an Arabic-language Islamic studies research paper: every quotation is checked against the cited page of the Shamela library (المكتبة الشاملة) book, then the manuscript is built into Word and PDF.**
 
 <img src="dok/banner.jpg" width="100%" alt="A student in a hijab in a library with books flying around her">
@@ -19,20 +17,20 @@ This README is a map for agents. The user only pastes this repository's link int
 | For | coding agents that can run commands; the end user is a student writing a bahts |
 | Working rules | [`AGENTS.md`](AGENTS.md) (in Indonesian) |
 | Command entry point | `python mesin/bahts.py <perintah>` |
-| Flow | `periksa` → `baru` → gather sources → `ambil` → write `naskah.txt` & `pustaka` → `cek` (`dirasat-cek` if needed) → `rakit` → reviewer (`peta`, `bukti`, `pratinjau`) → `cek` and `rakit` again (`tahap` tracks state) |
+| Flow | `periksa` → `baru` → gather sources (MCP connectors) → `ambil` → write `naskah.txt` & `pustaka` → `cek` → `rakit` → reviewer (`bukti`, `pratinjau`) → `cek` and `rakit` again |
 | MCP connectors | `shamela` (required), `qurangallery`, `turath`, `hadithunlocked`, `tafsir`, `quran`, `qaf` |
 | Requirements | listed by `python mesin/bahts.py periksa`; `rakit` needs Windows + Microsoft Word |
 | Version | [releases](https://github.com/Farisarditiyanto/mesin-bahts/releases), [`CHANGELOG.md`](CHANGELOG.md) |
 | License | AGPLv3 or later ([`LICENSE`](LICENSE)) |
 
-Commands, markers and program output are in Indonesian and are quoted here as they are typed or printed. Words used below: bahts = بحث (research paper), naskah = manuscript, kitab = book, `GAGAL` = failed, perhatian = warning, `BELUM` = not yet, `BERIKUTNYA` = next step.
+Commands, markers and program output are in Indonesian and are quoted here as they are typed or printed. Words used below: bahts = بحث (research paper), naskah = manuscript, kitab = book, `GAGAL` = failed, perhatian = warning, `BELUM` = not yet.
 
 ## Getting started
 
 1. Read all of [`AGENTS.md`](AGENTS.md). Those are the working rules. For a new user, start with [`dok/pemakai-baru.md`](dok/pemakai-baru.md).
 2. Run `python mesin/bahts.py periksa` (Linux/macOS: `python3`). Fix each `BELUM` line with the command it names.
 3. Make sure the `shamela` connector is connected: the tool `shamela_search_phrase` exists. How to register it and sign in, per agent: `dok/pemakai-baru.md` step 4.
-4. Later session, or you do not know how far a bahts has got: `python mesin/bahts.py tahap <folder>`. Follow the `BERIKUTNYA` line.
+4. Later session, or you do not know how far a bahts has got: run `python mesin/bahts.py cek <folder>` and check the PDF/report in the folder.
 
 The repository is not on the computer yet: run this block from the user's Documents folder, before step 2. Target folder and the way without `git`: `dok/pemakai-baru.md` step 1.
 
@@ -42,7 +40,7 @@ cd mesin-bahts
 python mesin/bahts.py periksa
 ```
 
-Computer requirements and how to fix them are in one place: `python mesin/bahts.py periksa`. `rakit` needs Windows + desktop Microsoft Word; Linux/macOS can write and run `cek`, without Word and PDF. Gathering sources needs the `shamela` connector (a shamela.link account); الدراسات السابقة (previous studies) needs an OpenAlex key (`dok/pemakai-baru.md` step 6).
+Computer requirements and how to fix them are in one place: `python mesin/bahts.py periksa`. `rakit` needs Windows + desktop Microsoft Word; Linux/macOS can write and run `cek`, without Word and PDF. Gathering sources needs the `shamela` connector (a shamela.link account).
 
 ### Agents and connectors
 
@@ -79,18 +77,16 @@ Computer requirements and how to fix them are in one place: `python mesin/bahts.
 | Step | Command | Result |
 |---|---|---|
 | Create the folder | `baru <folder> "<judul>"` | `naskah.txt` (outline), `riset.txt` |
-| Find sources | connector `shamela_*`, `temukan`, `katalog`, `edisi`, `hadits`, `dirasat`; without internet: `tafsir <surat:ayat>`, `takhrij <id> <juz> <hal>`, `rawi <id> <juz> <hal>`, `akar <id> "<akar>"`; books not in Shamela: `waqfeya "<judul>"` | book number + volume/page (a pointer) |
-| Download a book | `ambil <id>` or `ambil <folder>`; Waqfeya: `ambil w<nomor>` | `kitab/<id>/`, `kitab/waqfeya/w<nomor>/` |
+| Find sources | MCP connectors (`shamela_*`, `qurangallery`, `turath`, `hadithunlocked`, `tafsir`, `quran`, `qaf`) | book number + volume/page (a pointer) |
+| Download a book | `ambil <id>` or `ambil <folder>` | `kitab/<id>/` |
 | Publication data | `kartu <id>`, `pustaka <folder>` | first reference and المصادر draft from cited books |
-| Read the text | `cari`, `teks`, `bab`, `halaman` | local text to copy exactly |
-| Check | `cek <folder>` (`--jejak` for quotations that are not found); online DOI check: `dirasat-cek <folder>` | `GAGAL: n`, perhatian, `NASKAH_SHA256` |
-| Reviewer | optional `peta <folder>`, `bukti <folder> [awal-akhir]`, `ubah <folder> [pembanding]` | offline structure/source/claim-arc overview ([`dok/pemeriksaan.md`](dok/pemeriksaan.md)), the page text around each footnote (Shamela, Waqfeya, and research PDFs), body paragraphs without a footnote, and revision diff with token conservation |
+| Read the text | `halaman <id> <juz> <hal>` (or range `10-14`), `kitab` | local text to copy exactly |
+| Check | `cek <folder>` | `GAGAL: n`, perhatian, `NASKAH_SHA256` |
+| Reviewer | `bukti <folder> [awal-akhir]`, `halaman` | page text around each footnote (Shamela and local PDFs), `{Q:}` text, body paragraphs without a footnote ([`dok/pemeriksaan.md`](dok/pemeriksaan.md)) |
 | Build | `rakit <folder> [--fasl n]` (Windows + Word) | `.docx` + `.pdf` (cover, footnotes, المصادر والمراجع, الفهارس), `HALAMAN_ISI`, `HALAMAN` |
-| Status | `tahap <folder>` | `NASKAH=`, `HASIL=`, `RAKIT=`, `BERIKUTNYA` |
-| Diagrams | `diagram <folder>` (Node.js + Chrome/Edge) | each `<nama>.mmd` (Mermaid) becomes `<nama>.png`, printed through `#G` |
 | Visual preview | `pratinjau <folder> [halaman]` | built PDF pages as 2×2 PNG grids in TEMP (or a single page) for layout review |
 
-Every command = `python mesin/bahts.py <perintah>`. Full list with arguments: `python mesin/bahts.py`. List of manuscript markers (`#F`, `{Q:}`, `{H:}`, `@format`, …): `python mesin/bahts.py tanda`. A sample manuscript that passes `cek`: [`contoh/naskah.txt`](contoh/naskah.txt) (`ambil 11223`, then `cek contoh`).
+Every command = `python mesin/bahts.py <perintah>`. Full list with arguments: `python mesin/bahts.py`. List of manuscript markers (`#F`, `{Q:}`, `{H:}`, `@format`, …): `python mesin/bahts.py tanda` ([`dok/tanda.md`](dok/tanda.md)). Diagrams or equations are rendered to PNG externally and embedded via `#G`. A sample manuscript that passes `cek`: [`contoh/naskah.txt`](contoh/naskah.txt) (`ambil 11223`, then `cek contoh`).
 
 ### What `cek` proves
 
@@ -100,11 +96,10 @@ Every command = `python mesin/bahts.py <perintah>`. Full list with arguments: `p
 - Verses are printed from the Hafs mushaf in Uthmani script (`mesin/quran_hafs_v22.json`) through `{Q:surah:ayat}`. A verse typed by hand inside ﴿…﴾ with a «سورة …» reference = `GAGAL`; without a reference = perhatian. A verse without ﴿…﴾ after «قال الله تعالى» that is referenced «سورة …» is also `GAGAL`.
 - `<<sid|juz|hal|#123>>` passes only if 123 is a hadith head at the start of a line on that page («123 - حدثنا», «36 - (123)», «(123) - حدثنا»); verse numbers and note numbers are rejected. This proves the number is there, not the wording.
 - A takhrij «رقم الحديث (123)، 4/56.» followed directly by evidence: the number must be a hadith head around that page, and the evidence wording must be in the hadith with that number. The result is a perhatian, not `GAGAL`.
-- `cek --jejak`: a quotation that is not found is searched for in the other downloaded books, at most 3 books per text; slightly different wording is pointed out as «Paling mirip»; a quotation that continues onto the next page is shown with its range (ص21-22). A hint only. A book that cannot be read is skipped with the warning «jejak belum lengkap». The first search prepares the book text, so it can take long.
-- Sources outside Shamela: `<<luar|berkas.pdf|hal>>` only gets its page pointed out, it is never passed. Waqfeya books `<<w…|berkas|hal>>`: `cek` does not judge the wording because the OCR gets letters wrong; the reviewer reads it in the scan. `GAGAL` only if the marker is malformed, the book is not downloaded, the file or page does not exist, or a quotation of at least 25 letters with under 60% OCR match on the cited page appears verbatim on another page.
-- Ways of quoting (perhatian, not `GAGAL`): a sentence outside quotation marks with 8 or more consecutive words identical to its evidence page, a paraphrase without «انظر:», a verbatim quotation only introduced by «قال …:» but referenced with «انظر:», and a quotation longer than 60 words outside a `#Q` block quotation. A quotation whose footnote ends «بتصرف» (wording slightly changed) is matched by similarity instead of word for word: too far or too short is `GAGAL`. The word limits are repository rules. Whether a paraphrase is faithful to its evidence page is not judged: evidence with a fragment only proves the fragment.
+- Sources outside Shamela: `<<luar|berkas.pdf|hal>>` points to a local PDF in the bahts folder (its text is checked/shown in `bukti`, never silently passed).
+- Ways of quoting (perhatian, not `GAGAL`): a sentence outside quotation marks with 8 or more consecutive words identical to its evidence page, a paraphrase without «انظر:», a verbatim quotation only introduced by «قال …:» but referenced with «انظر:», and a quotation longer than 60 words. A quotation whose footnote ends «بتصرف» (wording slightly changed) is matched by similarity instead of word for word: too far or too short is `GAGAL`. Whether a paraphrase is faithful to its evidence page is not judged: evidence with a fragment only proves the fragment.
 - A takhrij outside the Sahihayn without a grade (and without «ولم أقف على حكم …») = `GAGAL`.
-- Every perhatian must be handled: each line is printed with its code («! 3f9a2c baris …»), then fixed in the manuscript, or accepted with `terima <kode> <alasan>` in `riset.txt` if it really cannot be fixed. While any is unhandled, `tahap` prints `NASKAH=PERHATIAN` and `rakit` prints «BELUM SELESAI». A perhatian from `riset.txt` cannot be accepted. The reason is not judged by the machine: that is the step 5 reviewer's job.
+- Every perhatian must be handled: each line is printed with its code («! 3f9a2c baris …»), then fixed in the manuscript, or accepted with `terima <kode> <alasan>` in `riset.txt` if it really cannot be fixed. While any is unhandled, `rakit` prints «BELUM SELESAI». A perhatian from `riset.txt` cannot be accepted. The reason is not judged by the machine: that is the step 5 reviewer's job.
 - What `cek` cannot judge (the speaker, whether the book is mu'tamad, quotations without a footnote): `dok/pemeriksaan.md` (limits of `cek`). That is the step 5 reviewer's job.
 
 `cek` and `rakit` use neither the internet nor the connectors: their result must be the same without a network.
@@ -112,7 +107,7 @@ Every command = `python mesin/bahts.py <perintah>`. Full list with arguments: `p
 ### Page standard
 
 - The basis is «[القواعد المنظمة لتسجيل الرسالة العلمية وكتابتها وطباعتها وتقديمها](https://units.imamu.edu.sa/colleges/cmc/AcademicDepts/SiteAssets/Pages/d_j_e_p/%D8%A7%D9%84%D9%82%D9%88%D8%A7%D8%B9%D8%AF%20%D8%A7%D9%84%D9%85%D9%86%D8%B8%D9%85%D8%A9%20%D9%84%D8%AA%D8%B3%D8%AC%D9%8A%D9%84%20%D8%A7%D9%84%D8%B1%D8%B3%D8%A7%D9%84%D8%A9%20%D8%A7%D9%84%D8%B9%D9%84%D9%85%D9%8A%D8%A9.pdf)» (جامعة الإمام, Imam Muhammad ibn Saud Islamic University, 1442 AH) and the notes of the bahts class lecturer at معهد العلوم الإسلامية والعربية في جاكرتا. The origin of each rule: [`dok/standar.svg`](dok/standar.svg).
-- New bahts start with `@format: baku`: Traditional Arabic, body 16, footnotes 12, verses 14, headings 18, single spacing, first-line indent 1.5 cm, right margin 3 cm (the guide «دليل كتابة خطة البحث والرسائل العلمية» of كلية الآداب, King Saud University, pp. 26–28; verse and heading sizes chosen by the user). A manuscript without `@format` keeps `imam` (body 18, footnotes 14, headings 20, indent 0.8 cm, right margin 3.5 cm).
+- New bahts start with `@format: baku`: Traditional Arabic, body 16, footnotes 12, verses 14, headings 18, single spacing, first-line indent 1.5 cm, right margin 3 cm (the guide «دليل كتابة خطة البحث والرسائل العلمية» of كلية الآداب, King Saud University, pp. 26–28; verse and heading sizes chosen by the user). A manuscript without `@format` defaults to `imam_ayat16` (body 18, verses 16, footnotes 14, headings 20, indent 0.8 cm, right margin 3.5 cm).
 - The lecturer asks for another layout: see `dok/pengaturan-bahts.md` «Sebelum tiap bahts» (`@format`, `@templat`, `@sampul`, `@spasi`, `@catatan_kaki`). In the user's folder do not change files in `mesin/`; a new profile in `mesin/format.json` is a change to the machine.
 - Digits: the campus rules and the lecturer's notes do not name the kind of digits. The campus's official examples use ٠١٢٣ for page numbers, footnotes, references, years, verse numbers and فهرس: «[دليل إعداد وكتابة الرسائل العلمية](https://units.imamu.edu.sa/shis/sij/FilesLibrary/Documents/Guide%20to%20preparing%20and%20writing%20scientific%20theses.pdf)» (جامعة الإمام, second edition) and «[مجلة العلوم الشرعية](https://journals.imamu.edu.sa/index.php/jis)». So the PDF prints ٠١٢٣ in all those places, whatever digits are typed in the manuscript. Links and DOIs (`https://…`, `www.…`, `doi.org/…`, `10.xxxx/…`) are printed left-to-right as they are.
 - The lecturer asks for 0123 → `@angka: latin`. Only the verse numbers in footnotes → `@angka_ayat: latin`.
@@ -123,34 +118,32 @@ Every command = `python mesin/bahts.py <perintah>`. Full list with arguments: `p
 | Location | Contents |
 |---|---|
 | `mesin/bahts.py` | the only command entry point |
-| `mesin/olah.py`, `naskah.py`, `cek_*.py`, and their helper modules | `cek` (architecture invariants enforced by `.github/uji_arsitektur.py`) |
+| `mesin/olah.py`, `naskah.py`, `cek_*.py`, and their helper modules | `cek` (offline citation, verse, hadith, and academic-standard verification) |
 | `mesin/quran_hafs_v22.json`, `nama_surah.json` | mushaf text and surah names |
-| `mesin/shamela.py` | book download, catalogue, `cari`, `teks`, `bab`, `halaman` |
-| `mesin/jaringan.py` | transport for outside services, safe redirects, rate limits, and complete downloads |
+| `mesin/shamela.py` | book download (`ambil`), metadata (`kartu`, `kitab`), local page reader (`halaman`) |
+| `mesin/jaringan.py` | HTTP download transport with safe redirects and retries |
 | `mesin/pustaka.py` | `#R` bibliography draft generator from cited books (`pustaka`) |
-| `mesin/peta.py`, `revisi.py` | offline manuscript map (`peta`) and revision diff (`ubah`) |
 | `mesin/pratinjau.py` | PDF pages to 2×2 PNG visual grids in TEMP (`pratinjau`) |
-| `mesin/tahap.py`, `rakit.py`, `produk.py` | state of a bahts; the Python side of `rakit` (lock, `.rakit-*` folders, installing the results); result file names and report lines |
-| `mesin/rakit.ps1`, `word.ps1`, `teks_pdf.py` | Word/PDF builder, the identity of its own Word process, and PDF text |
-| `mesin/format.json` | page layout profiles (`@format`) |
-| `mesin/sampul_qism.docx`, `sampul.doc`, `sampul_jakarta.docx`, `kepala_kotak.docx` | cover and page header templates |
-| `mesin/kepala.ps1` | page headers and footers of each `@kepala`, footnote separator |
+| `mesin/rakit.py`, `produk.py` | Python side of `rakit` (lock, `.rakit-*` folders, result installation) and report lines |
+| `mesin/rakit.ps1`, `word.ps1`, `teks_pdf.py` | Word/PDF builder, the identity of its own Word process, and PDF text/layout verification |
+| `mesin/format.json` | 6 active page layout profiles (`@format`) |
+| `mesin/sampul_qism.docx`, `sampul.doc`, `sampul_jakarta.docx`, `kepala_kotak.docx` | cover, logo, and page header templates |
+| `mesin/kepala.ps1` | page headers and footers (`klasik`, `-`, `kotak`, `bagian`), footnote separator |
 | `mesin/fihris.ps1` | indexes of verses and hadith (`@fihris_ayat`, `@fihris_hadits`) |
 | `mesin/sisipan.ps1` | ruled boxes `#T` and numbered lists `#-` |
 | `mesin/naskah_baru.txt`, `riset_baru.txt` | the outline made by `baru` |
 | `contoh/` | sample `naskah.txt` + `riset.txt` and `jebakan/` for tests |
 | `.mcp.json`, `opencode.json` | connector list (`opencode.json` = the copy for OpenCode) |
 | `.ruff.toml`, `ty.toml` | bug linter (`ruff`) and static type checker (`ty`, `win32` + `linux`) configuration |
-| `dok/` | [`pemakai-baru.md`](dok/pemakai-baru.md), [`pengaturan-bahts.md`](dok/pengaturan-bahts.md), [`riset-alat.md`](dok/riset-alat.md), [`pemeriksaan.md`](dok/pemeriksaan.md), [`penulisan-sumber.md`](dok/penulisan-sumber.md), [`mutamad.md`](dok/mutamad.md), [`standar.svg`](dok/standar.svg) |
-| `.github/` | `uji_*.py`, [`bantu.py`](.github/bantu.py), [`workflows/tes.yml`](.github/workflows/tes.yml), [`workflows/rilis.yml`](.github/workflows/rilis.yml), [`uji_word_startup.ps1`](.github/uji_word_startup.ps1), [`uji_pemeriksa/prompt.md`](.github/uji_pemeriksa/prompt.md) (`.github/uji_pemeriksa/`) |
-| `kitab/`, `bahts/`, `sampul_saya.txt`, `keluaran_saya.txt`, `kunci_openalex.txt` | user data on their computer, not in git |
+| `dok/` | [`pemakai-baru.md`](dok/pemakai-baru.md), [`pengaturan-bahts.md`](dok/pengaturan-bahts.md), [`riset-alat.md`](dok/riset-alat.md), [`pemeriksaan.md`](dok/pemeriksaan.md), [`penulisan-sumber.md`](dok/penulisan-sumber.md), [`tanda.md`](dok/tanda.md), [`mutamad.md`](dok/mutamad.md), [`standar.svg`](dok/standar.svg) |
+| `.github/` | `uji_*.py`, [`bantu.py`](.github/bantu.py), [`workflows/tes.yml`](.github/workflows/tes.yml), [`workflows/rilis.yml`](.github/workflows/rilis.yml), [`uji_word_startup.ps1`](.github/uji_word_startup.ps1) |
+| `kitab/`, `bahts/`, `sampul_saya.txt`, `keluaran_saya.txt` | user data on their computer, not in git |
 
 ### Changing the machine
 
-- The rules: [`AGENTS.md`](AGENTS.md) («Mengubah mesin») and `.github/uji_arsitektur.py`.
-- Tests & checks: `python .github/uji_semua.py` (reads `.github/workflows/tes.yml`, including `.github/uji_arsitektur.py`, `ruff`, and `ty`; test books: `.github/kitab-ci.txt`).
-- Changes the user notices go into [`CHANGELOG.md`](CHANGELOG.md), section «Belum dirilis».
-- [`README.id.md`](README.id.md) and [`README.ar.md`](README.ar.md) are translations of this file: change all three together (`.github/uji_readme.py` compares them).
+- The rules: [`AGENTS.md`](AGENTS.md) («Mengubah mesin»).
+- Tests & checks: `python .github/uji_semua.py` (reads `.github/workflows/tes.yml`, including `.github/uji_dasar.py`, `ruff`, and `ty`; test books: `.github/kitab-ci.txt`).
+- Changes the user notices go into [`CHANGELOG.md`](CHANGELOG.md), section «Belum dirilis», and [`README.md`](README.md).
 - Problems: an issue with the output of `periksa`, the command, and its message.
 
 ### License

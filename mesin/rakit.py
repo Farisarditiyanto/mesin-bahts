@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Alur `rakit` sisi Python: satu rakit sekali jalan (kunci), folder kerja .rakit-*, `cek`, rakit.ps1 (Word), pemeriksaan
-hasil, lalu pemasangan hasil dengan cadangan. Kunci, folder kerja, dan cadangan dibaca juga oleh `tahap`."""
+hasil, lalu pemasangan hasil dengan cadangan."""
 import hashlib, os, re, shutil, subprocess, sys, tempfile, time, zipfile
 from contextlib import contextmanager
 from enum import Enum
 from pathlib import Path
 from typing import NamedTuple
 
-import dasar, huruf, olah, produk, revisi, teks_pdf
+import dasar, huruf, olah, produk, teks_pdf
 from berkas import sementara
 from dasar import perintah
 
@@ -402,7 +402,7 @@ def _rakit_di(f, jalur, kerja, fasl):
     cek = olah.periksa(f)
     galat, belum, terima = (len(x) for x in (cek.ctx.galat, cek.ctx.perhatian, cek.ctx.diterima))
     if galat:
-        olah.cetak(cek, jalur)
+        olah.cetak(cek)
         sys.exit(f"Belum dirakit: {galat} galat di atas harus beres dulu.")
     laporan = produk.laporan(fasl)
     # naskah yang lolos dicetak satu baris; rinciannya tetap di laporan
@@ -461,7 +461,6 @@ def _rakit_di(f, jalur, kerja, fasl):
     elif (f / khulasah).exists():  # naskah tidak lagi ber-{X}: salinan lama dibuang bersama penggantian hasil
         buang.append(khulasah)
     terbitkan(kerja, f, terbit, buang)
-    revisi.simpan_salinan(cek.sidik_naskah, f / "naskah.txt")
     for b in baris:
         if b.startswith(produk.HITUNGAN):
             print(b)

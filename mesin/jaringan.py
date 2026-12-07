@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Transport layanan luar: pengalihan aman, percobaan ulang, jatah, dan unduhan utuh."""
+"""Transport unduhan kitab dan font: pengalihan aman, percobaan ulang, dan unduhan utuh."""
 import functools, time, urllib.error, urllib.parse
 
 from berkas import sementara
 
 UA = {"User-Agent": "curl/8"}
 COBA = 3  # tiap kitab dicoba sebanyak ini kalau unduhannya putus
-SEMENTARA = (500, 502, 503)  # jawaban HTTP yang biasanya hilang sendiri (504 tidak: OpenAlex memakainya untuk «pencarian terlalu berat»)
+SEMENTARA = (500, 502, 503)  # jawaban HTTP sementara
 
 
-# http.client dan urllib.request (±25 ms impor) dimuat saat dipakai: perintah tanpa internet (`cek`, `cari`) tidak memakainya
+# http.client dan urllib.request (±25 ms impor) dimuat saat dipakai: perintah tanpa internet (`cek`) tidak memakainya
 @functools.cache
 def _gagal_jaringan():
     """Unduhan yang putus/gagal di jaringan (bukan nomor kitab yang salah)."""
@@ -66,34 +66,6 @@ def buka(url, data=None, kepala=UA, waktu=60):
             if i == COBA - 1:
                 raise
         time.sleep(2 ** i)
-
-
-# jawaban yang bukan JSON atau berbentuk lain: kalimat untuk pemakai, dipakai tiap layanan pencarian
-JAWABAN_ASING = "bukan data yang dikenal mesin"
-SEBAB_ASING = "layanannya mungkin sedang perawatan atau berubah, atau wifi minta masuk dulu lewat peramban"
-SABAR_JATAH = 30 # detik; layanan minta menunggu lebih lama dari ini = jatah pencarian habis, bukan sekadar terlalu cepat
-
-
-def tunggu_jatah(e, ulang, habis):
-    """HTTP 429 dari `buka` = jatah permintaan layanan sementara habis (turath, alminasa): tunggu sesuai retry-after
-    (bawaan 11 detik), lalu pemanggil mengulang sekali. Diminta menunggu lebih dari SABAR_JATAH, atau sudah diulang =
-    jatahnya habis: SystemExit(habis), «{menit}» di dalamnya = perkiraan menit sampai terbuka lagi. Galat lain dilempar lagi."""
-    if e.code != 429:
-        raise e
-    tunggu = e.headers.get("retry-after") or ""
-    tunggu = int(tunggu) if tunggu.isdecimal() else 11  # layanan membatasi permintaan beruntun dan jumlah pencarian
-    if tunggu > SABAR_JATAH or not ulang:
-        raise SystemExit(habis.format(menit=tunggu // 60 + 1))
-    time.sleep(tunggu + 1)
-
-
-def buka_berjatah(habis, url, data=None, kepala=UA):
-    """`buka` untuk layanan berjatah: HTTP 429 ditunggu lalu diulang sekali (`tunggu_jatah`, pesan `habis`)."""
-    for ulang in (True, False):
-        try:
-            return buka(url, data, kepala)
-        except urllib.error.HTTPError as e:
-            tunggu_jatah(e, ulang, habis)
 
 
 def tulis_biner(jalur):

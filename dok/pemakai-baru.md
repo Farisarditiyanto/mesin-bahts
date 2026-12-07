@@ -20,4 +20,3 @@ Lanjutan `AGENTS.md` bagian «Sebelum tiap bahts». Anggap pemakai baru belum me
      - **Agent lain:** daftarkan alamat dari `.mcp.json` lewat pengaturan MCP agent itu.
    - Bila pemakai menolak atau belum bisa masuk `shamela`, jangan mulai mengumpulkan bahan; tunggu sampai tersambung.
 5. **Connector pelengkap di `.mcp.json`:** pasang sekaligus bersama `shamela` (minta izin sekali untuk semua): `qurangallery`, `turath`, `hadithunlocked`, `tafsir`, `quran` (tanpa akun), dan `qaf` (akun Qaf gratis; lewati bila tidak punya/menolak). Berbeda dari `shamela`, kegagalan connector ini tidak menahan pekerjaan — lanjut dan sebut di laporan akhir.
-6. **Kunci OpenAlex:** hanya diminta bila dosen meminta الدراسات السابقة dan `kunci_openalex.txt` + `OPENALEX_API_KEY` kosong. Minta kunci gratis (openalex.org > Settings > API key) dan simpan satu baris di `kunci_openalex.txt` saja.
