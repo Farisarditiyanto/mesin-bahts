@@ -73,6 +73,14 @@ def utama():
             dibuat.append(Path(rk.stdout.strip().split(": ", 1)[1]).parent)
             assert not (akar / "kitab").exists(), "pratinjau menyentuh kitab/cache"
 
+            # PDF lebih lama dari naskah.txt -> peringatan di stderr tanpa mengotori stdout
+            baru_ts = time.time() + 10
+            os.utime(f / "naskah.txt", (baru_ts, baru_ts))
+            rusang = jalankan("1")
+            assert rusang.returncode == 0 and rusang.stdout.startswith("hal 1: "), rusang.stdout + rusang.stderr
+            assert "lebih lama daripada naskah.txt" in rusang.stderr, rusang.stderr
+            dibuat.append(Path(rusang.stdout.strip().split(": ", 1)[1]).parent)
+
             # Rentang salah & PDF tidak ada ditolak dengan pesan jelas
             for salah in ("0", "4-2", "999", "abc"):
                 rs = jalankan(salah)

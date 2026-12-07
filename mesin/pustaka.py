@@ -12,7 +12,7 @@ import norma
 import shamela
 from cek_rujukan import bentuk_judul, judul_di_baris
 from dasar import ANGKA_LATIN
-from olah import adalah_mushaf, kunci_urut, periksa
+from olah import adalah_mushaf, kunci_urut, urai_struktur
 
 _BIDANG = (
     ("judul", re.compile(r"^الكتاب$")),
@@ -350,7 +350,7 @@ def _daftar(nomor):
 
 def cetak(folder):
     """Cetak blok #R yang bisa ditempel, lalu petunjuk per kitab untuk mencocokkannya dengan daftar saat ini."""
-    ctx = periksa(folder).ctx
+    ctx = urai_struktur(folder)
     gaya = ctx.meta.get("pustaka_gaya", "judul")
     sids = _buku(ctx.penunjuk)
     baris_r = {n: teks for n, teks in ctx.pustaka_baris if not adalah_mushaf(teks)}

@@ -46,8 +46,15 @@ $spasiAktif = $SPASI
 $HINDI = [bool]$RENCANA.hindi
 function Angka($s) {
     $s = [string]$s
-    if (-not $HINDI) { return $s }
-    return -join ($s.ToCharArray() | ForEach-Object { if ($_ -ge [char]'0' -and $_ -le [char]'9') { [char](0x0660 + [int]$_ - 48) } else { $_ } })
+    if (-not $HINDI -or -not $s) { return $s }
+    $c = $s.ToCharArray()
+    $ubah = $false
+    for ($k = 0; $k -lt $c.Length; $k++) {
+        $ch = $c[$k]
+        if ($ch -ge '0' -and $ch -le '9') { $c[$k] = [char](0x0660 + [int]$ch - 48); $ubah = $true }
+    }
+    if ($ubah) { return [string]::new($c) }
+    return $s
 }
 # huruf (teks Latin dan Arab sekaligus), ukuran, dan tebal sebuah objek Font Word; yang $null tidak disentuh
 function Huruf($font, $nama, $ukuran, $tebal) {
@@ -114,6 +121,10 @@ try {
     # 2 = angka di teks Arab dicetak ٠-٩, di teks Latin 0-9; 0 = selalu 0-9
     $numeralLama = $word.Options.ArabicNumeral
     $NUMERAL = if ($HINDI) { 2 } else { 0 }; $word.Options.ArabicNumeral = $NUMERAL
+    # Matikan pemeriksa ejaan/tata bahasa latar belakang dan penomoran halaman otomatis selama menyusun di Draft;
+    # dikembalikan di finally agar pengaturan Word pemakai tidak berubah.
+    $spellLama = $word.Options.CheckSpellingAsYouType; $gramLama = $word.Options.CheckGrammarAsYouType; $pagLama = $word.Options.Pagination
+    $word.Options.CheckSpellingAsYouType = $false; $word.Options.CheckGrammarAsYouType = $false; $word.Options.Pagination = $false
     # huruf profil yang tidak terpasang diganti Word diam-diam: berhenti di sini saja
     if (@($word.FontNames) -notcontains $TA) { throw "Huruf [$TA] belum terpasang di Windows. Jalankan: python mesin/bahts.py periksa" }
     if (@($word.FontNames) -notcontains $TJ) { Write-Output "PERINGATAN: huruf judul $TJ belum terpasang di Windows: judul dicetak $TA."; $TJ = $TA }
@@ -139,7 +150,7 @@ try {
             $fa = $pa.Range.Font; $ft2 = $pt.Range.Font
             # sifat ditulis satu-satu: $font.$nama = … pada objek COM diam-diam tidak berpengaruh. Ukuran ditulis [single]:
             # nilai bacaan COM yang ditulis apa adanya ke Size/SizeBi merusak pengikat COM PowerShell 5.1 untuk sifat itu, dan
-            # sesudahnya tiap penulisan bilangan bulat ke sifat itu (MuatRumus) di proses ini gagal «Specified cast is not valid»
+            # sesudahnya tiap penulisan bilangan bulat ke sifat itu di proses ini gagal «Specified cast is not valid»
             $T = 9999999
             if ($fa.Size -ne $T) { $ft2.Size = [single]$fa.Size }; if ($fa.SizeBi -ne $T) { $ft2.SizeBi = [single]$fa.SizeBi }
             if ($fa.Bold -ne $T) { $ft2.Bold = $fa.Bold }; if ($fa.BoldBi -ne $T) { $ft2.BoldBi = $fa.BoldBi }
@@ -546,15 +557,19 @@ try {
     # Word hint eastAsia: run itu memakai huruf East Asian, yang di dokumen ini kosong, jadi tercetak MS Mincho selebar huruf
     # CJK («al-Qāsimī’ s»). Mengganti Name/NameBi tidak membuang hint itu, dan NameFarEast menolak huruf non-East Asian
     # (0x800A16D4). Tanda yang diketik ulang sesudah rentangnya ber-Times dinilai ulang Word tanpa hint
+    $RE_LATIN = [regex]::new([string]$DATA.latin, [System.Text.RegularExpressions.RegexOptions]::Compiled)
+    $RE_TAUTAN = [regex]::new([string]$DATA.tautan, [System.Text.RegularExpressions.RegexOptions]::Compiled)
+    $RE_PETIK = [regex]::new('[‘’“”]', [System.Text.RegularExpressions.RegexOptions]::Compiled)
     function PetikUlang($rg, $awal, $teks) {
-        foreach ($m in [regex]::Matches($teks, '[‘’“”]')) {   # bukan tanda aslinya: PowerShell membacanya tanda petik kode
+        if (-not $RE_PETIK.IsMatch($teks)) { return }
+        foreach ($m in $RE_PETIK.Matches($teks)) {   # bukan tanda aslinya: PowerShell membacanya tanda petik kode
             $q = $rg.Duplicate; $q.SetRange($awal + $m.Index, $awal + $m.Index + 1); $q.Text = $m.Value
         }
     }
     function Latin($rg, $awal, $teks, $ukuran) {
-        if (-not $teks -or $teks -notmatch $DATA.latin) { return }
+        if (-not $teks -or -not $RE_LATIN.IsMatch($teks)) { return }
         $u = [Math]::Ceiling($ukuran * $rasioLatin)       # matan 18 -> 12, catatan kaki 14 -> 10, sel tabel 16 -> 11
-        foreach ($a in [regex]::Matches($teks, $DATA.latin)) {
+        foreach ($a in $RE_LATIN.Matches($teks)) {
             $l = $rg.Duplicate; $l.SetRange($awal + $a.Index, $awal + $a.Index + $a.Length); Huruf $l.Font 'Times New Roman' $u $null
             PetikUlang $rg ($awal + $a.Index) $a.Value
         }
@@ -589,8 +604,8 @@ try {
     # tautan/DOI (pola olah.TAUTAN) = run kiri-ke-kanan, dicetak apa adanya: di teks kanan-ke-kiri Word (angka konteks)
     # mencetak «doi.org/10.21608/jasis.2021» sebagai «doi.org/١٠,٢١٦٠٨/jasis.٢٠٢١». $teks mulai di posisi $awal cerita $rg
     function Tautan($rg, $awal, $teks) {
-        if (-not $teks) { return }
-        foreach ($a in [regex]::Matches($teks, $DATA.tautan)) {
+        if (-not $teks -or -not $RE_TAUTAN.IsMatch($teks)) { return }
+        foreach ($a in $RE_TAUTAN.Matches($teks)) {
             $l = $rg.Duplicate; $l.SetRange($awal + $a.Index, $awal + $a.Index + $a.Length); $l.Select(); $word.Selection.LtrRun()
         }
     }
@@ -598,8 +613,8 @@ try {
     # «Journal …, Vol. 3, No. 3, 2022, pp. 25-36.» kanan-ke-kiri (titik pindah ke depan, potongan judul tertukar) dan
     # mencetak angkanya ٠-٩. Nomor catatan kaki, «انظر:», dan pemisah «؛» tetap kanan-ke-kiri
     function LatinLtr($rg, $awal, $teks) {
-        if (-not $teks) { return }
-        foreach ($a in [regex]::Matches($teks, $DATA.latin)) {
+        if (-not $teks -or -not $RE_LATIN.IsMatch($teks)) { return }
+        foreach ($a in $RE_LATIN.Matches($teks)) {
             $ujung = $a.Index + $a.Length
             # titik penutup ikut run itu (tidak pindah ke depan) hanya kalau sebelum rentang ini tidak ada kalimat Arab selain
             # «انظر:»/«ينظر:»/«راجع:» dan pemisah «؛»: rujukan Latin, bukan kalimat Arab yang kebetulan berakhir kata Latin
@@ -633,27 +648,28 @@ try {
         $teks = TeksRuns $runsC
         $fn = $doc.Footnotes.Add($rg, $nomor, (' ' + $teks))
         $fr = $fn.Range                                  # mulai dari spasi di depan teks; tanda + spasi Word di depannya
+        $frStart = $fr.Start
         Huruf $fr.Font $TA $uCatatan 0; $fr.Font.Superscript = 0; $fr.Font.Color = -16777216
         $fr.Select(); $word.Selection.RtlRun()
         if ($c.al) {   # @angka_ayat: latin: angka di run kiri-ke-kanan dicetak Word 0-9 walau angka konteks
             foreach ($a in [regex]::Matches((TeksRuns $runsC '__'), '[0-9]+(?:[-–][0-9]+)*')) {
-                $l = $fn.Range; $l.SetRange($fr.Start + 1 + $a.Index, $fr.Start + 1 + $a.Index + $a.Length); $l.Select(); $word.Selection.LtrRun()
+                $l = $fr.Duplicate; $l.SetRange($frStart + 1 + $a.Index, $frStart + 1 + $a.Index + $a.Length); $l.Select(); $word.Selection.LtrRun()
             }
         }
-        Tautan $fn.Range ($fr.Start + 1) $teks
-        LatinLtr $fn.Range ($fr.Start + 1) $teks
-        Latin $fn.Range ($fr.Start + 1) $teks $uCatatan
+        Tautan $fr ($frStart + 1) $teks
+        LatinLtr $fr ($frStart + 1) $teks
+        Latin $fr ($frStart + 1) $teks $uCatatan
         $off = 1
         foreach ($r in $runsC) {
             $len = 0
             if ($null -ne $r.t) { $len = $r.t.Length } elseif ($r.pg) { $len = $PENANDA_HALAMAN.Length }
-            if ($r.q) { $q = $fn.Range; $q.SetRange($fr.Start + $off, $fr.Start + $off + $len); Huruf $q.Font $QF }
+            if ($r.q) { $q = $fr.Duplicate; $q.SetRange($frStart + $off, $frStart + $off + $len); Huruf $q.Font $QF }
             elseif ($len -and $r.b) {
-                $q = $fn.Range; $q.SetRange($fr.Start + $off, $fr.Start + $off + $len)
+                $q = $fr.Duplicate; $q.SetRange($frStart + $off, $frStart + $off + $len)
                 Huruf $q.Font $null $null 1
             }
             if ($r.pg) {
-                $q = $fn.Range.Duplicate; $q.SetRange($fr.Start + $off, $fr.Start + $off + $len)
+                $q = $fr.Duplicate; $q.SetRange($frStart + $off, $frStart + $off + $len)
                 $script:nRujukanHalaman++; $nama = "pgn_$script:nRujukanHalaman"
                 [void]$doc.Bookmarks.Add($nama, $q); $rujukanHalaman[$nama] = $r.pg
             }
@@ -692,7 +708,8 @@ try {
             $i++
             if ($ulangHal) { $p = HalamanDi $awal $fn.Reference.Start; if ($p -ne $hal) { $n = 0; $hal = $p } }
             $n++
-            if ($fn.Reference.Text -ne (Angka $n)) { $salah += , @($i, (Angka $n)) }
+            $nomorN = Angka $n
+            if ($fn.Reference.Text -ne $nomorN) { $salah += , @($i, $nomorN) }
         }
         return , $salah
     }
@@ -761,7 +778,7 @@ try {
             elseif ($null -ne $r.t) {
                 $tb = 0; if ($r.b -or $paksaTebal) { $tb = 1 }
                 $awal = $sel.Start; Tulis $r.t $TA $size $tb 0
-                if ($r.t -match $DATA.tautan) { $akhir = $sel.Start; Tautan $doc.Content $awal $r.t; $doc.Range($akhir, $akhir).Select() }
+                if ($RE_TAUTAN.IsMatch($r.t)) { $akhir = $sel.Start; Tautan $doc.Content $awal $r.t; $doc.Range($akhir, $akhir).Select() }
             }
         }
     }
@@ -795,6 +812,7 @@ try {
     $tulisBlok = {
     $tadiTabel = $false
     for ($i = $mulaiBlok; $i -lt $DATA.blok.Count; $i++) {
+        if ($i -gt 0 -and ($i % 40) -eq 0) { $doc.UndoClear() }
         $blk = $DATA.blok[$i]
         if ($blk.k -eq 'R') { $iR = $i; break }
         if ($blk.k -eq 'H') { continue }                  # #H: blok sesudahnya mulai halaman baru (sudah masuk $RENCANA.halaman_baru)
@@ -1232,6 +1250,9 @@ finally {
     try { if ($draft) { $doc.ActiveWindow.View.Type = 3 } } catch {}
     try { foreach ($d in @($word.Documents)) { $d.Close($false) } } catch {}
     try { $word.Options.ArabicNumeral = $numeralLama } catch {}
+    try { if ($null -ne $spellLama) { $word.Options.CheckSpellingAsYouType = $spellLama } } catch {}
+    try { if ($null -ne $gramLama) { $word.Options.CheckGrammarAsYouType = $gramLama } } catch {}
+    try { if ($null -ne $pagLama) { $word.Options.Pagination = $pagLama } } catch {}
     try { $word.Quit([ref]0) } catch {}                   # Quit menerima argumen ref; Quit(0) selalu gagal
     foreach ($v in Get-Variable -Scope Local) {
         if ($null -ne $v.Value -and [Runtime.InteropServices.Marshal]::IsComObject($v.Value)) {

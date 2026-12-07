@@ -10,7 +10,7 @@ import shamela
 import sumber_pdf
 from dasar import ELIPSIS, JUDUL_BAB, KUTIPAN_MIN, LUAR
 from kitab_lokal import Bukti, akhir_rekaman, rekaman_urut
-from olah import periksa
+from olah import urai_struktur
 
 SEKITAR = 300  # huruf teks kitab yang dicetak `bukti` sebelum dan sesudah letak kutipan
 
@@ -137,9 +137,9 @@ def bukti(folder, dari=None, sampai=None):
     """`bukti`: untuk tiap catatan kaki berbukti <<sid|juz|hal…>> dan ayat {Q:} di baris dari..sampai (None = semua):
     paragraf matan dan isi catatan kaki utuh, lalu nama kitab, rantai judul, dan teks halaman kitab di sekitar letak
     kutipan; juga tiap paragraf isi tanpa catatan kaki (_tanpa_catatan), di urutan barisnya. Naskahnya diurai
-    `olah.periksa` (sama dengan `cek`), tetapi laporan dan putusannya tidak dicetak.
+    `olah.urai_struktur` (struktur dan angka cetak sama dengan `cek`, tanpa pemeriksaan Shamela/PDF/riset).
     Tiap baris keluaran diawali «baris n», supaya bisa disaring. Kembalikan jumlah yang dicetak."""
-    ctx = periksa(folder).ctx
+    ctx = urai_struktur(folder)
     dalam = lambda n: (dari is None or dari <= n) and (sampai is None or n <= sampai)
     polos = [{"n": n, "polos": t} for n, t in _tanpa_catatan(ctx.blok, ctx.ayat_matan) if dalam(n)]
     pilih = sorted([u for u in ctx.penunjuk if dalam(u["n"])] + polos, key=lambda u: u["n"])

@@ -4,7 +4,7 @@ di antara tanda petik (ص113، 173), nukilan makna ditandai «انظر»/«را�
 katanya (ص113), dan kutipan berukuran wajar (ص123، 219). Kitab itu membolehkan الاختصار memakai kata pengarang (ص114)
 dan tidak melarang «انظر» pada kutipan lafaz: batas kata dan larangan itu aturan repo, ditulis begitu di tiap pesan. Semuanya perhatian, tidak pernah GAGAL: `cek` tetap hanya memutus
 apakah teks ada di halaman buktinya."""
-import re
+import functools, re
 
 import norma
 import shamela
@@ -28,9 +28,15 @@ BUKAN_NUKILAN = BUKAN_RUJUKAN + ("متفق عليه",)  # rujukan ayat dan takhr
 NASAB = frozenset("بن بنت ابو ابي ابا ام عبد".split())
 
 
+@functools.lru_cache(maxsize=8192)
+def _norm_kata(asli):
+    return tuple(norma.norm(asli).split())
+
+
 def _kata(teks):
     """[(kata yang disamakan tulisannya, kata aslinya)] teks, tanpa penanda ayat."""
-    return [(k, asli) for asli in AYAT_DI_KUTIPAN.sub(" ", teks).split() for k in norma.norm(asli).split()]
+    bersih = AYAT_DI_KUTIPAN.sub(" ", teks) if "﴿" in teks else teks
+    return [(k, asli) for asli in bersih.split() for k in _norm_kata(asli)]
 
 
 @shamela.cache_kitab(512)

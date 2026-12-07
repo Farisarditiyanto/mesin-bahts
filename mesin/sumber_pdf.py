@@ -193,9 +193,8 @@ def pulihkan_arab(teks):
     teks = ARAH.sub("", teks or "")
     baris_out = []
     for b in teks.splitlines():
-        if _terbalik_visual(_normal_tanpa_spasi_harakat(b)):
-            b = _balik_baris_visual(b)
-        b = _normal_tanpa_spasi_harakat(b)
+        nfkc = _normal_tanpa_spasi_harakat(b)
+        b = _normal_tanpa_spasi_harakat(_balik_baris_visual(b)) if _terbalik_visual(nfkc) else nfkc
         for dari, ke in LIGATUR_WORD:
             if dari in b:
                 b = b.replace(dari, ke)
@@ -203,35 +202,95 @@ def pulihkan_arab(teks):
     return "\n".join(baris_out)
 
 
+@functools.lru_cache(maxsize=8192)
+def _sidik_kata(kata):
+    p = padat(kata)
+    return "".join(sorted(p)) if p else ""
+
+
 def _sidik(teks):
     """Tiap kata jadi hurufnya yang diurutkan (tahan terhadap huruf sambungan yang tertukar)."""
-    return tuple("".join(sorted(p)) for p in map(padat, teks.split()) if p)
+    return tuple(s for k in teks.split() if (s := _sidik_kata(k)))
+
+
+def _sidik_pasangan(teks):
+    """(sidik normal, sidik urutan kata per baris dibalik) dalam satu lintasan kata."""
+    normal, balik = [], []
+    for baris in teks.splitlines():
+        kata = [s for k in baris.split() if (s := _sidik_kata(k))]
+        if kata:
+            normal.extend(kata)
+            balik.extend(reversed(kata))
+    return tuple(normal), tuple(balik)
 
 
 def _ada(halaman, kutipan):
     n = len(kutipan)
-    return n > 0 and any(halaman[i:i + n] == kutipan for i in range(len(halaman) - n + 1))
+    if not n or n > len(halaman):
+        return False
+    pertama = kutipan[0]
+    batas = len(halaman) - n + 1
+    i = 0
+    while i < batas:
+        try:
+            i = halaman.index(pertama, i, batas)
+        except ValueError:
+            return False
+        if n == 1 or halaman[i:i + n] == kutipan:
+            return True
+        i += 1
+    return False
 
 
-def _olah_halaman(halaman):
-    """(tuple sidik halaman (dipulihkan + urutan kata dibalik), jumlah huruf Arab) untuk satu halaman pypdf."""
-    raw = halaman.extract_text() or ""
+def _olah_teks(raw):
+    """(tuple sidik halaman (dipulihkan + urutan kata dibalik), jumlah huruf Arab) untuk teks satu halaman PDF."""
+    raw = raw or ""
     t = pulihkan_arab(raw)
     nfkc = _normal_tanpa_spasi_harakat(raw)
     # Pemulihan satu baris tidak membuang pencocokan lama untuk baris lain di halaman yang sama.
     ekstraksi = (t,) if t == nfkc else (t, nfkc)
-    varian = tuple(dict.fromkeys(s for teks in ekstraksi for s in (_sidik(teks), _sidik_urutan_balik(teks))))
+    varian = tuple(dict.fromkeys(s for teks in ekstraksi for s in _sidik_pasangan(teks)))
     return varian, len(ARAB.findall(t))
 
 
 class _DokPDF:
-    """Isi PDF yang diolah malas per halaman dan di-cache di memori."""
+    """Isi PDF yang diolah malas per halaman dan di-cache di memori. Memakai PyMuPDF bila tersedia (±100x lebih cepat
+    dari pypdf untuk ekstraksi teks halaman), dan otomatis jatuh ke pypdf bila PyMuPDF belum terpasang atau menolak
+    struktur PDF cacat."""
 
-    def __init__(self, berkas):
-        from pypdf import PdfReader
-        self.pages = PdfReader(berkas).pages
-        self._n = len(self.pages)
+    def __init__(self, berkas, mtime_ns, ukuran):
+        self._berkas = berkas
+        self._pypdf_pages = None
+        self._mupdf = None
         self._cache = {}
+        self._cache_pypdf = {}
+        try:
+            doc = _buka_pymupdf(berkas, mtime_ns, ukuran)
+            if doc.needs_pass:
+                raise ValueError("PDF bersandi")
+            n = len(doc)
+        except ImportError:
+            doc = None
+        except ValueError:
+            raise
+        except RuntimeError:
+            # Struktur PDF cacat (mis. /Count tidak konsisten): jatuh ke pypdf agar `masalah_struktur` tetap melapor
+            doc = None
+        if doc is not None:
+            self._mupdf = doc
+            self._n = n
+        else:
+            from pypdf import PdfReader
+            self._pypdf_pages = PdfReader(berkas).pages
+            self._n = len(self._pypdf_pages)
+
+    @property
+    def pages(self):
+        """Halaman pypdf (dibuka malas hanya saat cadangan tata letak, halaman gagal cocok, atau tanpa PyMuPDF)."""
+        if self._pypdf_pages is None:
+            from pypdf import PdfReader
+            self._pypdf_pages = PdfReader(self._berkas).pages
+        return self._pypdf_pages
 
     def __len__(self):
         return self._n
@@ -243,8 +302,18 @@ class _DokPDF:
             raise IndexError(idx)
         hasil = self._cache.get(idx)
         if hasil is None:
-            hasil = _olah_halaman(self.pages[idx])
+            raw = self._mupdf[idx].get_text("text") if self._mupdf is not None else self.pages[idx].extract_text()
+            hasil = _olah_teks(raw)
             self._cache[idx] = hasil
+        return hasil
+
+    def halaman_pypdf(self, idx):
+        """Cadangan ekstraksi pypdf untuk satu halaman (dipakai hanya saat PyMuPDF tidak menemukan kutipan di halaman
+        yang dirujuk, sehingga daya temu = gabungan PyMuPDF + pypdf tanpa membebani pemindaian seluruh berkas)."""
+        hasil = self._cache_pypdf.get(idx)
+        if hasil is None:
+            hasil = _olah_teks(self.pages[idx].extract_text())
+            self._cache_pypdf[idx] = hasil
         return hasil
 
     def __iter__(self):
@@ -255,15 +324,11 @@ class _DokPDF:
 @functools.lru_cache(maxsize=None)
 def _baca(berkas, mtime_ns, ukuran):
     """`_DokPDF` malas per halaman; kunci cache (berkas, mtime_ns, ukuran): PDF yang diganti dibaca ulang."""
-    return _DokPDF(berkas)
-
-
-def _sidik_urutan_balik(teks):
-    return _sidik(" ".join(" ".join(baris.split()[::-1]) for baris in teks.splitlines()))
+    return _DokPDF(berkas, mtime_ns, ukuran)
 
 
 def halaman(berkas):
-    """Isi PDF yang diolah malas per halaman; berkas = Path. Galat pypdf (PDF rusak, bersandi) diteruskan ke pemanggil."""
+    """Isi PDF yang diolah malas per halaman; berkas = Path. Galat PDF (rusak, bersandi) diteruskan ke pemanggil."""
     st = berkas.stat()
     return _baca(str(berkas), st.st_mtime_ns, st.st_size)
 
@@ -275,9 +340,14 @@ def _cocok_halaman(varian, cari_):
 def ada_di_rentang(isi, bagian, a, z):
     """True bila ada halaman di rentang a..z (mulai 1, inklusif) yang memuat semua `bagian` kutipan."""
     cari_ = [_sidik(b) for b in bagian]
-    for n in range(max(1, a), min(z, len(isi)) + 1):
+    lo, hi = max(1, a), min(z, len(isi))
+    for n in range(lo, hi + 1):
         if _cocok_halaman(isi[n - 1][0], cari_):
             return True
+    if getattr(isi, "_mupdf", None) is not None:
+        for n in range(lo, hi + 1):
+            if _cocok_halaman(isi.halaman_pypdf(n - 1)[0], cari_):
+                return True
     return False
 
 
@@ -289,7 +359,11 @@ def cari(isi, bagian):
 
 def tanpa_teks(isi, n):
     """Halaman berkas n berupa gambar (scan): teksnya tidak bisa dicocokkan mesin."""
-    return isi[n - 1][1] < MIN_ARAB
+    if isi[n - 1][1] >= MIN_ARAB:
+        return False
+    if getattr(isi, "_mupdf", None) is not None:
+        return isi.halaman_pypdf(n - 1)[1] < MIN_ARAB
+    return True
 
 
 @functools.lru_cache(maxsize=16)
@@ -324,7 +398,7 @@ def _teks_rentang(berkas, a, z):
     try:
         total = len(_buka_pymupdf(*kunci))
         pakai_pymupdf = True
-    except ImportError:
+    except (ImportError, RuntimeError):
         total = len(_baca(*kunci))
         pakai_pymupdf = False
     if z > total:

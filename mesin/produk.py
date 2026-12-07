@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Produk `rakit` di folder bahts: nama berkas hasil dan baris «KUNCI=nilai» laporannya, di satu tempat.
-Laporan = baris `cek` (olah), lalu baris yang ditambahkan rakit.ps1 (HALAMAN, HALAMAN_ISI, KHULASAH); dibaca `rakit` dan
-`tahap`."""
+Laporan = baris `cek` (olah), lalu baris yang ditambahkan rakit.ps1 (HALAMAN, HALAMAN_ISI, KHULASAH); dibaca `rakit`
+dan `pratinjau`."""
 import re
 
 from dasar import TandaRusak
@@ -46,13 +46,13 @@ def khulasah(berkas):
 
 
 def nama_potongan(berkas, label, fasl):
-    """Nama berkas hasil `rakit --fasl`: «<@berkas> - <label potongan>» (dipakai `potong` dan `tahap`)."""
+    """Nama berkas hasil `rakit --fasl`: «<@berkas> - <label potongan>» (dipakai `potong` dan `pratinjau`)."""
     nama = HURUF_TERLARANG_BERKAS.sub("-", label).strip(" .")
     return f"{berkas} - {nama or 'fasl' + fasl}"
 
 
 def rentang_fasl(fasl):
-    """Nomor/rentang sah untuk hasil per فصل; dipakai perakit dan pembaca laporan tahap."""
+    """Nomor/rentang sah untuk hasil per فصل; dipakai perakit dan pembaca laporan."""
     m = re.fullmatch(r"([1-9][0-9]*)(?:-([1-9][0-9]*))?", fasl)
     if not m or (m[2] and int(m[2]) < int(m[1])):
         raise TandaRusak(f"--fasl «{fasl}»: tulis nomor #F, mis. «--fasl 2», atau rentang dari kecil ke besar, mis. «--fasl 1-2»")

@@ -14,7 +14,7 @@ RISET = "riset.txt"
 CARI_PISAH = "|"  # «cari <istilah> | <catatan>»: istilah boleh beberapa kata, jadi alasan «belum cari» dipisah tanda ini
 BENTROK = "bentrok"  # «bentrok <istilah> | <sumber> <sumber> …»: sumber yang saling berbeda tentang satu hal
 BENTROK_BENTUK = (f"«{BENTROK} <istilah huruf Arab> {CARI_PISAH} <sumber> <sumber> …» (sumber dipisah spasi, paling sedikit "
-                  f"dua: nomor kitab Shamela, w… Waqfeya, atau nama berkas PDF bukti <<luar|berkas.pdf|hal>>, mis. kajian.pdf)")
+                  f"dua: nomor kitab Shamela atau nama berkas PDF bukti <<luar|berkas.pdf|hal>>, mis. kajian.pdf)")
 BENTROK_CARA = ("tulis satu paragraf (matan beserta catatan kakinya) yang memuat istilah itu dan menyebut perbedaan sumbernya, "
                 "dengan bukti <<…>> dari tiap sumber, lalu tarjih atau nyatakan belum bisa ditarjih; ternyata tidak berbeda "
                 "setelah bab-nya dibaca → hapus barisnya")
@@ -266,7 +266,7 @@ JUDUL_MABHATS = (*BATAS_BAB, "B")  # judul yang menentukan tingkat مبحث; #M 
 
 
 def _sumber_bukti(teks):
-    """Sumber tiap bukti <<…>> di teks: nomor kitab Shamela, w… Waqfeya, atau nama berkas <<luar|berkas.pdf|hal>>."""
+    """Sumber tiap bukti <<…>> di teks: nomor kitab Shamela atau nama berkas <<luar|berkas.pdf|hal>>."""
     return {(s[1] if s[0].strip() == "luar" and len(s) > 1 else s[0]).strip().lower()
             for s in (m.split("|") for m in BUKTI.findall(teks))}
 

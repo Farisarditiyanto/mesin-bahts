@@ -74,6 +74,7 @@ class Pemeriksaan:
     blok: list = dataclasses.field(default_factory=list)  # paragraf dan judul, urut naskah
     pustaka: list = dataclasses.field(default_factory=list)  # baris sesudah #R
     pustaka_baris: list = dataclasses.field(default_factory=list)  # [(nomor baris, teks baris)] sesudah #R
+    verifikasi: bool = True  # False = urai struktur saja (`bukti`, `pustaka`), tanpa cek Shamela/PDF/naql
 
     def di(self, kunci):
         """Awal pesan «baris n: » untuk @kunci/#R yang sudah dibaca; kosong kalau tidak ditulis di naskah."""
@@ -253,7 +254,7 @@ class Pengurai:
         kurawal = [t for t in self.PENANGAN if t.startswith("{")]
         if any(t in polos for t in kurawal):
             raise TandaRusak(f"tanda {'/'.join(kurawal)} tidak ditutup dengan }}")
-        if not self.di_catatan:
+        if not self.di_catatan and self.ctx.verifikasi:
             ketik = ayat_ketik(polos[self.seg:])
             if ketik:
                 self.perhatian.append(f"ayat diketik langsung «{ketik[:40]}»: tidak dicek ke mushaf; tulis lewat {{Q:surah:ayat}}")
@@ -264,6 +265,12 @@ class Pengurai:
             raise TandaRusak("catatan kaki tidak boleh di dalam catatan kaki: tutup yang pertama dengan ] dulu")
         c = self._baca_catatan()
         self._kenali_kutipan(c)
+        if not self.ctx.verifikasi:
+            self._cek_tanda_petik(c)
+            self._batas_paragraf(c)
+            self._cek_bentuk_luar(c)
+            self._pasang_catatan(c)
+            return
         self._cek_rujukan_ayat(c)
         self._cek_tanda_petik(c)
         self._batas_paragraf(c)

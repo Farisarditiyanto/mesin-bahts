@@ -200,6 +200,18 @@ class HasilCek:
     tanpa_bukti: list  # awal teks tiap catatan kaki tanpa bukti (_tanpa_bukti)
 
 
+def urai_struktur(folder):
+    """Urai struktur naskah (meta, blok, penunjuk, pustaka_baris, ayat_idx, ayat_matan) tanpa menjalankan pemeriksaan
+    Shamela/PDF/naql/riset: dipakai `bukti` dan `pustaka` agar selesai dalam milidetik."""
+    folder = Path(folder)
+    _, baris = _baca_naskah(folder)
+    ctx = Pemeriksaan(folder=folder, meta={"berkas": folder.name}, verifikasi=False)
+    _urai_baris(ctx, baris)
+    _terapkan_model_gaya(ctx)
+    _angka_cetak(ctx)
+    return ctx
+
+
 def periksa(folder):
     """Urai dan periksa naskah di `folder`. Kembalikan HasilCek.
     Tahapannya urut; urutan itu juga urutan galat dan perhatian di laporan."""
@@ -295,6 +307,9 @@ def _baris_gambar(ctx, n, k, t):
     """«#G berkas | keterangan»: gambar dari folder bahts. Isi berkasnya ikut sidik cetak (PNG baru = PDF usang)."""
     berkas, _, ket = t.partition("|")
     berkas, ket = berkas.strip(), ket.strip()
+    if not ctx.verifikasi:
+        ctx.blok.append({"k": "G", "berkas": berkas, "runs": [{"t": ket}] if ket else [], "n": n})
+        return
     folder = ctx.folder.resolve()
     p = (folder / berkas).resolve()
     salah = None

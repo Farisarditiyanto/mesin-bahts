@@ -66,25 +66,6 @@ def _lepas(h):
         fcntl.flock(h, fcntl.LOCK_UN)
 
 
-def lihat_kunci(f):
-    """None = bebas; Pemegang = dipegang. Tidak membuat berkas atau menulis metadata pemegang.
-
-    Probe memakai kunci OS yang sama dengan `kunci`, lalu langsung melepasnya. Probe bersamaan boleh melihat probe
-    lain sesaat, tetapi tidak pernah menulis identitas rakit palsu atau menghapus metadata pemegang terakhir.
-    """
-    try:
-        h = open(f, "rb")
-    except FileNotFoundError:
-        return None
-    with h:
-        try:
-            _pegang(h)
-        except OSError:
-            return _pemegang(h)
-        _lepas(h)
-    return None
-
-
 @contextmanager
 def kunci(f, tunggu=0, apa=""):
     """Kunci antarproses yang dilepas OS saat proses mati, meliputi seluruh pekerjaan rakit.
@@ -209,13 +190,6 @@ class FolderKerja:
 ARSIP, CADANGAN = "_arsip", "rakit-"  # cadangan hasil lama selama `terbitkan`: <folder>/_arsip/rakit-*
 
 
-def cadangan_tertinggal(folder):
-    """Cadangan _arsip/rakit-* yang tertinggal: `terbitkan` membuangnya sendiri kalau berhasil atau pulih lengkap, jadi
-    yang masih ada = PemulihanGagal, atau rakit yang dimatikan di tengah penggantian hasil."""
-    arsip = Path(folder) / ARSIP
-    return sorted(p.name for p in arsip.glob(CADANGAN + "*") if p.is_dir()) if arsip.is_dir() else []
-
-
 class PemulihanGagal(RuntimeError):
     """Hasil lama belum bisa dipasang kembali: cadangan dan hasil baru sengaja ditinggalkan untuk diselamatkan."""
 
@@ -318,7 +292,7 @@ def _tunggu_ps_yatim():
 
 
 def ps_yatim():
-    """rakit.ps1 masih memegang PS_KUNCI (dibuka tanpa berbagi selama ia hidup)? Dipakai rakit dan `tahap`."""
+    """rakit.ps1 masih memegang PS_KUNCI (dibuka tanpa berbagi selama ia hidup)?"""
     try:
         with open(PS_KUNCI, "rb"):
             return False
