@@ -128,17 +128,15 @@ Every command = `python mesin/bahts.py <perintah>`. Full list with arguments: `p
 | `mesin/shamela.py` | book download, catalogue, `cari`, `teks`, `bab`, `halaman` |
 | `mesin/jaringan.py` | transport for outside services, safe redirects, rate limits, and complete downloads |
 | `mesin/pustaka.py` | `#R` bibliography draft generator from cited books (`pustaka`) |
-| `mesin/rumus.py` | LaTeX math parser (`#E` / `{E:…}`) to native Word OMML equations, without TeX |
-| `mesin/peta.py`, `revisi.py`, `rujukan_ulang.py` | offline manuscript map (`peta`), revision diff (`ubah`), and per-page full references (`@rujukan_ulang: halaman`) |
+| `mesin/peta.py`, `revisi.py` | offline manuscript map (`peta`) and revision diff (`ubah`) |
 | `mesin/pratinjau.py` | PDF pages to 2×2 PNG visual grids in TEMP (`pratinjau`) |
 | `mesin/tahap.py`, `rakit.py`, `produk.py` | state of a bahts; the Python side of `rakit` (lock, `.rakit-*` folders, installing the results); result file names and report lines |
 | `mesin/rakit.ps1`, `word.ps1`, `teks_pdf.py` | Word/PDF builder, the identity of its own Word process, and PDF text |
 | `mesin/format.json` | page layout profiles (`@format`) |
 | `mesin/sampul_qism.docx`, `sampul.doc`, `sampul_jakarta.docx`, `kepala_kotak.docx` | cover and page header templates |
-| `mesin/kepala.ps1`, `hias_kitab.png` | page headers and footers of each `@kepala`, footnote separator |
-| `mesin/pemisah.ps1` | unnumbered divider page of each #F (`@judul_fasl`) and closing page (`@tamma`) |
-| `mesin/fihris.ps1` | indexes of verses, hadith, athar, names, places, tribes, gharib, and poetry (`@fihris_ayat`, `@fihris_hadits`, `@fihris_alam`) |
-| `mesin/sisipan.ps1` | old-print style insertions: ruled boxes `#T`, numbered lists `#-`, Arabic/translation columns `#P`, separator `#Z`, critical-edition manuscript table `#N`, margin headings `{SJ:}`, QR codes `#U`/`{U:}` |
+| `mesin/kepala.ps1` | page headers and footers of each `@kepala`, footnote separator |
+| `mesin/fihris.ps1` | indexes of verses and hadith (`@fihris_ayat`, `@fihris_hadits`) |
+| `mesin/sisipan.ps1` | ruled boxes `#T` and numbered lists `#-` |
 | `mesin/naskah_baru.txt`, `riset_baru.txt` | the outline made by `baru` |
 | `contoh/` | sample `naskah.txt` + `riset.txt` and `jebakan/` for tests |
 | `.mcp.json`, `opencode.json` | connector list (`opencode.json` = the copy for OpenCode) |

@@ -55,40 +55,29 @@ jobs:
       - run: python .github/uji_audit.py
       # Regresi nomor {P:} pada PDF Word asli; runner tanpa Word melaporkan lewati, PC ber-Word menjalankannya.
       - run: python .github/uji_rujukan_word.py
-      # @rujukan_ulang: halaman: rujukan pertama tiap kitab di tiap halaman PDF lengkap, berikutnya ringkas; tanpa Word = lewati.
-      - run: python .github/uji_rujukan_halaman_word.py
       # Tabel #J 2-6 kolom terakit lewat Word asli (lebar kolom pecahan); tanpa Word = lewati.
       - run: python .github/uji_tabel_word.py
       # #G masuk DOCX dan dikecilkan ke halaman; @malahiq: akhir mencetak الملاحق sesudah المصادر; tanpa Word = lewati.
       - run: python .github/uji_gambar_word.py
       # Kata Latin di tengah teks Arab (paragraf, #J, catatan kaki, المصادر) = Times New Roman berukuran sebanding; tanpa Word = lewati.
       - run: python .github/uji_latin_word.py
-      # Rumus LaTeX (#E dan {E:…}) -> OMML XML sah, fuzzing 300x, @angka/@format, GAGAL sintaks, dan sub-bagian tunggal.
-      - run: python .github/uji_rumus.py
-      # #E dan {E:…} (paragraf, tabel #J, catatan kaki) jadi OMML asli di DOCX/PDF lewat Word + `pratinjau`; tanpa Word = lewati.
-      - run: python .github/uji_rumus_word.py
       # `pratinjau`: PDF -> grid PNG 2×2 dan 1 halaman di TEMP tanpa mengotori folder bahts; rentang salah ditolak.
       - run: python .github/uji_pratinjau.py
       # Isi tiap catatan kaki tetap miliknya saat nomor diulang per halaman, juga di potongan --fasl; tanpa Word = lewati.
       - run: python .github/uji_catatan_word.py
-      # #Q kutipan blok menjorok kanan-kiri, @anzhur: ينظر di tiap catatan kaki nukilan makna; tanpa Word = lewati.
-      - run: python .github/uji_kutipan_word.py
-      # Kotak #T bergaris di sisi yang benar (juga terpotong halaman), daftar #- tiga tingkat, #P Arab kanan/Latin kiri, #Z; tanpa Word = lewati.
+      # Kotak #T bergaris di sisi yang benar (juga terpotong halaman), daftar #- tiga tingkat, hanging indent #R; tanpa Word = lewati.
       - run: python .github/uji_sisipan_word.py
-      # Tahqiq: tabel #N, {F:} tebal + catatan kaki «في (ب)» satu deret, {W:}, judul tepi {SJ:} sejajar paragrafnya, #T متن, QR {U:}/#U; tanpa Word = lewati.
-      - run: python .github/uji_tahqiq_word.py
       # Bahts tanpa المصادر/فهرس yang isinya pas memenuhi halaman tidak berakhir dengan halaman kosong; tanpa Word = lewati.
       - run: python .github/uji_akhir_word.py
-      - run: python .github/uji_fihris_ayat_word.py
-      # @fihris_ayat baris_surah/terbuka, @fihris_hadits titik/huruf, @fihris_alam: nomor, فهرس الآثار/الأماكن/القبائل/الغريب/الأشعار; tanpa Word = lewati.
+      # @fihris_ayat baris_surah/terbuka/tabel, @fihris_hadits titik/huruf/terbuka, @maudhuat titik/tabel; tanpa Word = lewati.
       - run: python .github/uji_fihris_word.py
-      # @ayat_pembuka, @maudhuat_letak: awal (فهرس sebelum المقدمة), @tanpa: anzhur: cek di mana saja, Word-nya lewati tanpa Word.
+      # @maudhuat_letak: awal (فهرس sebelum المقدمة), @tanpa: anzhur, @sampul: tengah/mahad, @judul_fasl: dua_baris; tanpa Word = lewati.
       - run: python .github/uji_depan_word.py
       # @templat: penanda «عنوان البحث» di kepala halaman diganti @judul; sampul yang meluap tetap utuh + PERINGATAN; tanpa Word = lewati.
       - run: python .github/uji_templat_word.py
-      # tiap @kepala (judul bagian berjalan, ganjil/genap tanpa halaman sisipan, nomor di kepala/kaki) dan garis pemisah catatan kaki 4,5 cm; tanpa Word = lewati.
+      # tiap @kepala (klasik, -, bagian, kotak) dan garis pemisah catatan kaki 4,5 cm; tanpa Word = lewati.
       - run: python .github/uji_kepala_word.py
-      # @judul_fasl pemisah/pemisah_bingkai/kotak, @sampul kop/tanpa_kop, @tamma, @pustaka_gaya: judul_tebal (bernomor) dan butir, @maudhuat: titik; tanpa Word = lewati.
+      # @judul_fasl: dua_baris, @pustaka_gaya: judul_tebal/butir, @maudhuat: titik; tanpa Word = lewati.
       - run: python .github/uji_judul_word.py
       # `halaman` dan `cari` mencetak isi halaman yang diminta (kitab buatan + kitab CI); berkas tulisan mesin mengikuti umask (bukan 0600)
       - run: python .github/uji_halaman.py

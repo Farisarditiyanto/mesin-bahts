@@ -134,17 +134,15 @@ python mesin/bahts.py periksa
 | `mesin/shamela.py` | تنزيل الكتب، فهرس الكتب، `cari`، `teks`، `bab`، `halaman` |
 | `mesin/jaringan.py` | الاتصال بالخدمات الخارجية، التحويل الآمن، الحصص، والتنزيل الكامل |
 | `mesin/pustaka.py` | توليد مسودة قائمة المصادر `#R` من الكتب الموثقة (`pustaka`) |
-| `mesin/rumus.py` | تحويل معادلات LaTeX (`#E` و`{E:…}`) إلى معادلات Word OMML أصلية دون TeX |
-| `mesin/peta.py`، `revisi.py`، `rujukan_ulang.py` | خريطة البحث دون إنترنت (`peta`) وفروق التعديل (`ubah`) وتكرار التوثيق الكامل في كل صفحة (`@rujukan_ulang: halaman`) |
+| `mesin/peta.py`، `revisi.py` | خريطة البحث دون إنترنت (`peta`) وفروق التعديل (`ubah`) |
 | `mesin/pratinjau.py` | تحويل صفحات PDF إلى صور شبكية 2×2 بصيغة PNG في TEMP (`pratinjau`) |
 | `mesin/tahap.py`، `rakit.py`، `produk.py` | حالة البحث؛ جانب Python من `rakit` (القفل، مجلدات `.rakit-*`، تثبيت النتائج)؛ أسماء ملفات النتائج وأسطر التقرير |
 | `mesin/rakit.ps1`، `word.ps1`، `teks_pdf.py` | مُخرِج Word/PDF، هوية عملية Word التابعة له، ونص PDF |
 | `mesin/format.json` | أنماط شكل الصفحة (`@format`) |
 | `mesin/sampul_qism.docx`، `sampul.doc`، `sampul_jakarta.docx`، `kepala_kotak.docx` | قوالب الغلاف ورأس الصفحة |
-| `mesin/kepala.ps1`، `hias_kitab.png` | رأس الصفحة وتذييلها لكل `@kepala`، وخط فصل الحواشي |
-| `mesin/pemisah.ps1` | صفحة فاصلة غير مرقمة قبل كل #F (`@judul_fasl`) وصفحة الختام (`@tamma`) |
-| `mesin/fihris.ps1` | فهارس الآيات والأحاديث والآثار والأعلام والأماكن والقبائل والغريب والأشعار (`@fihris_ayat`، `@fihris_hadits`، `@fihris_alam`) |
-| `mesin/sisipan.ps1` | إدراجات على طريقة الكتب المطبوعة القديمة: صندوق مسطر `#T`، وقائمة مرقمة `#-`، ونص عربي مع ترجمته `#P`، وفاصل `#Z`، وجدول نسخ التحقيق `#N`، وعنوان جانبي `{SJ:}`، ورمز QR `#U`/`{U:}` |
+| `mesin/kepala.ps1` | رأس الصفحة وتذييلها لكل `@kepala`، وخط فصل الحواشي |
+| `mesin/fihris.ps1` | فهارس الآيات والأحاديث (`@fihris_ayat`، `@fihris_hadits`) |
+| `mesin/sisipan.ps1` | صندوق مسطر `#T` وقائمة مرقمة `#-` |
 | `mesin/naskah_baru.txt`، `riset_baru.txt` | الهيكل الذي يُنشئه `baru` |
 | `contoh/` | `naskah.txt` و`riset.txt` نموذجيان، و`jebakan/` للاختبار |
 | `.mcp.json`، `opencode.json` | قائمة الموصِّلات (`opencode.json` نسخة لـOpenCode) |
