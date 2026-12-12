@@ -87,7 +87,7 @@ jobs:
       # penjaga dasar mesin: graf impor bebas siklus dan UTF-8 BOM pada .ps1
       - run: python .github/uji_dasar.py
       # gerbang bug (aturan di .ruff.toml; `ruff check` tanpa --config memakainya juga)
-      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: uvx ruff@0.17.6 check --no-cache .
       # gerbang tipe statis (aturan di ty.toml; cek cabang win32 dan linux sekaligus)
       - name: ty check (win32 + linux)
