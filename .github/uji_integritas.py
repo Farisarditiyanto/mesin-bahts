@@ -169,7 +169,7 @@ def utama():
             sumber(pages)
             r = cek_bukti(2, "كلمات قديمة للبحث")
             assert r.returncode == 0, r.stdout + r.stderr
-            assert (kitab / "indeks.json").exists(), "Pintu uji tidak menyentuh indeks"
+            assert (kitab / "indeks.sqlite").exists(), "Pintu uji tidak menyentuh indeks"
             stamp = pages.stat()
             sumber(pages, True)
             os.utime(pages, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
@@ -207,22 +207,38 @@ def utama():
                 h.write("هذا معنى العبارة[^انظر: رسالة في القضاء والقدر، ص2. <<11223|-|2|كلمات قديمة للبحث>>].\n")
             cek = jalan(akar, "cek", naskah_cek)
             assert cek.returncode == 0, cek.stdout + cek.stderr
-            f = kitab / "indeks.json"
-            utuh = f.read_text(encoding="utf8")
-            data = json.loads(utuh)
-            for kolom, nilai in (("juz", [None, {}]), ("hal", ["1", "2"]), ("akhir", [1, []]),
-                                 ("letak", [1, 0]), ("letak", [0, 0]),
-                                 ("letak", [data["letak"][0], data["letak"][1] + 1]),
-                                 ("hal", [1, 999]), ("akhir", [1, 999])):
-                d = json.loads(utuh)
-                d[kolom] = nilai
-                f.write_text(json.dumps(d), encoding="utf8")
+            import sqlite3
+            from contextlib import closing
+            f = kitab / "indeks.sqlite"
+            utuh = f.read_bytes()
+
+            def rusak_sql(nama, aksi):
+                f.write_bytes(utuh)
+                aksi(f)
                 r = jalan(akar, "halaman", "11223", "-", "2")
-                assert r.returncode == 0 and r.stdout == harus.stdout, f"indeks {kolom}={nilai}: {r.stdout} {r.stderr}"
+                assert r.returncode == 0 and r.stdout == harus.stdout, f"indeks {nama}: {r.stdout} {r.stderr}"
                 r = jalan(akar, "halaman", "11223", "-", "999")
-                assert (r.returncode, r.stdout) == (hilang.returncode, hilang.stdout), f"rentang indeks {kolom}={nilai}: {r.stdout}"
+                assert (r.returncode, r.stdout) == (hilang.returncode, hilang.stdout), f"rentang indeks {nama}: {r.stdout}"
                 r = jalan(akar, "cek", naskah_cek)
-                assert r.returncode == 0 and r.stdout == cek.stdout, f"bukti indeks {kolom}={nilai}: {r.stdout} {r.stderr}"
+                assert r.returncode == 0 and r.stdout == cek.stdout, f"bukti indeks {nama}: {r.stdout} {r.stderr}"
+
+            def ubah_sql(sql, params=()):
+                def _run(p):
+                    with closing(sqlite3.connect(p)) as con:
+                        con.execute(sql, params)
+                        con.commit()
+                return _run
+
+            for nama, aksi in (
+                ("kosong", lambda p: p.write_bytes(b"")),
+                ("terpotong", lambda p: p.write_bytes(utuh[:len(utuh) // 2])),
+                ("hal-999", ubah_sql("UPDATE indeks SET hal = 999 WHERE idx = 1")),
+                ("akhir-999", ubah_sql("UPDATE indeks SET akhir = 999 WHERE idx = 1")),
+                ("juz-tipe-salah", ubah_sql("UPDATE indeks SET juz = 123 WHERE idx = 1")),
+                ("blok-rusak", ubah_sql("UPDATE blok SET data = X'000102' WHERE blok_id = 0")),
+                ("blok-hilang", ubah_sql("DELETE FROM blok WHERE blok_id = 0")),
+            ):
+                rusak_sql(nama, aksi)
 
         def angka_ayat_sehalaman():
             f = akar / "uji-angka-ayat"
@@ -646,6 +662,21 @@ def utama():
             assert (tujuan / kh).read_bytes() == b"LAMA-KH"
             assert not (tujuan / "_arsip").exists(), "_arsip tersisa sesudah pemulihan lengkap"
         uji("terbitkan: khulasah usang terkunci memulihkan hasil lama", terbitkan_khulasah_terkunci)
+
+        def parquet_katalog():
+            import parquet_mini, shamela
+            f_parq = akar / "kitab" / shamela.KATALOG
+            baris = parquet_mini.baca_baris(f_parq, list(shamela.KATALOG_KOLOM))
+            assert len(baris) > 5000, len(baris)
+            assert any(r["shamela_id"] == 11223 and r["title_ar"] for r in baris)
+            rusak = akar / "rusak.parquet"
+            rusak.write_bytes(b"NOT_PARQUET")
+            try:
+                parquet_mini.baca_baris(rusak, ["shamela_id"])
+                raise AssertionError("parquet_mini harus menolak berkas rusak")
+            except ValueError:
+                pass
+        uji("parquet_mini membaca katalog & menolak berkas rusak", parquet_katalog)
 
         def lepas_semua_cache():
             import cek_hadits, cek_naql, cek_tautsiq, shamela

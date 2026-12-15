@@ -113,17 +113,21 @@ def uji_buatan(akar):
         assert r_hilang.returncode != 0 and not r_hilang.stdout.strip(), (sid_hilang, r_hilang.stdout, r_hilang.stderr)
         assert "belum diunduh" in r_hilang.stderr or "TIDAK ADA di katalog" in r_hilang.stderr, r_hilang.stderr
     # indeks dari versi mesin lain dibuat ulang, bukan dipakai
-    f = akar / "kitab" / str(SID) / "indeks.json"
+    import sqlite3
+    from contextlib import closing
+    f = akar / "kitab" / str(SID) / "indeks.sqlite"
     juz, hal = next(k for k in cetak if k[0] == "1")
-    lama = json.loads(f.read_text(encoding="utf8"))
-    lama["versi"] = 1
-    f.write_text(json.dumps(lama), encoding="utf8")
-    assert halaman(akar, juz, hal)[1] == cetak[juz, hal] and json.loads(f.read_text(encoding="utf8"))["versi"] != 1, \
-        "indeks versi lain masih dipakai"
+    with closing(sqlite3.connect(f)) as con:
+        con.execute("UPDATE meta SET v = '1' WHERE k = 'versi'")
+        con.commit()
+    assert halaman(akar, juz, hal)[1] == cetak[juz, hal]
+    with closing(sqlite3.connect(f)) as con:
+        v_baru = con.execute("SELECT v FROM meta WHERE k = 'versi'").fetchone()[0]
+    assert v_baru != "1", "indeks versi lain masih dipakai"
     if os.name != "nt":
         umask = os.umask(0); os.umask(umask)
         mode = stat.S_IMODE(f.stat().st_mode)
-        assert mode == 0o666 & ~umask, f"indeks.json {oct(mode)}, harusnya {oct(0o666 & ~umask)} (umask)"
+        assert mode == 0o666 & ~umask, f"indeks.sqlite {oct(mode)}, harusnya {oct(0o666 & ~umask)} (umask)"
     return n + 30
 
 

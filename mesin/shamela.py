@@ -3,10 +3,11 @@
 AuthenticIlm/Shamela4_Full_DB ke folder kitab/, lalu baca halaman dan bukti secara offline
 (tanpa kredit, tanpa internet). Dipanggil lewat bahts.py.
 """
-import bisect, functools, gzip, hashlib, itertools, json, operator, os, re, sys, threading, zlib
+import bisect, functools, gzip, hashlib, itertools, json, operator, os, re, sqlite3, sys, threading, zlib
+from contextlib import closing
 from pathlib import Path
 
-import gelar, norma
+import gelar, norma, parquet_mini
 from berkas import baca_biner, diingat, sementara, tulis_biner as tulis_cache_biner
 from dasar import angka, perintah
 from norma import HARAKAT, PENANDA, TAGS, per_halaman, ruas_halaman, norm, padat
@@ -119,12 +120,10 @@ def _bersihkan_padat_lama():
 
 def _baca_katalog_parquet(f):
     try:
-        import pyarrow.parquet as pq
+        # Katalog hanya perlu kolom ini; kartu lengkap dibaca dari kitab lokal.
+        return parquet_mini.baca_baris(f, list(KATALOG_KOLOM))
     except ImportError:
         raise SystemExit("Pustaka Python belum terpasang; cara memasangnya disebut oleh: " + perintah("periksa"))
-    # Katalog hanya perlu kolom ini; kartu lengkap dibaca dari kitab lokal.
-    with pq.ParquetFile(f) as h:
-        return h.read(columns=list(KATALOG_KOLOM)).to_pylist()
 
 
 def _hitung_judul_padat(daftar):
@@ -308,7 +307,7 @@ def isi_katalog():
 
 def _judul_padat():
     """({judul `padat`: [nomor kitab]}, kunci terurut, [(urutan_katalog, [nomor kitab])]) dari katalog lokal;
-    kosong kalau katalog atau pyarrow belum ada (cek tetap jalan)."""
+    kosong kalau katalog atau zstandard belum ada (cek tetap jalan)."""
     try:
         return _ambil_katalog(ROOT, "judul_padat", _urai_judul_padat)
     except SystemExit:
@@ -479,7 +478,7 @@ def _belum(sid):
     """Pesan kitab yang tidak ada di kitab/: nomor yang tidak ada di katalog tidak disuruh `ambil` (`ambil` akan menolaknya)."""
     try:
         dikenal = any(r["shamela_id"] == int(sid) for r in isi_katalog())
-    except SystemExit:  # katalog/pyarrow belum ada: tidak bisa dipastikan
+    except SystemExit:  # katalog/zstandard belum ada: tidak bisa dipastikan
         dikenal = True
     if not dikenal:
         return SystemExit(f"Kitab {sid} TIDAK ADA di katalog Shamela. Nomornya dari `kitab` atau connector `shamela`/`qaf`.")
@@ -593,126 +592,86 @@ def _sidik(sid):
     return diingat(folder(sid) / "pages.jsonl.gz", norma.sidik, tulis=True)
 
 
-INDEKS = "indeks.json"  # di folder tiap kitab
-INDEKS_VERSI = 3  # naikkan kalau isi indeks (lihat `indeks`) berubah cara hitungnya atau bentuknya
+INDEKS = "indeks.sqlite"  # cache SQLite per kitab (indeks + blok halaman 32-an terkompresi + toc)
+INDEKS_VERSI = 4  # naikkan kalau skema/cara hitung indeks.sqlite berubah
+BLOK_HALAMAN = 32  # jumlah rekaman per blok zlib di tabel `blok` (ukuran ≈ pages.jsonl.gz, akses acak ±1 ms)
+_BLOK_MAKS = 128
+_BLOK_CACHE: dict[tuple[int, int], list[bytes]] = {}  # (sid, blok_id) -> daftar baris JSON mentah, urut terakhir dipakai
 
 
 def _isi(sid):
-    """Isi pages.jsonl.gz yang sudah dibuka (satu rekaman per baris), utuh: hanya untuk membuat indeks."""
+    """Isi pages.jsonl.gz yang sudah dibuka (satu rekaman per baris), utuh: hanya untuk membangun indeks.sqlite."""
     with gzip.open(folder(sid) / "pages.jsonl.gz") as g:
         return g.read()
 
 
-class _Lompat:
-    """Isi berkas .gz yang dibaca per potongan [a, z) tanpa membuka seluruhnya ke memori. Selama dibaca maju, tiap
-    ±LANGKAH byte isi dicatat titik lanjutnya (letak isi, letak di .gz, salinan keadaan zlib ±42 KB); bacaan berikutnya
-    mulai dari titik terdekat sebelum a. Blok (isi antara dua titik) yang terakhir dibuka, dari kitab mana pun, disimpan
-    sebentar (BLOK_MAKS).
-    Berkas .gz yang anggotanya lebih dari satu (bukan buatan `ambil`) dibuka utuh sekali."""
-    LANGKAH = 1 << 19  # 512 KB isi: satu rekaman yang diminta = membuka paling banyak sebanyak ini lebih dulu
-    POTONG = 1 << 16  # byte .gz yang diberikan ke zlib sekali jalan
-    BLOK_MAKS = 128
-    blok = {}  # (pembaca, nomor titik) -> isi blok itu, urut terakhir dipakai; bersama semua kitab
+def _sidik_toc(sid):
+    """Sidik toc.jsonl.gz kitab sid, atau kosong bila kitab tidak punya toc."""
+    f_toc = folder(sid) / "toc.jsonl.gz"
+    if not f_toc.exists():
+        return ""
+    return diingat(f_toc, norma.sidik, tulis=True)
 
-    def __init__(self, f):
-        self.f = f
-        self.titik = [(0, 0, zlib.decompressobj(31))]  # urut letak isi; titik terakhir = sejauh mana sudah dibaca
-        self.ujung = False  # akhir berkas sudah tercapai
-        self.utuh = None  # isi utuh, hanya untuk .gz beranggota banyak
 
-    def _simpan_blok(self, k, hasil):
-        self.blok[self, k] = hasil
-        if len(self.blok) > self.BLOK_MAKS:
-            del self.blok[next(iter(self.blok))]
+def _baca_toc_mentah(sid):
+    """Daftar entri toc dari toc.jsonl.gz (kosong kalau tidak ada)."""
+    try:
+        mentah = gzip.decompress((folder(sid) / "toc.jsonl.gz").read_bytes()).strip()
+    except OSError:
+        return []
+    if not mentah:
+        return []
+    try:
+        return json.loads(b"[" + mentah.replace(b"\n", b",") + b"]")
+    except json.JSONDecodeError:
+        return [json.loads(x) for x in mentah.splitlines() if x.strip()]
 
-    def _buka_dari(self, h, k):
-        """Isi dari titik k sampai titik k+1 memakai handle berkas `h` yang sudah terbuka; simpan ke cache blok."""
-        isi, letak, z0 = self.titik[k]
-        z, keluar, n = z0.copy(), [], 0
-        h.seek(letak)
-        if k + 1 < len(self.titik):  # blok lama: masukannya tepat sampai titik berikutnya
-            keluar.append(z.decompress(h.read(self.titik[k + 1][1] - letak)))
-        elif not self.ujung:
-            while n < self.LANGKAH and not z.eof:
-                masuk = h.read(self.POTONG)
-                if not masuk:
-                    raise EOFError(f"{self.f} terpotong")
-                pot = z.decompress(masuk)
-                keluar.append(pot); n += len(pot); letak += len(masuk)
-            if z.eof:
-                if (z.unused_data + h.read()).strip(b"\0"):  # anggota gzip berikutnya: gzip.open yang membacanya
-                    with gzip.open(self.f) as g:
-                        self.utuh = g.read()
-                self.ujung = True
-            if n:
-                self.titik.append((isi + n, letak, z.copy()))
-        hasil = b"".join(keluar)
-        self._simpan_blok(k, hasil)
-        return hasil
 
-    def _maju_lewat(self, h, batas):
-        """Maju dari titik terakhir mendekati `batas` dalam satu buka berkas tanpa mengisi cache blok dengan
-        potongan yang hanya dilewati (mencegah thrashing blok kitab lain dan buka-tutup berkas berulang)."""
-        isi, letak, z0 = self.titik[-1]
-        z = z0.copy()
-        h.seek(letak)
-        while not self.ujung and isi + self.LANGKAH <= batas:
-            n = 0
-            while n < self.LANGKAH and not z.eof:
-                masuk = h.read(self.POTONG)
-                if not masuk:
-                    raise EOFError(f"{self.f} terpotong")
-                n += len(z.decompress(masuk)); letak += len(masuk)
-            if z.eof:
-                if (z.unused_data + h.read()).strip(b"\0"):
-                    with gzip.open(self.f) as g:
-                        self.utuh = g.read()
-                self.ujung = True
-            if n:
-                isi += n
-                self.titik.append((isi, letak, z.copy()))
+def _simpan_blok_cache(sid, blok_id, baris):
+    _BLOK_CACHE[sid, blok_id] = baris
+    if len(_BLOK_CACHE) > _BLOK_MAKS:
+        del _BLOK_CACHE[next(iter(_BLOK_CACHE))]
 
-    def baca(self, a, z=None):
-        """Isi [a, z); z None = sampai akhir."""
-        if self.utuh is not None:
-            return self.utuh[a:z]
-        out, h = [], None
+
+def _buang_blok_sid(sid):
+    for k in [k for k in _BLOK_CACHE if k[0] == sid]:
+        del _BLOK_CACHE[k]
+
+
+def _muat_blok(sid, blok_ids):
+    """Pastikan semua `blok_id` milik kitab `sid` ada di `_BLOK_CACHE`, dibaca sekaligus dari `indeks.sqlite`."""
+    kurang = sorted({b for b in blok_ids if (sid, b) not in _BLOK_CACHE})
+    if not kurang:
+        return
+    indeks_awal(sid)
+    f = folder(sid) / INDEKS
+    for coba in range(2):
         try:
-            # Jika target `a` jauh di depan titik terakhir, maju sekali jalan dalam satu handle berkas
-            if not self.ujung and a >= self.titik[-1][0] + self.LANGKAH:
-                h = open(self.f, "rb")
-                self._maju_lewat(h, a)
-                if self.utuh is not None:
-                    return self.utuh[a:z]
-            k = bisect.bisect_right(self.titik, a, key=lambda t: t[0]) - 1
-            while True:
-                mulai = self.titik[k][0]
-                if (self, k) in self.blok:
-                    blok = self.blok[self, k] = self.blok.pop((self, k))
-                else:
-                    if h is None:
-                        h = open(self.f, "rb")
-                    blok = self._buka_dari(h, k)
-                if self.utuh is not None:
-                    return self.utuh[a:z]
-                out.append(blok[max(0, a - mulai):None if z is None else max(0, z - mulai)])
-                k += 1
-                if not blok or z is not None and mulai + len(blok) >= z or k >= len(self.titik):
-                    return b"".join(out)
-        finally:
-            if h is not None:
-                h.close()
-
-
-@cache_kitab(64)
-def _lompat(sid):
-    return _Lompat(folder(sid) / "pages.jsonl.gz")
+            with closing(sqlite3.connect(f)) as con:
+                tanda = ",".join("?" * len(kurang))
+                dapat = dict(con.execute(f"SELECT blok_id, data FROM blok WHERE blok_id IN ({tanda})", kurang).fetchall())
+            if len(dapat) != len(kurang):
+                raise ValueError("blok tidak lengkap di indeks.sqlite")
+            for bid in kurang:
+                _simpan_blok_cache(sid, bid, zlib.decompress(dapat[bid]).split(b"\n"))
+            return
+        except (sqlite3.Error, zlib.error, OSError, ValueError):
+            _buang_blok_sid(sid)
+            if coba == 0:
+                _bangun_indeks(sid)
+                continue
+            # Cadangan read-only: baca langsung dari pages.jsonl.gz bila indeks.sqlite tidak bisa ditulis
+            baris = [b.rstrip(b"\r\n") for b in _isi(sid).splitlines() if b.strip()]
+            for bid in kurang:
+                awal = bid * BLOK_HALAMAN
+                _simpan_blok_cache(sid, bid, baris[awal:awal + BLOK_HALAMAN])
+            return
 
 
 def lepas():
-    """Lepas semua yang dibaca dari kitab beserta bentuk turunannya (titik baca, blok, indeks, dan tiap `cache_kitab`
+    """Lepas semua yang dibaca dari kitab beserta bentuk turunannya (cache blok, indeks, dan tiap `cache_kitab`
     di modul mana pun): untuk perintah yang membaca kitab satu per satu."""
-    _Lompat.blok.clear()
+    _BLOK_CACHE.clear()
     for f in _CACHE_KITAB:
         f.cache_clear()
 
@@ -720,14 +679,22 @@ def lepas():
 @cache_kitab(256)
 def rekaman_ke(sid, i):
     """Rekaman ke-i kitab sid (urutan berkas), tanpa cache `padat`: dihitung `ruas_halaman` hanya untuk rekaman yang disentuh."""
-    ix = indeks(sid)
-    return json.loads(_lompat(sid).baca(ix[i][3], ix[i + 1][3] if i + 1 < len(ix) else None))
+    bid = i // BLOK_HALAMAN
+    _muat_blok(sid, (bid,))
+    baris = _BLOK_CACHE[sid, bid]
+    try:
+        return json.loads(baris[i % BLOK_HALAMAN])
+    except (IndexError, ValueError):
+        _buang_blok_sid(sid)
+        _bangun_indeks(sid)
+        _muat_blok(sid, (bid,))
+        return json.loads(_BLOK_CACHE[sid, bid][i % BLOK_HALAMAN])
 
 
 @cache_kitab()
 def indeks(sid):
-    """[(juz, page_num, halaman cetak terakhir, letak byte barisnya)] tiap rekaman, urut berkas: `cek` mengurai hanya
-    rekaman halaman yang dirujuk, bukan seluruh kitab (bahts 32 kitab: ±8 detik -> ±2). Disimpan di kitab/<id>/indeks.json;
+    """[(juz, page_num, halaman cetak terakhir)] tiap rekaman, urut berkas: `cek` mengurai hanya
+    rekaman halaman yang dirujuk, bukan seluruh kitab. Disimpan di kitab/<id>/indeks.sqlite;
     tidak bergantung pada norm(), jadi tidak dibuat ulang saat mesin berubah. Yang rusak atau tidak cocok dengan berkasnya
     dibuat ulang."""
     return indeks_awal(sid)[0]
@@ -735,80 +702,107 @@ def indeks(sid):
 
 @cache_kitab()
 def indeks_awal(sid):
-    """(indeks, halaman cetak terkecil tiap rekaman atau None). Cocok tidaknya indeks.json dilihat dari sidik berkas .gz
-    (isi .gz sama = isi kitab sama), jadi indeks yang sah terbaca tanpa membuka seluruh kitab. Indeks lama tanpa sidik
-    itu dibuat ulang sekali. Di berkas, tiap kolom satu daftar (juz, hal, akhir, letak, awal), bukan satu daftar per
-    rekaman: dibaca dan diperiksa per kolom, tanpa satu objek per rekaman."""
-    d = _baca_indeks(sid)
-    if d is not None:
-        return list(zip(d["juz"], d["hal"], d["akhir"], d["letak"])), d["awal"]
-    return _bangun_indeks(sid)[:2]
+    """(indeks, halaman cetak terkecil tiap rekaman atau None). Cocok tidaknya indeks.sqlite dilihat dari sidik berkas .gz
+    (isi .gz sama = isi kitab sama), jadi indeks yang sah terbaca tanpa membuka seluruh kitab."""
+    hasil = _baca_indeks(sid)
+    if hasil is not None:
+        return hasil
+    return _bangun_indeks(sid)
 
 
-_SIDIK_AWAL = b'{"sidik_isi":"'
-
-
-def _sidik_indeks(d):
-    isi = {k: v for k, v in d.items() if k != "sidik_isi"}
-    return hashlib.sha256(json.dumps(isi, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf8")).hexdigest()
-
-
-def _sidik_indeks_cocok(mentah, d):
-    sidik = d["sidik_isi"]
-    if (type(sidik) is str and len(sidik) == 64
-            and mentah.startswith(_SIDIK_AWAL) and len(mentah) > 80 and mentah[78:80] == b'",'
-            and mentah[14:78].decode("ascii", "ignore") == sidik
-            and b'"sidik_isi"' not in mentah[80:]):
-        h = hashlib.sha256(b"{")
-        h.update(memoryview(mentah)[80:])
-        if h.hexdigest() == sidik:
-            return True
-    return sidik == _sidik_indeks(d)
+def _sidik_indeks(sumber_gz, sumber_toc, jumlah, n_blok, baris_indeks):
+    h = hashlib.sha256(f"{INDEKS_VERSI}|{sumber_gz}|{sumber_toc}|{jumlah}|{n_blok}\n".encode("ascii"))
+    h.update(json.dumps(baris_indeks, ensure_ascii=False, separators=(",", ":")).encode("utf8"))
+    return h.hexdigest()
 
 
 def _baca_indeks(sid, sumber=None):
-    """Isi indeks.json kitab sid kalau sah untuk berkas .gz-nya sekarang; None = rusak, lama, atau tidak ada."""
+    """(indeks, awal) dari indeks.sqlite kitab sid kalau sah untuk berkas .gz dan toc sekarang; None = rusak/usang/tidak ada."""
+    f = folder(sid) / INDEKS
+    if not f.exists():
+        return None
+    sumber_gz = _sidik(sid) if sumber is None else sumber
+    sumber_toc = _sidik_toc(sid)
     try:
-        mentah = (folder(sid) / INDEKS).read_bytes()
-        d = json.loads(mentah)
-        kolom, awal, panjang = [d["juz"], d["hal"], d["akhir"], d["letak"]], d["awal"], d["panjang"]
-        letak = kolom[3]
-        if (d["versi"] == INDEKS_VERSI and d["sumber_gz"] == (_sidik(sid) if sumber is None else sumber)
-                and _sidik_indeks_cocok(mentah, d)
-                and type(panjang) is int
-                and all(type(x) is list and len(x) == len(awal) for x in kolom + [awal])
-                and set(map(type, awal)) <= {int, type(None)} and set(map(type, letak)) <= {int}
-                and (not letak or 0 <= min(letak) and max(letak) < panjang)):
-            return d
-    except (OSError, ValueError, KeyError, TypeError):
-        pass
-    return None
+        with closing(sqlite3.connect(f)) as con:
+            meta = dict(con.execute("SELECT k, v FROM meta").fetchall())
+            if (meta.get("versi") != str(INDEKS_VERSI)
+                    or meta.get("sumber_gz") != sumber_gz
+                    or meta.get("sumber_toc") != sumber_toc):
+                return None
+            jumlah = int(meta["jumlah"])
+            n_blok_harus = (jumlah + BLOK_HALAMAN - 1) // BLOK_HALAMAN
+            n_blok = con.execute("SELECT COUNT(*) FROM blok").fetchone()[0]
+            if n_blok != n_blok_harus:
+                return None
+            baris = con.execute("SELECT juz, hal, akhir, awal FROM indeks ORDER BY idx").fetchall()
+        if len(baris) != jumlah:
+            return None
+        for j, h, z, a in baris:
+            if not ((j is None or type(j) is str) and (h is None or type(h) is int)
+                    and type(z) is int and (a is None or type(a) is int)):
+                return None
+        if meta.get("sidik_isi") != _sidik_indeks(sumber_gz, sumber_toc, jumlah, n_blok, baris):
+            return None
+        return [(j, h, z) for j, h, z, _ in baris], [a for _, _, _, a in baris]
+    except (sqlite3.Error, OSError, ValueError, KeyError, TypeError):
+        return None
 
 
 def _bangun_indeks(sid, sumber=None):
-    """(indeks, awal, sp) dari seluruh isi kitab, lalu disimpan ke indeks.json. sp = shamela_page_id tiap rekaman
-    (nomor halaman di layanan Shamela: tafsir per ayat dan takhrij silang menunjuk rekaman lewat nomor ini)."""
-    mentah = _isi(sid)
-    isi, awal, sp, letak = [], [], [], 0
-    for baris in mentah.splitlines(keepends=True):
-        if baris.strip():
-            r = json.loads(baris)
-            nomor = [int(n) for n in PENANDA.findall(r.get("body") or "")]
-            isi.append((r.get("part"), r.get("page_num"), max([r.get("page_num") or 0] + nomor), letak))
-            awal.append(min([n for n in [r.get("page_num")] + nomor if n is not None], default=None))
-            s = r.get("shamela_page_id")
-            sp.append(int(s) if str(s).isdecimal() else None)
-        letak += len(baris)
+    """Bangun indeks, blok halaman terkompresi, dan toc ke indeks.sqlite secara atomik; kembalikan (indeks, awal)."""
+    sumber_gz = _sidik(sid) if sumber is None else sumber
+    sumber_toc = _sidik_toc(sid)
+    baris_mentah = [b.rstrip(b"\r\n") for b in _isi(sid).splitlines() if b.strip()]
+    baris_indeks = []
+    for b in baris_mentah:
+        r = json.loads(b)
+        nomor = [int(n) for n in PENANDA.findall(r.get("body") or "")]
+        juz = r.get("part")
+        if juz is not None and type(juz) is not str:
+            juz = str(juz)
+        hal = r.get("page_num")
+        akhir = max([hal or 0] + nomor)
+        awal = min([n for n in [hal] + nomor if n is not None], default=None)
+        baris_indeks.append((juz, hal, akhir, awal))
+
+    blok_rows = []
+    for bid in range(0, len(baris_mentah), BLOK_HALAMAN):
+        pot = baris_mentah[bid:bid + BLOK_HALAMAN]
+        blok_rows.append((bid // BLOK_HALAMAN, zlib.compress(b"\n".join(pot), level=6)))
+
+    toc_data = _baca_toc_mentah(sid)
+    toc_blob = zlib.compress(json.dumps(toc_data, ensure_ascii=False, separators=(",", ":")).encode("utf8"), level=6)
+    sidik_isi = _sidik_indeks(sumber_gz, sumber_toc, len(baris_indeks), len(blok_rows), baris_indeks)
+    meta_rows = [
+        ("versi", str(INDEKS_VERSI)),
+        ("sumber_gz", sumber_gz),
+        ("sumber_toc", sumber_toc),
+        ("jumlah", str(len(baris_indeks))),
+        ("sidik_isi", sidik_isi),
+    ]
     try:
         with sementara(folder(sid) / INDEKS) as part:
-            kolom = dict(zip(("juz", "hal", "akhir", "letak"), map(list, zip(*isi)))) if isi else dict.fromkeys(("juz", "hal", "akhir", "letak"), [])
-            d = {"versi": INDEKS_VERSI, "sumber_gz": _sidik(sid) if sumber is None else sumber, "panjang": len(mentah), **kolom, "awal": awal, "sp": sp}
-            isi_bytes = json.dumps(d, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf8")
-            sidik_isi = hashlib.sha256(isi_bytes).hexdigest()
-            part.write_bytes(_SIDIK_AWAL + sidik_isi.encode("ascii") + b'",' + isi_bytes[1:])
-    except OSError:
+            with closing(sqlite3.connect(part)) as con:
+                con.execute("PRAGMA journal_mode=OFF")
+                con.execute("PRAGMA synchronous=OFF")
+                con.execute("CREATE TABLE meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)")
+                con.execute("CREATE TABLE indeks (idx INTEGER PRIMARY KEY, juz TEXT, hal INTEGER, akhir INTEGER NOT NULL, awal INTEGER)")
+                con.execute("CREATE TABLE blok (blok_id INTEGER PRIMARY KEY, data BLOB NOT NULL)")
+                con.execute("CREATE TABLE toc (id INTEGER PRIMARY KEY, data BLOB NOT NULL)")
+                con.executemany("INSERT INTO meta VALUES (?, ?)", meta_rows)
+                con.executemany("INSERT INTO indeks VALUES (?, ?, ?, ?, ?)",
+                                ((i, j, h, z, a) for i, (j, h, z, a) in enumerate(baris_indeks)))
+                con.executemany("INSERT INTO blok VALUES (?, ?)", blok_rows)
+                con.execute("INSERT INTO toc VALUES (0, ?)", (toc_blob,))
+                con.commit()
+        lama = folder(sid) / "indeks.json"
+        if lama.exists():
+            lama.unlink(missing_ok=True)
+    except (sqlite3.Error, OSError):
         pass
-    return isi, awal, sp
+    _buang_blok_sid(sid)
+    return [(j, h, z) for j, h, z, _ in baris_indeks], [a for _, _, _, a in baris_indeks]
 
 
 def nama_juz(part):
@@ -861,18 +855,19 @@ def judul_calon(p, toc, c, h, bagian, page_ids=None):
 
 @cache_kitab()  # `bukti` dan `cek` membacanya untuk tiap catatan kaki
 def daftar_isi(sid):
-    """(judul toc urut page_id lalu title_id, {title_id: judul}); kitab tanpa toc.jsonl.gz = kosong."""
-    try:
-        mentah = gzip.decompress((folder(sid) / "toc.jsonl.gz").read_bytes()).strip()
-    except OSError:
-        mentah = b""
-    if not mentah:
-        toc = []
-    else:
+    """(judul toc urut page_id lalu title_id, {title_id: judul}); dibaca dari indeks.sqlite bila ada."""
+    toc = None
+    if (folder(sid) / "pages.jsonl.gz").exists():
+        indeks_awal(sid)
         try:
-            toc = json.loads(b"[" + mentah.replace(b"\n", b",") + b"]")
-        except json.JSONDecodeError:
-            toc = [json.loads(x) for x in mentah.splitlines() if x.strip()]
+            with closing(sqlite3.connect(folder(sid) / INDEKS)) as con:
+                row = con.execute("SELECT data FROM toc WHERE id = 0").fetchone()
+            if row is not None:
+                toc = json.loads(zlib.decompress(row[0]))
+        except (sqlite3.Error, zlib.error, OSError, ValueError):
+            toc = None
+    if toc is None:
+        toc = _baca_toc_mentah(sid)
     return sorted(toc, key=operator.itemgetter("page_id", "title_id")), {t["title_id"]: t for t in toc}
 
 
@@ -927,7 +922,7 @@ def bagian_halaman(sid, p1, p2):
     bagian (المقدمة، الكتاب). Dipakai `cek` untuk juz «-» di kitab yang bagiannya hanya bernama; `halaman` memakai aturan
     yang sama, dari isi halamannya."""
     ix, awal = indeks_awal(sid)
-    return {nama_juz(j) for (j, _, z, _), a in zip(ix, awal) if a is not None and a <= p2 and z >= p1}
+    return {nama_juz(j) for (j, _, z), a in zip(ix, awal) if a is not None and a <= p2 and z >= p1}
 
 
 # kalimat di kartu kitab Shamela yang berarti nomor halamannya bukan nomor cetakan (dipakai `cek` di cek_kutipan.py)
@@ -935,14 +930,13 @@ OTOMATIS = re.compile("مرقمة? آليا|بترقيم الشاملة")
 
 
 def rekaman_di(sid, nomor):
-    """Rekaman ke-n kitab sid untuk tiap n di `nomor` (urut berkas), dibaca bergeser maju di berkas .gz: kitab tidak
-    dibuka utuh ke memori dan bacaan berhenti di rekaman terakhir yang diminta (satu halaman kitab besar: ±3 detik -> ±0,5)."""
+    """Rekaman ke-n kitab sid untuk tiap n di `nomor` (urut berkas), dibaca dari blok terkompresi `indeks.sqlite`."""
     urut = sorted(nomor)
     if not urut:
         return
-    ix, isi = indeks(sid), _lompat(sid)
+    _muat_blok(sid, (i // BLOK_HALAMAN for i in urut))
     for i in urut:
-        yield json.loads(isi.baca(ix[i][3], ix[i + 1][3] if i + 1 < len(ix) else None))
+        yield rekaman_ke(sid, i)
 
 
 def baris(teks):
@@ -957,7 +951,7 @@ def rekaman_halaman(sid, juz, hal):
     itu, seperti `cek`; ada di dua bagian = kosong (sebut bagiannya)."""
     ix, awal = indeks_awal(sid)
     bernama = juz == "-" and not any(j is None or str(j).isdigit() for j, *_ in ix)
-    calon = [i for i, (j, _, akhir, _) in enumerate(ix) if awal[i] is not None and awal[i] <= hal <= akhir
+    calon = [i for i, (j, _, akhir) in enumerate(ix) if awal[i] is not None and awal[i] <= hal <= akhir
              and (bernama or angka(nama_juz(j)) == juz)] if isinstance(hal, int) else []
     kena = [(p, b) for p in rekaman_di(sid, calon) if (b := [b for h, b in per_halaman(p) if h == hal])]
     if bernama and len({nama_juz(p.get("part")) for p, _ in kena}) > 1:
@@ -991,7 +985,7 @@ def rentang_juz(sid):
     rekaman tanpa nomor halaman dilewati."""
     ix, awal = indeks_awal(sid)
     rentang = {}
-    for (j, _, z, _), a in zip(ix, awal):
+    for (j, _, z), a in zip(ix, awal):
         if a is not None:
             r = rentang.setdefault(nama_juz(j), [a, z])
             r[0], r[1] = min(r[0], a), max(r[1], z)

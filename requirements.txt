@@ -1,4 +1,4 @@
-pyarrow
+zstandard; python_version < "3.14"
 fonttools
 rapidfuzz
 pymupdf
