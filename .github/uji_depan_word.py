@@ -116,12 +116,14 @@ def basmalah_utsmani(akar):
     tanpa nomor; nomor ١ mulai di bagian sesudahnya."""
     tulis(akar, "basmalah", KEPALA.replace("@nomor: mukadimah\n", "") + "@basmalah: utsmani\n")
     r = bahts(akar, "rakit", "basmalah", batas=1800)
-    assert r.returncode == 0, r.stdout + r.stderr
-    doc = pymupdf.open(akar / "basmalah" / "uji.pdf")
-    p = doc[1]
-    teks, huruf, gambar = p.get_text(), [f[3] for f in p.get_fonts()], p.get_images()
-    sesudah = doc[2].get_text()
-    doc.close()
+    assert r.returncode == 0 and "PERINGATAN" not in r.stdout, r.stdout + r.stderr
+    with pymupdf.open(akar / "basmalah" / "uji.pdf") as doc:
+        uk_judul = {round(s["size"]) for b in doc[0].get_text("dict")["blocks"] for ln in b.get("lines", [])
+                    for s in ln["spans"] if "اختبار" in s["text"]}
+        p = doc[1]
+        teks, huruf, gambar = p.get_text(), [f[3] for f in p.get_fonts()], p.get_images()
+        sesudah = doc[2].get_text()
+    assert uk_judul and max(uk_judul) >= 24, f"judul sampul @basmalah: utsmani menyusut paksa: {uk_judul}"
     # teks PDF huruf mushaf terbaca terpotong-potong dan harakatnya bergeser: cocokkan huruf dasarnya saja
     dasar = re.sub(r"[\sً-ٰٟۖ-ۭ]", "", teks)
     assert "﷽" not in teks and "رحيم" in dasar and "لله" in dasar, repr(teks)

@@ -126,12 +126,10 @@ Every command = `python mesin/bahts.py <perintah>`. Full list with arguments: `p
 | `mesin/pustaka.py` | `#R` bibliography draft generator from cited books (`pustaka`) |
 | `mesin/pratinjau.py` | PDF pages to 2×2 PNG visual grids in TEMP (`pratinjau`) |
 | `mesin/rakit.py`, `produk.py` | Python side of `rakit` (lock, `.rakit-*` folders, result installation) and report lines |
-| `mesin/rakit.ps1`, `word.ps1`, `teks_pdf.py` | Word/PDF builder, the identity of its own Word process, and PDF text/layout verification |
+| `mesin/ooxml.py`, `ooxml_xml.py` | pure-Python OOXML `.docx` generator (covers, headers/footers, footnotes, `#J` tables, `#G` images, `#T` boxes, `#-` lists, `#V`/`#L`, bibliography, and all indexes) |
+| `mesin/rakit.ps1`, `word.ps1`, `teks_pdf.py` | slim Word COM post-pass (pagination, per-page footnote renumbering, `BarisPendek`, `@templat`, font embedding, PDF export), Word process ownership, and PDF text/layout verification |
 | `mesin/format.json` | 6 active page layout profiles (`@format`) |
 | `mesin/sampul_qism.docx`, `sampul.docx`, `logo_berwarna.png`, `kepala_kotak.docx` | cover, logo, and page header templates |
-| `mesin/kepala.ps1` | page headers and footers (`klasik`, `-`, `kotak`, `bagian`), footnote separator |
-| `mesin/fihris.ps1` | indexes of verses and hadith (`@fihris_ayat`, `@fihris_hadits`) |
-| `mesin/sisipan.ps1` | ruled boxes `#T` and numbered lists `#-` |
 | `mesin/naskah_baru.txt`, `riset_baru.txt` | the outline made by `baru` |
 | `contoh/` | sample `naskah.txt` + `riset.txt` and `jebakan/` for tests |
 | `.mcp.json`, `opencode.json` | connector list (`opencode.json` = the copy for OpenCode) |
