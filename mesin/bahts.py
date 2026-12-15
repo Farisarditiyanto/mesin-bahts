@@ -36,7 +36,7 @@ SAMPUL_SAYA = AKAR / "sampul_saya.txt"  # data sampul pemakai (@kunci: nilai); m
 DATA_DIRI = ("nama", "nim", "jenis", "fasl", "thalibah", "sampul")  # milik satu orang (sampul = kampusnya): tidak disalin dari SAMPUL_SAYA ke bahts/<orang>/…
 NAMA_FOLDER = r"[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+){0,2}"  # nama folder bahts yang diterima `baru`: «ikhlas» atau «bahts/<orang>/<topik>»
 BUKAN_BAHTS = {"mesin", "kitab"}
-PUSTAKA = ("pyarrow", "pymupdf", "fontTools", "rapidfuzz")  # nama modul; nama pemasangannya di requirements.txt
+PUSTAKA = (("zstandard",) if sys.version_info < (3, 14) else ()) + ("pymupdf", "fontTools", "rapidfuzz")  # nama modul; pemasangannya di requirements.txt
 
 
 def siapkan():
