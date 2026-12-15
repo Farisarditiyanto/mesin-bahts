@@ -3,6 +3,8 @@
 Laporan = baris `cek` (olah), lalu baris yang ditambahkan rakit.ps1 (HALAMAN, HALAMAN_ISI, KHULASAH); dibaca `rakit`
 dan `pratinjau`."""
 import re
+from collections.abc import Iterable
+from pathlib import Path
 
 from dasar import TandaRusak
 
@@ -14,15 +16,15 @@ HURUF_TERLARANG_BERKAS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')  # huruf yang tida
 PERANGKAT_WINDOWS = re.compile(r"(?i:CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|COM[1-9¹²³]|LPT[1-9¹²³]) *(?:\..*)?")
 
 
-def laporan(fasl=None):
+def laporan(fasl: str | None = None) -> str:
     """Nama laporan hasil rakit; potongan --fasl punya laporannya sendiri, jadi laporan seluruh naskah tidak tertimpa."""
     return f"{LAPORAN_FASL}{fasl}.txt" if fasl else LAPORAN
 
 
-def potongan(folder):
+def potongan(folder: Path) -> list[tuple[str, Path]]:
     """[(fasl, laporan)] tiap potongan `rakit --fasl` di folder, urut nomornya. Catatan atau salinan laporan yang
     namanya bukan nomor/rentang sah bukan produk `rakit --fasl`: dilewati."""
-    ada = []
+    ada: list[tuple[tuple[int, int], str, Path]] = []
     for jalur in folder.glob(f"{LAPORAN_FASL}*.txt"):
         fasl = jalur.stem.removeprefix(LAPORAN_FASL)
         try:
@@ -32,26 +34,26 @@ def potongan(folder):
     return [(fasl, jalur) for _, fasl, jalur in sorted(ada, key=lambda p: p[0])]
 
 
-def docx(berkas):
+def docx(berkas: str) -> str:
     return f"{berkas}.docx"
 
 
-def pdf(berkas):
+def pdf(berkas: str) -> str:
     return f"{berkas}.pdf"
 
 
-def khulasah(berkas):
+def khulasah(berkas: str) -> str:
     """PDF halaman-halaman khulasah {X} yang distabilo."""
     return f"{berkas} - الخلاصات.pdf"
 
 
-def nama_potongan(berkas, label, fasl):
+def nama_potongan(berkas: str, label: str, fasl: str) -> str:
     """Nama berkas hasil `rakit --fasl`: «<@berkas> - <label potongan>» (dipakai `potong` dan `pratinjau`)."""
     nama = HURUF_TERLARANG_BERKAS.sub("-", label).strip(" .")
     return f"{berkas} - {nama or 'fasl' + fasl}"
 
 
-def rentang_fasl(fasl):
+def rentang_fasl(fasl: str) -> tuple[int, int]:
     """Nomor/rentang sah untuk hasil per فصل; dipakai perakit dan pembaca laporan."""
     m = re.fullmatch(r"([1-9][0-9]*)(?:-([1-9][0-9]*))?", fasl)
     if not m or (m[2] and int(m[2]) < int(m[1])):
@@ -59,16 +61,16 @@ def rentang_fasl(fasl):
     return int(m[1]), int(m[2] or m[1])
 
 
-def baris(kunci, nilai):
+def baris(kunci: str, nilai: object) -> str:
     return f"{kunci}={nilai}"
 
 
-def nilai(laporan, kunci):
+def nilai(laporan: Iterable[str], kunci: str) -> list[str]:
     """Nilai tiap baris «kunci=…» di baris-baris laporan, urut kemunculannya."""
     return [b.split("=", 1)[1] for b in laporan if b.startswith(kunci + "=")]
 
 
-def sidik(laporan, kunci=NASKAH):
+def sidik(laporan: Iterable[str], kunci: str = NASKAH) -> str | None:
     """Sidik `kunci` yang sah di baris-baris laporan hasil rakit; None = tidak tercatat (versi lama) atau rusak."""
     tercatat = nilai(laporan, kunci)
     if not tercatat:
@@ -77,11 +79,11 @@ def sidik(laporan, kunci=NASKAH):
     return pertama if re.fullmatch(r"[0-9a-f]{64}", pertama) else None
 
 
-def baris_potongan(fasl, label):
+def baris_potongan(fasl: str, label: str) -> str:
     return f"POTONGAN=--fasl {fasl}: {label}"
 
 
-def label_potongan(laporan, fasl):
+def label_potongan(laporan: Iterable[str], fasl: str) -> str | None:
     """Label potongan --fasl itu dari baris-baris laporannya; None = laporan tanpa baris POTONGAN."""
     awal = baris_potongan(fasl, "")
     return next((b.removeprefix(awal) for b in laporan if b.startswith(awal)), None)

@@ -668,17 +668,17 @@ def _nilai_susunan(raw, angka, letak, bagian, celah, ujung, mulai, akhir, di_hal
         # jendela 400 huruf hanya untuk tanda pembuka/penutup ayat; ayatnya dibaca utuh walau panjang
         if sisi:
             z = akhir(letak[-1][1]); buka = BUKA_AYAT.search(raw, z, z + 400)
-            ayat_ = buka and AYAT_KITAB.match(raw, buka.start())
-            dekat = ayat_ and raw[z:ayat_.start()]
+            ayat_ = AYAT_KITAB.match(raw, buka.start()) if buka else None
+            dekat = raw[z:ayat_.start()] if ayat_ else None
             jendela = raw[z:z + 400]
         else:
             a = mulai(letak[0][0]); tutup = max(raw.rfind("﴾", max(0, a - 400), a), raw.rfind("}", max(0, a - 400), a))
             buka = raw.rfind("﴿" if raw[tutup] == "﴾" else "{", 0, tutup) if tutup >= 0 else -1
             ayat_ = AYAT_KITAB.match(raw, buka) if buka >= 0 else None
             ayat_ = ayat_ if ayat_ and ayat_.end() == tutup + 1 else None
-            dekat = ayat_ and RUJUKAN_AYAT.sub(" ", raw[ayat_.end():a])
+            dekat = RUJUKAN_AYAT.sub(" ", raw[ayat_.end():a]) if ayat_ else None
             jendela = raw[max(0, a - 400):a]
-        if not ayat_ or len(norma.padat(dekat)) > SISA_AYAT:
+        if ayat_ is None or dekat is None or len(norma.padat(dekat)) > SISA_AYAT:
             if any(mirip_ayat(s, jendela) for s in spec):
                 continue
             sekitar = re.sub(r"\s+", " ", norma.HARAKAT.sub("", jendela)).strip()

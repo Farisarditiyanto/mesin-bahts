@@ -294,7 +294,7 @@ def _bagian_cari(baris):
         if judul_:
             teks = URUTAN_JUDUL.sub("", teks)
         if n in wajib:
-            kini = [n, tanpa_catatan(b[3:]).strip(), [], b[1]]
+            kini = (n, tanpa_catatan(b[3:]).strip(), [], b[1])
             hasil.append(kini)
         if kini is not None:
             kini[2].append(teks)

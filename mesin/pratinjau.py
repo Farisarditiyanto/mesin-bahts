@@ -16,7 +16,7 @@ POSISI = ((1, 0), (0, 0), (1, 1), (0, 1))  # (kolom, baris) halaman ke-1..4 di g
 UMUR_PRATINJAU_DETIK = 3600
 
 
-def _berkas(folder):
+def _berkas(folder: Path) -> str:
     try:
         teks = (folder / "naskah.txt").read_text(encoding="utf-8-sig")
     except UnicodeDecodeError:
@@ -30,7 +30,7 @@ def _berkas(folder):
     return berkas or folder.name
 
 
-def _bersihkan_lama(induk, awalan, umur=UMUR_PRATINJAU_DETIK):
+def _bersihkan_lama(induk: Path, awalan: str, umur: float = UMUR_PRATINJAU_DETIK) -> None:
     batas = time.time() - umur
     try:
         calon = [p for p in induk.iterdir()
@@ -43,7 +43,7 @@ def _bersihkan_lama(induk, awalan, umur=UMUR_PRATINJAU_DETIK):
                 shutil.rmtree(p, ignore_errors=True)
 
 
-def _halaman(rentang, total):
+def _halaman(rentang: str | None, total: int) -> list[int]:
     """«3» atau «2-5» -> indeks halaman (mulai 0); None = semua."""
     if rentang is None:
         return list(range(total))
@@ -58,7 +58,7 @@ def _halaman(rentang, total):
     return list(range(a - 1, z))
 
 
-def _pdf_terakhir(folder, berkas):
+def _pdf_terakhir(folder: Path, berkas: str) -> Path | None:
     """Path PDF hasil `rakit` yang terakhir (seluruh naskah atau potongan --fasl), tanpa menjalankan `cek`."""
     folder = Path(folder)
     calon = [(folder / produk.laporan(), folder / produk.pdf(berkas))]
@@ -70,7 +70,7 @@ def _pdf_terakhir(folder, berkas):
     return max(ada, key=lambda x: x[0].stat().st_mtime)[1] if ada else calon[0][1]
 
 
-def render(folder, jalur, rentang=None):
+def render(folder: Path, jalur: str, rentang: str | None = None) -> None:
     """Cetak satu baris «<isi>: <jalur PNG>» per gambar."""
     try:
         import pymupdf

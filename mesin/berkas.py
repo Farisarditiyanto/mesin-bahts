@@ -1,8 +1,12 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Penulisan berkas utuh dan nilai turunan isi berkas yang diingat; tanpa layanan luar."""
 import functools, json, mmap, os, sys, tempfile, threading, zlib
+from collections.abc import Callable, Generator, Mapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path
+from typing import Any, TypeVar
+
+_T = TypeVar("_T")
 
 
 @functools.cache
@@ -21,7 +25,7 @@ def _win32():
     return ctypes, msvcrt, InfoDasar, baca
 
 
-def _waktu_ubah(fd):
+def _waktu_ubah(fd: int) -> int:
     if sys.platform != "win32":
         return os.fstat(fd).st_ctime_ns
     ctypes, msvcrt, InfoDasar, baca = _win32()
@@ -31,7 +35,7 @@ def _waktu_ubah(fd):
     return info.ubah
 
 
-def cap(f, fd=None):
+def cap(f: str | os.PathLike[str], fd: int | None = None) -> list[int]:
     """(ukuran, mtime_ns, waktu ubah, nomor berkas) f. Waktu ubah = ChangeTime NTFS / st_ctime POSIX: ikut berubah tiap isi
     ditulis dan tidak bisa disetel `os.utime`, jadi isi yang diganti lalu mtime-nya dikembalikan tetap terlihat berubah.
     (`os.stat().st_ctime` Windows = waktu dibuat, tidak berubah saat ditulis.) fd = berkas f yang sudah terbuka."""
@@ -48,7 +52,7 @@ def cap(f, fd=None):
 INGATAN = "sidik.json"  # di folder berkas yang nilainya diingat
 
 
-def diingat(f, hitung, tulis=True, fd=None):
+def diingat(f: str | os.PathLike[str], hitung: Callable[[Path], _T], tulis: bool = True, fd: int | None = None) -> _T:
     """hitung(f) (mis. sha256 isi f), diingat di `INGATAN` folder f bersama `cap(f)`: selama cap-nya sama, isi f tidak
     dibaca lagi (pustaka kitab 5 GB dibaca ulang tiap `cari semua` hanya untuk memastikan isinya belum berubah).
     tulis=False: hanya membaca ingatan (perintah baca-saja). fd = f yang sudah terbuka dan dibaca `hitung` (cap-nya dari
@@ -80,7 +84,7 @@ _UMASK_KUNCI = threading.Lock()
 
 
 @contextmanager
-def sementara(tujuan):
+def sementara(tujuan: str | os.PathLike[str]) -> Generator[Path]:
     """Tulis ke nama unik pada volume tujuan; ganti tujuan hanya sesudah penulis selesai."""
     tujuan = Path(tujuan)
     tujuan.parent.mkdir(parents=True, exist_ok=True)
@@ -101,13 +105,15 @@ def sementara(tujuan):
         part.unlink(missing_ok=True)
 
 
-def tutup_biner(mentah):
+def tutup_biner(mentah: bytes | mmap.mmap | None) -> None:
     """Lepas peta berkas (mmap) yang tidak dipakai: di Windows berkas yang masih dipetakan tidak bisa diganti."""
     if isinstance(mentah, mmap.mmap):
         mentah.close()
 
 
-def baca_biner(f, n_bagian, *, peta=False, tulis=True, **syarat):
+def baca_biner(
+    f: str | os.PathLike[str], n_bagian: int, *, peta: bool = False, tulis: bool = True, **syarat: Any
+) -> tuple[dict[str, Any], bytes | mmap.mmap, int, list[int]] | None:
     """(kepala, isi, awal isi sesudah baris kepala, panjang tiap potongan) berkas biner bercrc32, atau None kalau rusak/usang.
     peta=True: isinya dipetakan (mmap), bukan disalin, dan crc32 yang cocok diingat per `cap` (`diingat`)."""
     mentah = None
@@ -136,7 +142,7 @@ def baca_biner(f, n_bagian, *, peta=False, tulis=True, **syarat):
         return tutup_biner(mentah)
 
 
-def tulis_biner(f, kepala, isi):
+def tulis_biner(f: str | os.PathLike[str], kepala: Mapping[str, Any], isi: Sequence[bytes]) -> None:
     """Simpan berkas biner terverifikasi (satu baris kepala JSON + panjang + crc32, lalu potongan `isi`) secara atomik."""
     crc = 0
     for x in isi:

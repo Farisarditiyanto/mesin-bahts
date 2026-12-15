@@ -2,7 +2,9 @@
 """Pengurai satu baris naskah (Pengurai): tanda {Q:}, {H:}, {P:}, {A:}, **, dan catatan kaki [^…] yang
 diperiksa per langkah (CatatanKaki). Hasilnya dikumpulkan di Pemeriksaan, satu objek per naskah."""
 import contextlib, dataclasses, re
+from collections.abc import Generator
 from pathlib import Path
+from typing import Any
 
 import norma
 import shamela
@@ -41,47 +43,47 @@ class Pemeriksaan:
     dan catatan yang baru dinilai sesudah barisnya atau sesudah seluruh naskah. Satu objek per `periksa`, jadi dua naskah
     yang diperiksa dalam satu proses (mis. `bukti` lalu `cek`) tidak saling mewarisi isi."""
     folder: Path | None = None  # folder bahts (tempat PDF bukti <<luar|berkas|hal>>)
-    catatan: list = dataclasses.field(default_factory=list)  # catatan kaki: {"runs", "bukti", "luar", "pdf"}
-    ayat_idx: list = dataclasses.field(default_factory=list)  # {Q:} di matan, untuk فهرس الآيات
-    hadits_idx: list = dataclasses.field(default_factory=list)  # {H:}, untuk فهرس الأحاديث
+    catatan: list[dict[str, Any]] = dataclasses.field(default_factory=list)  # catatan kaki: {"runs", "bukti", "luar", "pdf"}
+    ayat_idx: list[dict[str, Any]] = dataclasses.field(default_factory=list)  # {Q:} di matan, untuk فهرس الآيات
+    hadits_idx: list[dict[str, Any]] = dataclasses.field(default_factory=list)  # {H:}, untuk فهرس الأحاديث
     bait: bool = False  # baris yang sedang diurai = #V
-    galat: list = dataclasses.field(default_factory=list)
-    perhatian: list = dataclasses.field(default_factory=list)  # sesudah `periksa`: yang belum ditangani saja
-    diterima: list = dataclasses.field(default_factory=list)  # [(kode, perhatian, alasan)] dari «terima» di riset.txt
-    kode: dict = dataclasses.field(default_factory=dict)  # perhatian -> kodenya (laporan.kode), diisi `periksa`
-    belum_diunduh: list = dataclasses.field(default_factory=list)  # nomor kitab tiap bukti yang kitabnya belum diunduh
+    galat: list[str] = dataclasses.field(default_factory=list)
+    perhatian: list[str] = dataclasses.field(default_factory=list)  # sesudah `periksa`: yang belum ditangani saja
+    diterima: list[tuple[str, str, str]] = dataclasses.field(default_factory=list)  # [(kode, perhatian, alasan)] dari «terima» di riset.txt
+    kode: dict[str, str] = dataclasses.field(default_factory=dict)  # perhatian -> kodenya (laporan.kode), diisi `periksa`
+    belum_diunduh: list[str] = dataclasses.field(default_factory=list)  # nomor kitab tiap bukti yang kitabnya belum diunduh
     baris: int | None = None  # nomor baris naskah yang sedang diurai (`selama_baris`)
     # kunci temuan yang cukup disebut sekali dan sudah masuk `perhatian` (cek_kutipan.Catat: sekali per kitab; nomor
     # takhrij yang janggal: sekali per baris)
-    sekali: set = dataclasses.field(default_factory=set)
+    sekali: set[Any] = dataclasses.field(default_factory=set)
     # kunci {H:} -> (kutipan, [Bukti]) catatan kaki takhrij pertamanya; «سبق تخريجه، ص{P:k}» dicocokkan ke sini
-    ditakhrij: dict = dataclasses.field(default_factory=dict)
+    ditakhrij: dict[str, tuple[str, list[Bukti]]] = dataclasses.field(default_factory=dict)
     # ayat {Q:} dan catatan kaki berbukti, urut naskah, dengan nomor barisnya (dibaca `bukti`):
     #   {"n", "ayat": spec, "t": teks tercetak} atau {"n", "bukti": [teks tiap bukti], "runs", "kutipan", "catatan"}
-    penunjuk: list = dataclasses.field(default_factory=list)
-    jangkar: set = dataclasses.field(default_factory=set)  # kunci {A:} naskah ini
+    penunjuk: list[dict[str, Any]] = dataclasses.field(default_factory=list)
+    jangkar: set[str] = dataclasses.field(default_factory=set)  # kunci {A:} naskah ini
     khulasah: int = 0  # jumlah paragraf {X} (خلاصة): rakit menstabilonya di «<berkas> - الخلاصات.pdf»
-    ayat_matan: set = dataclasses.field(default_factory=set)  # baris yang catatan kaki ayatnya dipindah ke matan (@rujukan_ayat: matan)
-    rujuk_silang: list = dataclasses.field(default_factory=list)  # {P:k} yang belum menunjuk {H:}: harus menunjuk {A:k}
-    standar: list = dataclasses.field(default_factory=list)  # catatan standar_sumber yang belum dinilai (per bagian)
-    dirujuk: set = dataclasses.field(default_factory=set)  # kitab yang sudah dirujuk (rujukan pertama: cek_tautsiq.data_cetak)
-    sumber_lalu: frozenset = frozenset()  # sumber berbukti catatan kaki sebelumnya («المصدر نفسه»: cek_tautsiq.sumber_nafsih)
+    ayat_matan: set[int] = dataclasses.field(default_factory=set)  # baris yang catatan kaki ayatnya dipindah ke matan (@rujukan_ayat: matan)
+    rujuk_silang: list[dict[str, Any]] = dataclasses.field(default_factory=list)  # {P:k} yang belum menunjuk {H:}: harus menunjuk {A:k}
+    standar: list[Any] = dataclasses.field(default_factory=list)  # catatan standar_sumber yang belum dinilai (per bagian)
+    dirujuk: set[Any] = dataclasses.field(default_factory=set)  # kitab yang sudah dirujuk (rujukan pertama: cek_tautsiq.data_cetak)
+    sumber_lalu: frozenset[Any] = frozenset()  # sumber berbukti catatan kaki sebelumnya («المصدر نفسه»: cek_tautsiq.sumber_nafsih)
     # bahan rakit selain catatan kaki dan فهرس (diisi `periksa`)
-    meta: dict = dataclasses.field(default_factory=dict)  # @kunci: nilai
+    meta: dict[str, Any] = dataclasses.field(default_factory=dict)  # @kunci: nilai
     # kunci olah.GAYA yang nilainya ditulis di naskah atau diisi @model: hanya itu yang menuntut tempatnya di naskah
-    gaya_ditulis: set = dataclasses.field(default_factory=set)
-    di_baris: dict = dataclasses.field(default_factory=dict)  # @kunci dan #R -> nomor barisnya (galat yang ketahuan belakangan)
-    blok: list = dataclasses.field(default_factory=list)  # paragraf dan judul, urut naskah
-    pustaka: list = dataclasses.field(default_factory=list)  # baris sesudah #R
-    pustaka_baris: list = dataclasses.field(default_factory=list)  # [(nomor baris, teks baris)] sesudah #R
+    gaya_ditulis: set[str] = dataclasses.field(default_factory=set)
+    di_baris: dict[str, int] = dataclasses.field(default_factory=dict)  # @kunci dan #R -> nomor barisnya (galat yang ketahuan belakangan)
+    blok: list[dict[str, Any]] = dataclasses.field(default_factory=list)  # paragraf dan judul, urut naskah
+    pustaka: list[str] = dataclasses.field(default_factory=list)  # baris sesudah #R
+    pustaka_baris: list[tuple[int, str]] = dataclasses.field(default_factory=list)  # [(nomor baris, teks baris)] sesudah #R
     verifikasi: bool = True  # False = urai struktur saja (`bukti`, `pustaka`), tanpa cek Shamela/PDF/naql
 
-    def di(self, kunci):
+    def di(self, kunci: str) -> str:
         """Awal pesan «baris n: » untuk @kunci/#R yang sudah dibaca; kosong kalau tidak ditulis di naskah."""
         return f"baris {self.di_baris[kunci]}: " if kunci in self.di_baris else ""
 
     @contextlib.contextmanager
-    def selama_baris(self, n):
+    def selama_baris(self, n: int) -> Generator[None]:
         """Selama baris ke-n naskah diurai: yang dicatat (penunjuk, standar, rujuk_silang) membawa n, dan tiap galat dan
         perhatian yang terkumpul diberi awalan «baris n: »."""
         self.baris, g0, p0 = n, len(self.galat), len(self.perhatian)
@@ -93,7 +95,7 @@ class Pemeriksaan:
             self.baris = None
 
 
-def urai(teks, ctx, di_catatan=False):
+def urai(teks: str, ctx: Pemeriksaan, di_catatan: bool = False) -> list[dict[str, Any]]:
     """Pecah satu baris jadi 'runs'; yang terkumpul (catatan kaki, فهرس, galat, perhatian) masuk `ctx` (Pemeriksaan).
     Catatan kaki ([^...]) diurai rekursif dengan di_catatan=True."""
     return Pengurai(teks, ctx, di_catatan).jalan()
@@ -106,7 +108,7 @@ class CatatanKaki:
     __slots__ = ("isi", "mentah", "berbukti", "shamela", "luar", "pdf", "rujukan_surah", "sabaqa", "sid_bukti",
                  "seg_bukti", "penggal", "dirujuk", "mk", "lain", "terbukti", "kc", "dikecualikan", "salah_takhrij")
 
-    def __init__(self, isi, bukti, mentah=""):
+    def __init__(self, isi: str, bukti: list[str], mentah: str = "") -> None:
         self.isi = isi
         self.mentah = mentah or isi
         self.berbukti = bool(bukti)
@@ -118,7 +120,7 @@ class CatatanKaki:
         self.sabaqa = isi_polos.startswith("سبق تخريجه")  # «سبق تخريجه، ص{P:k}»: buktinya di catatan kaki takhrij pertama
 
     @property
-    def di_luar(self):
+    def di_luar(self) -> bool:
         """Sumbernya di luar Shamela: <<luar>>."""
         return self.luar
 
@@ -127,30 +129,31 @@ class Pengurai:
     """Pengurai satu baris naskah. Tiap tanda (TOKEN) punya penangannya sendiri di PENANGAN; teks di antara tanda jadi
     run biasa. Tanda baru = satu penangan baru, bukan cabang baru di dalam fungsi panjang."""
 
-    def __init__(self, teks, ctx, di_catatan):
+    def __init__(self, teks: str, ctx: Pemeriksaan, di_catatan: bool) -> None:
         self.teks, self.ctx, self.di_catatan = teks, ctx, di_catatan
-        self.runs, self.tebal, self.i = [], False, 0
-        self.q_akhir = None  # ayat terakhir di baris ini (untuk mencocokkan catatan kaki «سورة …»)
+        self.runs: list[dict[str, Any]] = []
+        self.tebal, self.i = False, 0
+        self.q_akhir: tuple[int, str] | None = None  # ayat terakhir di baris ini (untuk mencocokkan catatan kaki «سورة …»)
         self.polos = ""  # teks polos berjalan (untuk mencari kutipan sebelum catatan kaki)
         self.seg = 0  # awal teks polos sesudah catatan kaki terakhir
         self.penggal_lalu = ""  # teks yang dirujuk catatan kaki sebelumnya (catatan kaki berurutan merujuk teks yang sama)
         # awal teks polos sesudah catatan kaki berbukti terakhir: batas awal kalimat nukilan yang dinilai cara menukilnya
         self.seg_bukti = 0
         self.seg_h = len(ctx.hadits_idx)  # {H:} pertama sesudah catatan kaki terakhir
-        self.h_pos = None  # letak {H:} terakhir di polos: (…) tepat sesudahnya = matan hadits yang dikutip
+        self.h_pos: int | None = None  # letak {H:} terakhir di polos: (…) tepat sesudahnya = matan hadits yang dikutip
 
     @property
-    def galat(self):
+    def galat(self) -> list[str]:
         return self.ctx.galat
 
     @property
-    def perhatian(self):
+    def perhatian(self) -> list[str]:
         return self.ctx.perhatian
 
-    def _teks(self, t):
+    def _teks(self, t: str) -> None:
         self.runs.append({"t": t, "b": self.tebal}); self.polos += t
 
-    def jalan(self):
+    def jalan(self) -> list[dict[str, Any]]:
         teks = self.teks
         while self.i < len(teks):
             m = self.TOKEN.search(teks, self.i)

@@ -4,9 +4,13 @@
 Hanya berkas ini yang menentukan isi cache: sidiknya (VERSI) jadi nama berkas cache. Aturan penyamaan yang diubah di
 sini membuat cache baru; perubahan di berkas lain tidak. Modul berkas hanya menangani penulisan, bukan isi normalisasi.
 """
-import array, bisect, gzip, hashlib, json, re, sys, unicodedata
+import array, bisect, gzip, hashlib, json, os, re, sys, unicodedata
+from collections.abc import Iterable, Iterator
 from pathlib import Path
+from typing import Any
 from berkas import baca_biner, tulis_biner
+
+type RuasHalaman = tuple[int, int, int | None, int | None]
 
 HARAKAT = re.compile(r"[\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed\u0640]")  # harakat, tanda mushaf, tatwil (ditulis sebagai kode: penyunting teks bisa menukar urutan harakat)
 TAGS = re.compile(r"<[^>]+>")
@@ -54,7 +58,7 @@ BAGIAN = (("body", ""), ("footnotes", " [حاشية]"))  # bagian rekaman kitab,
 PENANDA = re.compile(r"⦗([٠-٩]+)⦘")  # awal halaman cetak berikutnya di dalam satu rekaman
 
 
-def norm(s):
+def norm(s: str) -> str:
     """Samakan tulisan Arab: buang harakat/tatwil dan kalimat hormat, satukan bentuk alif/ya/ta marbuthah."""
     # NFKC paling awal: memecah ﻻ dan bentuk presentasi lain (ﷺ/ﷻ jadi kalimat hormat, yang lalu dibuang HORMAT).
     # ﷺ dan ﷻ (ada di hampir tiap halaman kitab hadits) langsung dibuang: hasilnya sama, NFKC-nya tidak perlu.
@@ -77,7 +81,7 @@ def norm(s):
     return BUKAN_HURUF.sub(" ", s).strip()
 
 
-def per_halaman(p, bagian="body"):
+def per_halaman(p: dict[str, Any], bagian: str = "body") -> list[tuple[int | None, str]]:
     """Satu rekaman bisa memuat beberapa halaman cetak (penanda ⦗n⦘): pecah jadi [(halaman, teks)].
     Teks sebelum penanda pertama milik page_num."""
     hal, out = p.get("page_num"), []
@@ -89,13 +93,13 @@ def per_halaman(p, bagian="body"):
     return out
 
 
-def padat(s):
+def padat(s: str) -> str:
     """Huruf Arab saja, tanpa spasi dan angka: bentuk yang dicocokkan `cari`, `teks`, `bab`, dan `cek`.
     Spasi diabaikan supaya «و "الإحياء"» tetap ketemu dengan «والإحياء»."""
     return BUKAN_ABJAD.sub("", norm(s))
 
 
-def ruas_halaman(p, bagian):
+def ruas_halaman(p: dict[str, Any], bagian: str) -> tuple[str, list[RuasHalaman]]:
     """Teks `padat` satu bagian rekaman dan ruas halamannya [(awal, akhir, hal_awal, hal_akhir)]; dihitung sekali per rekaman.
     حاشية tanpa penanda ⦗n⦘ di rekaman banyak halaman: halaman tiap catatan tidak tercatat, jadi ruasnya = seluruh rekaman."""
     kunci = "_padat_" + bagian
@@ -121,13 +125,13 @@ VERSI = hashlib.sha1(Path(__file__).read_bytes()).hexdigest()[:12]
 TANPA_HAL = -(1 << 63)  # halaman None di deret halaman (rekaman/penanda tanpa nomor)
 
 
-def rekaman(f):
+def rekaman(f: str | os.PathLike[str]) -> Iterator[dict[str, Any]]:
     with gzip.open(f, "rt", encoding="utf8") as g:
         for line in g:
             yield json.loads(line)
 
 
-def bait(s):
+def bait(s: str) -> bytes:
     """Teks `padat` -> satu byte per huruf: huruf ء-ي (U+0621-U+064A) semuanya berbait tinggi 06, jadi cukup bait rendahnya.
     Letak di bait = letak di teks; `find` di bait = `find` di teks."""
     b = s.encode("utf-16-le")
@@ -136,7 +140,7 @@ def bait(s):
     return b[::2]
 
 
-def teks(b):
+def teks(b: bytes | bytearray | memoryview) -> str:
     """Kebalikan `bait`."""
     x = bytearray(2 * len(b))
     x[::2] = b
@@ -151,10 +155,10 @@ class Padat:
     DERET = ("mulai", "ruas", "awal", "akhir", "h1", "h2")
     JENIS = {"mulai": "Q", "ruas": "Q", "awal": "Q", "akhir": "Q", "h1": "q", "h2": "q"}
 
-    def __init__(self, teks, deret):
+    def __init__(self, teks: list[bytes], deret: list[dict[str, Any]]) -> None:
         self.teks, self.deret = teks, deret  # teks[s]: bytes; deret[s][nama]: array (atau list, lihat `buat`)
 
-    def bagian(self, i, s):
+    def bagian(self, i: int, s: int) -> tuple[str, list[RuasHalaman]]:
         """(teks padat, ruas) bagian s rekaman i, seperti `ruas_halaman`."""
         d = self.deret[s]
         a, z = d["mulai"][i], d["mulai"][i + 1]
@@ -162,13 +166,13 @@ class Padat:
         h = lambda x: None if x == TANPA_HAL else x
         return teks(self.teks[s][a:z]), [(d["awal"][k], d["akhir"][k], h(d["h1"][k]), h(d["h2"][k])) for k in r]
 
-    def isi(self, p, i):
+    def isi(self, p: dict[str, Any], i: int) -> dict[str, Any]:
         """Pasang teks padat rekaman i ke rekaman p (yang dibaca `ruas_halaman`); kembalikan p."""
         for s, (b, _) in enumerate(BAGIAN):
             p["_padat_" + b] = self.bagian(i, s)
         return p
 
-    def kena(self, q):
+    def kena(self, q: str) -> list[int]:
         """Nomor rekaman (urut) yang salah satu bagiannya memuat q (teks padat). Kecocokan yang melintasi batas dua
         rekaman tidak dihitung: sama dengan mencari di tiap rekaman sendiri-sendiri."""
         qb, out = bait(q), set()
@@ -185,7 +189,7 @@ class Padat:
         return sorted(out)
 
     @classmethod
-    def buat(cls, semua):
+    def buat(cls, semua: Iterable[dict[str, Any]]) -> "Padat":
         """Dari rekaman-rekaman kitab (urut berkas). Halaman di luar 64 bit tetap terbaca (list), hanya tidak disimpan."""
         potong = [[] for _ in BAGIAN]
         deret = [{n: [] for n in cls.DERET} for _ in BAGIAN]
@@ -208,13 +212,13 @@ class Padat:
                 hasil_deret.append(d)
         return cls([b"".join(x) for x in potong], hasil_deret)
 
-    def tulis(self, f, sumber):
+    def tulis(self, f: str | os.PathLike[str], sumber: str) -> None:
         """Simpan: satu baris kepala JSON (sidik sumber, panjang tiap deret, crc32 isi), lalu isi apa adanya."""
         isi = [x for s in range(len(BAGIAN)) for x in [self.teks[s]] + [self.deret[s][n].tobytes() for n in self.DERET]]
         tulis_biner(f, {"sumber": sumber, "urutan": sys.byteorder}, isi)
 
     @classmethod
-    def baca(cls, f, sumber):
+    def baca(cls, f: str | os.PathLike[str], sumber: str) -> "Padat | None":
         """Berkas `tulis` yang sidik sumbernya `sumber` dan isinya utuh (crc32); None kalau tidak ada, usang, atau rusak."""
         hasil = baca_biner(f, len(BAGIAN) * (1 + len(cls.DERET)), sumber=sumber, urutan=sys.byteorder)
         if hasil is None:
@@ -242,13 +246,13 @@ class Padat:
         return cls(teks_, deret)
 
 
-def sidik(f):
+def sidik(f: str | os.PathLike[str]) -> str:
     """sha256 berkas f (pages.jsonl.gz): isi .gz sama = isi kitab sama."""
     with open(f, "rb") as h:
         return hashlib.file_digest(h, "sha256").hexdigest()
 
 
-def cache(folder, sumber=None):
+def cache(folder: Path, sumber: str | None = None) -> Padat:
     """`Padat` kitab di `folder`; dibuat sekali kalau belum ada. sumber = `sidik` pages.jsonl.gz (dihitung kalau None).
     Berkas yang rusak, usang, atau tidak bisa ditulis tidak menghentikan apa pun: dihitung biasa."""
     f = folder / f"padat-{VERSI}.bin"

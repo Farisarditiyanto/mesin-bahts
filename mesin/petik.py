@@ -13,12 +13,12 @@ PETIK = str.maketrans("“”„＂‹›﹁﹂「」‚‛❝❞〝〞〟‟⹂
 TUNGGAL = re.compile(rf"(?<![{HURUF_LATIN}])[‘’'](?![{HURUF_LATIN}])([^‘’'\n«»\"]*[ء-ي][^‘’'\n«»\"]*)(?<![{HURUF_LATIN}])[‘’'](?![{HURUF_LATIN}])")
 
 
-def seragam(teks):
+def seragam(teks: str) -> str:
     """Semua bentuk tanda petik jadi " atau «» (panjang teks tetap)."""
     return TUNGGAL.sub(lambda m: f"«{m.group(1)}»", teks.translate(PETIK))
 
 
-def luar_petik(teks):
+def luar_petik(teks: str) -> str:
     """Teks tanpa kutipan-kutipannya (pasangan «…» dan "…" dibuang, dari yang terdalam); yang tersisa: teks penulis
     dan tanda petik yang tidak berpasangan."""
     teks, lama = seragam(teks), None
@@ -30,7 +30,7 @@ def luar_petik(teks):
 AKHIR_NUKILAN = re.compile(r'(?<=["»])[\s.،؛]*(?:اهـ|انتهى(?:\s+كلامه)?)[\s.]*$')  # «"…". اهـ» = akhir nukilan, kutipannya tetap dicek
 
 
-def kutipan_semua(teks):
+def kutipan_semua(teks: str) -> list[str]:
     """Isi tiap kutipan teratas "..." atau «...» di teks, urut dari depan; kutipan di dalam kutipan ikut induknya.
     Pembuka yang tidak tertutup tidak menghentikan pencarian: dulu satu «« nyasar membuat kutipan sesudahnya tidak dicek."""
     teks, out, i = seragam(teks), [], 0
@@ -52,7 +52,7 @@ def kutipan_semua(teks):
 TAK_TERLIHAT = "\u200b\u200c\u200d\u200e\u200f\u061c\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069\ufeff"
 
 
-def kutipan_akhir(teks):
+def kutipan_akhir(teks: str) -> str | None:
     """Isi kutipan "..." atau «...» yang menutup teks (tanda baca sesudahnya boleh), termasuk kutipan di dalamnya:
     «قال: "…" ثم سكت» -> seluruh isi «…». None kalau teks tidak berakhir dengan kutipan."""
     # tanda baca dan tanda arah tak terlihat (RLM, ZWNJ, …) sesudah tanda petik ikut dibuang
@@ -80,14 +80,14 @@ def kutipan_akhir(teks):
     return None
 
 
-def diantar_qaul(sebelum):
+def diantar_qaul(sebelum: str) -> bool:
     """Teks sebelum kutipan berakhir dengan pengantar ucapan «قال الشيخ:» / «قال X» (klausa terakhirnya), bukan
     «قال في كتابه/بحثه …» (itu judul). Kutipan yang diantar begini = nukilan, berapa pun panjangnya."""
     pengantar = re.split(r'[.،؛"«»]', seragam(sebelum))[-1]
     return bool(QAUL.search(pengantar)) and not re.search(r"كتاب|بحث|رسال|عنوان|مقال|مجل", pengantar)
 
 
-def kutipan_pendek_diantar(teks, k):
+def kutipan_pendek_diantar(teks: str, k: str) -> bool:
     """Kutipan k (≤3 kata) di teks diantar «قال …:»? Tanpa pengantar, kutipan sependek itu biasanya istilah («"الإيمان"»),
     begitu juga lafaz yang dibahas «قال قتادة في قوله تعالى "خلفوا"» / «يقول بدل قوله: "قديم"»."""
     t = seragam(teks)
@@ -97,7 +97,7 @@ def kutipan_pendek_diantar(teks, k):
     return i >= 0 and diantar_qaul(sebelum) and not lafaz
 
 
-def kurung_akhir(polos, seg, h_pos):
+def kurung_akhir(polos: str, seg: int, h_pos: int | None) -> str | None:
     """Isi (…) yang menutup polos[seg:] bila kurung itu kutipan: diantar «قال …:» / «ﷺ:», atau tepat sesudah {H:}
     (h_pos = letak {H:} terakhir di polos). None selain itu: kurung juga dipakai untuk tahun, nomor, penjelasan pendek,
     dan nama."""
