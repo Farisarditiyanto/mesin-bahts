@@ -27,6 +27,10 @@
     "qaf": {
       "type": "http",
       "url": "https://api.qaf.ai/mcp"
+    },
+    "aljam3": {
+      "type": "http",
+      "url": "https://aljam3.com/mcp"
     }
   }
 }
