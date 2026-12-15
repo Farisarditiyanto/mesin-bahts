@@ -7,7 +7,7 @@ sini membuat cache baru; perubahan di berkas lain tidak. Modul berkas hanya mena
 import array, bisect, gzip, hashlib, json, os, re, sys, unicodedata
 from collections.abc import Iterable, Iterator
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 from berkas import baca_biner, tulis_biner
 
 type RuasHalaman = tuple[int, int, int | None, int | None]
@@ -153,7 +153,7 @@ class Padat:
     bagian s rekaman i = teks[s][mulai[s][i]:mulai[s][i+1]] (`bait`); ruasnya [(awal, akhir, h1, h2)] (letak relatif
     terhadap awal rekaman) = baris ruas[s][i]..ruas[s][i+1] deret awal/akhir/h1/h2. Sama dengan `ruas_halaman` tiap rekaman."""
     DERET = ("mulai", "ruas", "awal", "akhir", "h1", "h2")
-    JENIS = {"mulai": "Q", "ruas": "Q", "awal": "Q", "akhir": "Q", "h1": "q", "h2": "q"}
+    JENIS: ClassVar[dict[str, str]] = {"mulai": "Q", "ruas": "Q", "awal": "Q", "akhir": "Q", "h1": "q", "h2": "q"}
 
     def __init__(self, teks: list[bytes], deret: list[dict[str, Any]]) -> None:
         self.teks, self.deret = teks, deret  # teks[s]: bytes; deret[s][nama]: array (atau list, lihat `buat`)

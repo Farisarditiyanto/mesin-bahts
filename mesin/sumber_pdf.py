@@ -457,7 +457,7 @@ def _teks_halaman(berkas: str, mtime_ns: int, ukuran: int, n: int, boleh_ocr: bo
     hal = _buka_pymupdf(berkas, mtime_ns, ukuran)[n - 1]
     teks = pulihkan_arab(hal.get_text("text") or "")
     if HARAKAT_LEPAS.search(teks):
-        teks = _coba_tata_letak(hal, teks)
+        teks = _coba_tata_letak(teks)
     if boleh_ocr and len(re.sub(r"\s+", "", teks)) < MIN_TEKS:
         if ocr := _ocr_halaman(hal):
             teks = pulihkan_arab(ocr)
@@ -476,7 +476,7 @@ def _teks_rentang(berkas: str | os.PathLike[str], a: int, z: int) -> tuple[int, 
     return total, [(n, _teks_halaman(*kunci, n, boleh_ocr)) for n in range(a, z + 1)]
 
 
-def _coba_tata_letak(halaman: Any, teks: str) -> str:
+def _coba_tata_letak(teks: str) -> str:
     """Pulihkan baris yang rusak karena BiDi per-titik-kode MuPDF (harakat lepas di depan huruf, angka/kurung
     ikut terbalik): balik balik baris itu per titik kode ke urutan stream asli lalu pulihkan lewat `pulihkan_arab`."""
     keluar = []
