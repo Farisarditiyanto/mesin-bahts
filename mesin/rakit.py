@@ -8,7 +8,7 @@ from collections.abc import Generator, Iterable, Sequence
 from contextlib import contextmanager
 from enum import Enum
 from pathlib import Path
-from typing import BinaryIO, NamedTuple
+from typing import BinaryIO, ClassVar, NamedTuple
 
 import dasar, huruf, olah, ooxml, produk, teks_pdf
 from berkas import sementara
@@ -119,7 +119,7 @@ class FolderKerja:
         SIMPAN = "SIMPAN"
         ASING = "ASING"
 
-    KETERANGAN = {
+    KETERANGAN: ClassVar[dict[Keadaan, str]] = {
         Keadaan.SEMENTARA: "bahan sementara rakit; dibuang sendiri oleh rakit berikutnya (jangan dihapus selama rakit jalan)",
         Keadaan.SIMPAN: "hasil baru yang belum terpasang (pemulihan rakit gagal): selamatkan isinya, lalu hapus sendiri",
         Keadaan.ASING: "tanpa penanda atau berupa tautan folder: mungkin berisi hasil yang sengaja disimpan; "

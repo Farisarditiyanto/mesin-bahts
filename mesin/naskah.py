@@ -4,7 +4,7 @@ diperiksa per langkah (CatatanKaki). Hasilnya dikumpulkan di Pemeriksaan, satu o
 import contextlib, dataclasses, re
 from collections.abc import Generator
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 import norma
 import shamela
@@ -635,6 +635,6 @@ class Pengurai:
         self.ctx.catatan.append({"runs": sub, "bukti": len(c.shamela), "luar": c.luar, "pdf": len(c.pdf)})
         self.runs.append({"fn": len(self.ctx.catatan) - 1})
 
-    PENANGAN = {"**": _tebal, "((": _matn_dicabut, "{Q:": _ayat, "{H2:": _hadits_lagi, "{H:": _hadits,
+    PENANGAN: ClassVar[dict[str, Any]] = {"**": _tebal, "((": _matn_dicabut, "{Q:": _ayat, "{H2:": _hadits_lagi, "{H:": _hadits,
                 "{P:": _rujuk_halaman, "{A:": _jangkar, "{X}": _khulasah, "[^": _catatan_kaki, "]": _kurung_nyasar}
     TOKEN = re.compile("(" + "|".join(re.escape(k) + (r"[^}]*\}" if k.endswith(":") else "") for k in PENANGAN) + ")")
