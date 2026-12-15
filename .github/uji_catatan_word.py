@@ -15,7 +15,7 @@ NS = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
 
 
 def utama():
-    sys.stdout.reconfigure(encoding="utf8")
+    if hasattr(sys.stdout, 'reconfigure'): sys.stdout.reconfigure(encoding="utf8")
     if alasan := tanpa_word():
         print("lewati uji catatan Word: " + alasan)
         return
@@ -174,6 +174,21 @@ def format_catatan(akar):
     assert "حاشية" in hal2 and "الثانية" in hal2 and ("(١)" in hal2 or "(1)" in hal2), hal2
     print("lolos format catatan Word: **tebal** dan ukuran rujukan #J (16 pt) tetap sesudah NomorCatatan", flush=True)
 
+
+
+def _jalankan_word():
+    import pytest
+    from bantu import tanpa_word
+    if alasan := tanpa_word():
+        pytest.skip(alasan)
+    utama()
+
+
+try:
+    import pytest as _pytest
+    test_uji_catatan_word = _pytest.mark.word(_jalankan_word)
+except ImportError:
+    pass
 
 if __name__ == "__main__":
     utama()

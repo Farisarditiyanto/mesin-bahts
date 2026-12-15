@@ -24,7 +24,7 @@ def png(lebar, tinggi):
 
 
 def utama():
-    sys.stdout.reconfigure(encoding="utf8")
+    if hasattr(sys.stdout, 'reconfigure'): sys.stdout.reconfigure(encoding="utf8")
     if alasan := tanpa_word():
         print("lewati uji gambar Word: " + alasan)
         return
@@ -83,6 +83,21 @@ def utama():
             assert 0 < cx <= lebar + 635 and 0 < cy <= tinggi + 635, f"gambar {cx}x{cy} melampaui batas {lebar}x{tinggi}"
         print(f"lolos gambar Word: {len(media)} gambar; halaman {halaman}", flush=True)
 
+
+
+def _jalankan_word():
+    import pytest
+    from bantu import tanpa_word
+    if alasan := tanpa_word():
+        pytest.skip(alasan)
+    utama()
+
+
+try:
+    import pytest as _pytest
+    test_uji_gambar_word = _pytest.mark.word(_jalankan_word)
+except ImportError:
+    pass
 
 if __name__ == "__main__":
     utama()

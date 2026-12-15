@@ -162,6 +162,21 @@ def multi_dan_judul_panjang(akar):
     print(f"ok: @templat multi-section + @judul {len(judul_panjang)} aksara + RtlRun hanya pada kotak PAGE")
 
 
+
+def _jalankan_word():
+    import pytest
+    from bantu import tanpa_word
+    if alasan := tanpa_word():
+        pytest.skip(alasan)
+    utama()
+
+
+try:
+    import pytest as _pytest
+    test_uji_templat_word = _pytest.mark.word(_jalankan_word)
+except ImportError:
+    pass
+
 if __name__ == "__main__":
-    sys.stdout.reconfigure(encoding="utf8")
+    if hasattr(sys.stdout, 'reconfigure'): sys.stdout.reconfigure(encoding="utf8")
     utama()

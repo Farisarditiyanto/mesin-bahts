@@ -117,10 +117,10 @@ def kitab_lain(isi, sid_bukti):
     nama_mukharrij = {norma.padat(b) for bb in MUKHARRIJ for b in bb}
     khas = lambda t: {norma.padat(w) for w in t.split()} & nama_mukharrij
     ragu = not mukharrij and any(SYARAH.search(m["title_ar"]) and khas(m["title_ar"]) & khas(" ".join(lain)) for m in data)
-    return (None, pesan_lain(lain, data)) if ragu else (pesan_lain(lain, data), None)
+    return (None, _pesan_lain(lain, data)) if ragu else (_pesan_lain(lain, data), None)
 
 
-def pesan_lain(lain, data):
+def _pesan_lain(lain, data):
     return (f"catatan kaki menyebut {' dan '.join(dict.fromkeys(lain))}, tetapi buktinya kitab lain "
             f"({'، '.join(m['title_ar'] for m in data)}) yang judulnya tidak disebut: tulis kitab yang "
             f"benar-benar dibaca, atau sebut perantaranya («…، انظر: <judul>»)")
@@ -165,7 +165,7 @@ URUTAN = {"الأول": 1, "الاول": 1, "الثاني": 2, "الثالث": 3
 JUZ_ARAB = re.compile(rf"(?<![\wـ])(?:ج|الجزء)\s*[:.]?\s*(\d{{1,2}}|{'|'.join(URUTAN)})\s*[،,/]?\s*(?:ص|الصفحة)\s*[:.]?\s*(?=\d)")
 
 
-def juz_arab(t):
+def _juz_arab(t):
     """«ج1، ص55» dan kawan-kawannya -> «1/55» (t sudah lewat ANGKA_LATIN)."""
     return JUZ_ARAB.sub(lambda m: f"{URUTAN.get(m[1], m[1])}/", t)
 
@@ -182,7 +182,7 @@ def rujukan_halaman(isi):
     """Catatan kaki yang mencetak juz/halaman kitab («1/55», «ص55», «ج1، ص55») atau nomor hadits («رقم الحديث»):
     rujukan kitab, jadi buktinya bisa ditulis. Takhrij bernomor tanpa halaman juga: «أخرجه البخاري، رقم (1901)»,
     «أخرجه البخاري (1901)», «صحيح البخاري، حديث رقم: 1901». Rujukan ke halaman bahts sendiri tidak dihitung."""
-    t = juz_arab(RUJUKAN_DALAM.sub(" ", norma.HARAKAT.sub("", isi).translate(ANGKA_LATIN)))
+    t = _juz_arab(RUJUKAN_DALAM.sub(" ", norma.HARAKAT.sub("", isi).translate(ANGKA_LATIN)))
     takhrij = re.search(r"أخرج|رواه|حديث|صحيح|سنن|مسند|البخاري|مسلم", t) and re.search(r"رقم\s*:?\s*\(?\s*\d|\(\s*\d+\s*\)", t)
     return bool(re.search(r"رقم\s+الحديث", t) or takhrij or tercetak(t, "-") or JUZ_TERCETAK.search(NOMOR_HADITS.sub(" ", t)))
 
@@ -193,7 +193,7 @@ MADDA = re.compile(r"(?<![ء-ي])مادة\s*:?\s*[(«\"]?\s*([ء-يً-ْ]+)")
 MADDA_KURUNG = re.compile(r"\(\s*([ء-يً-ْ]+)\s*\)")
 
 
-def madda(teks, bb):
+def _madda(teks, bb):
     """Kamus yang dirujuk lewat materinya: (materi, ada di halaman bukti?) untuk materi pertama yang tertulis, atau None
     kalau bukan rujukan kamus. Materinya harus berdiri sebagai kata (boleh berawalan ال) di halaman tiap bukti."""
     if not bb or not all((kitab_meta(b.sid) or {}).get("kategori") == MUJAM for b in bb):
@@ -254,7 +254,7 @@ def cocok_halaman(isi, bukti, perhatian):
         # juz yang tidak punya bukti sama sekali («3/77» di kitab satu jilid, «ص900» di kitab berjilid)
         utuh = teks.translate(ANGKA_LATIN)  # «عند شرحه للحديث (1/ 222)»: bukti yang tercetak di sini tetap terbaca
         if juz_bukti - {"-"}:  # kitab satu jilid (juz «-»): «ج1، ص55» tetap dibaca «ص55» seperti dulu
-            utuh = juz_arab(utuh)
+            utuh = _juz_arab(utuh)
         bernama = [j for j in juz_bukti if j != "-" and not j.isdigit()]
         for j in bernama:  # «المقدمة، ص1» = halaman 1 bagian المقدمة, sama dengan «المقدمة/1»
             utuh = re.sub(rf"(?<!\w){re.escape(j)}\s*[،,:]?\s*(?:ص|الصفحة)\s*:?\s*(?=\d)", f"{j}/", utuh)
@@ -290,7 +290,7 @@ def cocok_halaman(isi, bukti, perhatian):
             if not any(set(range(p1, p2 + 1)) <= {n for a, b in t if b - a <= RENTANG_MAKS for n in range(a, b + 1)}
                        for t in (tercetak(teks, z), tercetak(utuh, z))):
                 tak_tercetak.append(f"juz/halaman bukti kitab {s} ({z}/{p1}{'-' + str(p2) if p2 != p1 else ''}) tidak tercetak di catatan kaki")
-        materi = madda(teks, bb) if tak_tercetak else None
+        materi = _madda(teks, bb) if tak_tercetak else None
         if materi and not materi[1]:
             galat.append(f"materi kamus «{materi[0]}» tidak ada di halaman bukti{kitabnya}: tulis materi yang dibahas di "
                          f"halaman itu, atau betulkan buktinya")
@@ -455,7 +455,7 @@ def judul_di_baris(bentuk, teks):
     """Baris #R `teks` menyebut kitab berjudul `bentuk` (`bentuk_judul`): salah satu bentuknya termuat utuh, atau judul
     baris itu (dua kata atau lebih) awal salah satu bentuknya: «سلسلة الأحاديث الضعيفة والموضوعة» untuk katalog «… وأثرها
     السيئ في الأمة». Dipakai juga `pustaka`."""
-    return skor_judul(bentuk, teks) > 0
+    return _skor_judul(bentuk, teks) > 0
 
 
 def _skor_judul_siap(bentuk, kata, awal):
@@ -463,7 +463,7 @@ def _skor_judul_siap(bentuk, kata, awal):
                + [len(awal) - 0.5 for j in bentuk if len(awal) >= 2 and j[:len(awal)] == awal], default=0)
 
 
-def skor_judul(bentuk, teks):
+def _skor_judul(bentuk, teks):
     """Panjang padanan judul terbaik `bentuk` di `teks` (jumlah kata; 0 = tidak menyebut): bentuk yang termuat utuh,
     atau judul `teks` yang jadi awal sebuah bentuk (setengah kata lebih rendah: «معاني القرآن» lebih dekat ke kitab
     berjudul persis itu daripada ke «معاني القرآن وإعرابه»)."""

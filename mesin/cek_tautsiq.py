@@ -4,7 +4,11 @@ rujukan pertama tiap kitab (ص170), «المصدر نفسه» hanya untuk sumber
 sumber dipisah «؛» (ص176 no. 15), nama tanpa gelar (ص175-176 no. 11), dan «ص»/«ج» tanpa titik (ص179). Urutan unsur
 rujukan (judul dulu, lalu pengarang) dan juz/hal «7/43» = aturan repo; kitab itu mendahulukan pengarang dan menulis
 «ج٢، ص٣٩» (ص134، 170). Semuanya perhatian, tidak pernah GAGAL: bentuk, bukan kebenaran isi."""
+from __future__ import annotations
+
 import re
+from collections.abc import Sequence
+from typing import Any
 
 import norma
 import shamela
@@ -27,13 +31,13 @@ NASAB = frozenset("بن ابن بنت ابو ابي ابا ام".split())
 KITAB_HADITS = 6  # kategori Shamela كتب السنة: data cetaknya di المصادر, catatan kakinya cukup takhrij (AGENTS.md)
 
 
-def _kata(teks):
+def _kata(teks: str) -> list[str]:
     """Kata Arab tanpa harakat dan gelar, huruf yang sering ditulis beda disamakan (`norma.SAMA_TABEL`)."""
     teks = GELAR.sub(" ", norma.HARAKAT.sub("", teks))
     return re.findall(r"[ء-ي]+", teks.translate(norma.SAMA_TABEL))
 
 
-def _jejak(kata):
+def _jejak(kata: Sequence[str]) -> set[str]:
     """Penanda data cetak dari deret kata: dua kata khas berurutan, atau tiga kata «khas + nasab + khas»."""
     dua = {f"{x} {y}" for x, y in zip(kata, kata[1:]) if x not in KATA_UMUM and y not in KATA_UMUM}
     return dua | {f"{x} {n} {y}" for x, n, y in zip(kata, kata[1:], kata[2:])
@@ -41,7 +45,7 @@ def _jejak(kata):
 
 
 @shamela.cache_kitab()
-def jejak_kartu(sid):
+def jejak_kartu(sid: int) -> tuple[frozenset[str], frozenset[str]]:
     """(pasangan dua kata berurutan dari nilai data cetak `kartu`, tahun cetakan) kitab ini; kosong = kartunya tanpa
     data cetak, atau kitab hadits (data cetaknya di المصادر), atau kitab tidak terbaca."""
     try:
@@ -67,7 +71,7 @@ def jejak_kartu(sid):
     return frozenset(pasangan - judul), frozenset(tahun)
 
 
-def _berdata(bagian, sid):
+def _berdata(bagian: str, sid: int) -> bool:
     """Potongan rujukan ini memuat data cetak kitabnya: dua kata berurutan dari penerbit/muhaqqiq di `kartu`, atau
     tahun cetakannya («1423هـ»)."""
     pasangan, tahun = jejak_kartu(sid)
@@ -78,7 +82,7 @@ def _berdata(bagian, sid):
     return any(t in tahun for t in re.findall(r"(?<!\d)(\d{3,4})\s*[هـم]", angka))
 
 
-def data_cetak(isi, terbukti, sudah):
+def data_cetak(isi: str, terbukti: Sequence[Any], sudah: set[int]) -> list[str]:
     """Perhatian tiap kitab yang dirujuk pertama kali tanpa data cetak. `sudah` = nomor kitab yang sudah pernah
     dirujuk (diisi di sini). Takhrij dan kitab hadits (data cetaknya di المصادر) tidak dinilai, tetapi takhrij yang
     memuat data cetak dihitung sebagai rujukan pertama kitab-kitabnya."""
@@ -100,7 +104,7 @@ def data_cetak(isi, terbukti, sudah):
     return hasil
 
 
-def pemisah_sumber(isi, terbukti):
+def pemisah_sumber(isi: str, terbukti: Sequence[Any]) -> str | None:
     """Perhatian kalau beberapa sumber di satu catatan kaki (bukan takhrij) dipisah «،», bukan «؛» (ص176 no. 15), atau
     None. Sumber «نقلا عن/مقتبس من» (satu sumber lewat perantara) dan sumber berlabel («وفي الأثر: …») tidak dinilai."""
     if takhrij(isi):
@@ -124,7 +128,7 @@ def pemisah_sumber(isi, terbukti):
     return None
 
 
-def gelar(teks, apa):
+def gelar(teks: str, apa: str) -> str | None:
     """Perhatian kalau sebuah nama di luar kutipan bertanda petik diawali gelar («تحقيق: د. …»، «، الشيخ …»), atau
     None. `apa` = tempatnya: "fn" (catatan kaki) atau "pustaka"."""
     g = nama_bergelar(luar_petik(seragam(teks)), awal_nama=teks.lstrip().startswith("**"), catatan_kaki=apa == "fn")
@@ -138,7 +142,7 @@ def gelar(teks, apa):
 NAFSIH = re.compile(r"(?<![ء-ي])(?:(?:ال)?(?:مصدر|مرجع)\s+نفسه|نفس\s+(?:ال)?(?:مصدر|مرجع))(?![ء-ي])")
 
 
-def sumber_nafsih(isi, sumber, sumber_lalu):
+def sumber_nafsih(isi: str, sumber: set[Any] | frozenset[Any], sumber_lalu: set[Any] | frozenset[Any]) -> str | None:
     """Perhatian kalau catatan kaki «المصدر نفسه» berbukti sumber (`sumber`: nomor kitab, «luar|berkas», «w…») yang tidak
     satu pun ada di catatan kaki tepat sebelumnya (`sumber_lalu`), atau None. Catatan kaki tanpa bukti di salah satunya
     (penjelasan, ayat) tidak dinilai."""
@@ -152,7 +156,7 @@ def sumber_nafsih(isi, sumber, sumber_lalu):
 TITIK_SINGKATAN = re.compile(r"(?<![ء-ي.])([صج])\s*\.\s*(?=[0-9٠-٩])")
 
 
-def titik_singkatan(isi):
+def titik_singkatan(isi: str) -> str | None:
     """Perhatian kalau «ص»/«ج» di luar kutipan diberi titik sebelum angkanya, atau None."""
     m = TITIK_SINGKATAN.search(luar_petik(seragam(isi)))
     if not m:

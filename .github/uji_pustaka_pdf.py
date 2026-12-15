@@ -7,8 +7,8 @@ from bantu import salin_mesin
 
 AKAR = Path(__file__).resolve().parent.parent
 KETERANGAN_PDF = "Table identifier ZX19782 and edition 2019"
-sys.stdout.reconfigure(encoding="utf8")
-sys.stderr.reconfigure(encoding="utf8")
+if hasattr(sys.stdout, 'reconfigure'): sys.stdout.reconfigure(encoding="utf8")
+if hasattr(sys.stderr, 'reconfigure'): sys.stderr.reconfigure(encoding="utf8")
 
 
 def _buat_pdf_arab(jalur, teks_halaman):
@@ -318,6 +318,10 @@ def utama():
 
         print("lolos uji pustaka, struktur PDF, dan pemulihan teks PDF Arab")
 
+
+
+def test_uji_pustaka_pdf():
+    utama()
 
 if __name__ == "__main__":
     utama()

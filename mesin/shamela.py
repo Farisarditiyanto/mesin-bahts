@@ -3,9 +3,13 @@
 AuthenticIlm/Shamela4_Full_DB ke folder kitab/, lalu baca halaman dan bukti secara offline
 (tanpa kredit, tanpa internet). Dipanggil lewat bahts.py.
 """
+from __future__ import annotations
+
 import bisect, functools, gzip, hashlib, itertools, json, operator, os, re, sqlite3, sys, threading, zlib
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import closing
 from pathlib import Path
+from typing import Any
 
 import gelar, norma, parquet_mini
 from berkas import baca_biner, diingat, sementara, tulis_biner as tulis_cache_biner
@@ -17,7 +21,7 @@ ROOT = MESIN.parent / "kitab"
 WAFAT_MAKS = 2000  # katalog menulis 99999 untuk pengarang hidup/kolektif/tak diketahui
 
 
-def tahun_wafat_sah(w):
+def tahun_wafat_sah(w: Any) -> int | None:
     """Tahun wafat hijriah yang sah (1..1999) dari metadata katalog Shamela, atau None."""
     return w if isinstance(w, int) and 0 < w < WAFAT_MAKS else None
 
@@ -30,17 +34,17 @@ RAW = f"https://huggingface.co/datasets/{REPO}/resolve/main"
 class _DaftarHF:
     """Cache daftar folder dataset Hugging Face yang aman dipanggil paralel dari `ambil`."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         self._cache = {}
         self._kunci = threading.Lock()
         self._kunci_jalur = {}
 
-    def cache_clear(self):
+    def cache_clear(self) -> None:
         with self._kunci:
             self._cache.clear()
             self._kunci_jalur.clear()
 
-    def __call__(self, path=""):
+    def __call__(self, path: str = "") -> list[dict[str, Any]]:
         with self._kunci:
             if path in self._cache:
                 return self._cache[path]
@@ -75,9 +79,9 @@ _ls = _DaftarHF()
 _CACHE_KITAB = []
 
 
-def cache_kitab(maxsize=None):
+def cache_kitab(maxsize: int | None = None) -> Callable[[Callable[..., Any]], Any]:
     """`functools.lru_cache(maxsize)` untuk yang dibaca atau diturunkan dari satu kitab; `lepas` mengosongkannya."""
-    def daftarkan(f):
+    def daftarkan(f: Callable[..., Any]) -> Any:
         f = functools.lru_cache(maxsize=maxsize)(f)
         _CACHE_KITAB.append(f)
         return f
@@ -93,7 +97,7 @@ _KATALOG_WAJIB = frozenset(("shamela_id", "book_id", "category_id"))
 _KATALOG_BAGIAN = ("baris", "judul_padat", "judul_pokok", "pengarang", "asal")
 
 
-def siapkan():
+def siapkan() -> None:
     """Unduh katalog kitab (judul, pengarang, letak tiap kitab di dataset) kalau belum ada."""
     f = ROOT / KATALOG
     if not f.exists():
@@ -105,7 +109,7 @@ def siapkan():
     _bersihkan_padat_lama()
 
 
-def _bersihkan_padat_lama():
+def _bersihkan_padat_lama() -> None:
     """Hapus berkas cache padat-<versi-lama>.bin di folder kitab agar tidak menumpuk saat versi norma berubah."""
     aktif = f"padat-{norma.VERSI}.bin"
     if not ROOT.is_dir():
@@ -118,7 +122,7 @@ def _bersihkan_padat_lama():
                 pass
 
 
-def _baca_katalog_parquet(f):
+def _baca_katalog_parquet(f: Path) -> list[dict[str, Any]]:
     try:
         # Katalog hanya perlu kolom ini; kartu lengkap dibaca dari kitab lokal.
         return parquet_mini.baca_baris(f, list(KATALOG_KOLOM))
@@ -126,7 +130,7 @@ def _baca_katalog_parquet(f):
         raise SystemExit("Pustaka Python belum terpasang; cara memasangnya disebut oleh: " + perintah("periksa"))
 
 
-def _hitung_judul_padat(daftar):
+def _hitung_judul_padat(daftar: Sequence[dict[str, Any]]) -> tuple[dict[str, list[int]], tuple[str, ...], tuple[tuple[int, list[int]], ...]]:
     out = {}
     for r in daftar:
         out.setdefault(padat(r["title_ar"] or ""), []).append(int(r["shamela_id"]))
@@ -134,7 +138,7 @@ def _hitung_judul_padat(daftar):
     return out, tuple(t[0] for t in urut), tuple((t[1], t[2]) for t in urut)
 
 
-def _hitung_judul_pokok(daftar):
+def _hitung_judul_pokok(daftar: Sequence[dict[str, Any]]) -> dict[str, set[int]]:
     out, pcache = {}, {}
     for r in daftar:
         sid = int(r["shamela_id"])
@@ -146,7 +150,7 @@ def _hitung_judul_pokok(daftar):
     return out
 
 
-def _hitung_pengarang_kata(daftar):
+def _hitung_pengarang_kata(daftar: Sequence[dict[str, Any]]) -> tuple[dict[str, set[str]], tuple[str, ...], tuple[set[str], ...]]:
     out, norm_cache = {}, {}
     for r in daftar:
         nama = r["main_author_name_ar"] or ""
@@ -165,11 +169,11 @@ def _hitung_pengarang_kata(daftar):
     return out, kunci, tuple(out[k] for k in kunci)
 
 
-def _hitung_asal(daftar):
+def _hitung_asal(daftar: Sequence[dict[str, Any]]) -> dict[int, tuple[str, Any]]:
     return {int(r["shamela_id"]): (str(r["main_author_id"]), r["group_id"]) for r in daftar}
 
 
-def _baca_katalog_bin(f_cache, sumber):
+def _baca_katalog_bin(f_cache: Path, sumber: str) -> dict[str, Any] | None:
     hasil = baca_biner(f_cache, len(_KATALOG_BAGIAN), versi=KATALOG_VERSI, norma_versi=norma.VERSI, sumber=sumber)
     if hasil is None:
         return None
@@ -181,7 +185,7 @@ def _baca_katalog_bin(f_cache, sumber):
     return potong
 
 
-def _tulis_katalog_bin(f_cache, sumber, daftar, jp, jpp, pk, asal_):
+def _tulis_katalog_bin(f_cache: Path, sumber: str, daftar: Sequence[dict[str, Any]], jp: Any, jpp: Any, pk: Any, asal_: Any) -> None:
     """Simpan cache katalog terverifikasi (satu baris kepala JSON + potongan JSON tiap tabel) secara atomik."""
     enc = lambda obj: json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode("utf8")
     isi = (
@@ -204,7 +208,7 @@ def _tulis_katalog_bin(f_cache, sumber, daftar, jp, jpp, pk, asal_):
         pass
 
 
-def _bangun_katalog(f_cache, sumber, daftar):
+def _bangun_katalog(f_cache: Path, sumber: str, daftar: Sequence[dict[str, Any]]) -> dict[str, Any]:
     jp = _hitung_judul_padat(daftar)
     jpp = _hitung_judul_pokok(daftar)
     pk = _hitung_pengarang_kata(daftar)
@@ -214,7 +218,7 @@ def _bangun_katalog(f_cache, sumber, daftar):
 
 
 @functools.cache
-def _katalog_sumber(root):
+def _katalog_sumber(root: Path) -> tuple[Any, ...]:
     f_src = root / KATALOG
     if not f_src.exists():
         raise SystemExit("Katalog kitab belum ada: " + perintah("siapkan"))
@@ -228,7 +232,7 @@ def _katalog_sumber(root):
 
 
 @functools.cache
-def _ambil_katalog(root, bagian, urai):
+def _ambil_katalog(root: Path, bagian: str, urai: Callable[[Any], Any]) -> Any:
     s = _katalog_sumber(root)
     if s[0] == "siap":
         return s[1][bagian]
@@ -240,7 +244,7 @@ def _ambil_katalog(root, bagian, urai):
         return _bangun_katalog(s[2], s[3], daftar)[bagian]
 
 
-def _urai_baris(raw):
+def _urai_baris(raw: Any) -> list[dict[str, Any]]:
     if type(raw) is not list or not all(
         type(r) is list and len(r) == len(KATALOG_KOLOM)
         and all(type(v) is jenis or (v is None and k not in _KATALOG_WAJIB)
@@ -251,25 +255,27 @@ def _urai_baris(raw):
     return [dict(zip(KATALOG_KOLOM, r)) for r in raw]
 
 
-def _daftar_jenis(raw, jenis):
+def _daftar_jenis(raw: Any, jenis: type) -> bool:
     return type(raw) is list and all(type(x) is jenis for x in raw)
 
 
-def _kunci_urut(raw):
+def _kunci_urut(raw: Any) -> bool:
     return _daftar_jenis(raw, str) and all(a < b for a, b in itertools.pairwise(raw))
 
 
-def _urai_judul_padat(raw):
+def _urai_judul_padat(raw: Any) -> tuple[dict[str, list[int]], tuple[str, ...], tuple[tuple[int, list[int]], ...]]:
     if not (type(raw) is list and len(raw) == 3 and _kunci_urut(raw[0])
             and _daftar_jenis(raw[1], int) and set(raw[1]) == set(range(len(raw[0])))
             and len(raw[0]) == len(raw[1]) and type(raw[2]) is list and len(raw[0]) == len(raw[2])
             and all(ss and _daftar_jenis(ss, int) for ss in raw[2])):
         raise ValueError("judul_padat katalog rusak")
-    kunci = tuple(raw[0])
-    return dict(zip(kunci, raw[2])), kunci, tuple(zip(raw[1], raw[2]))
+    kunci: tuple[str, ...] = tuple(raw[0])
+    nilai: list[list[int]] = raw[2]
+    urut: list[int] = raw[1]
+    return dict(zip(kunci, nilai)), kunci, tuple(zip(urut, nilai))
 
 
-def _urai_judul_pokok(raw):
+def _urai_judul_pokok(raw: Any) -> dict[str, set[int]]:
     if type(raw) is not list or not all(
         type(x) is list and len(x) == 2 and type(x[0]) is str and x[1] and _daftar_jenis(x[1], int) for x in raw
     ):
@@ -280,7 +286,7 @@ def _urai_judul_pokok(raw):
     return hasil
 
 
-def _urai_pengarang(raw):
+def _urai_pengarang(raw: Any) -> tuple[dict[str, set[str]], tuple[str, ...], tuple[set[str], ...]]:
     if not (type(raw) is list and len(raw) == 2 and _kunci_urut(raw[0]) and type(raw[1]) is list
             and len(raw[0]) == len(raw[1]) and all(ids and _daftar_jenis(ids, str) for ids in raw[1])):
         raise ValueError("pengarang katalog rusak")
@@ -289,7 +295,7 @@ def _urai_pengarang(raw):
     return dict(zip(kunci, nilai)), kunci, nilai
 
 
-def _urai_asal(raw):
+def _urai_asal(raw: Any) -> dict[int, tuple[str, Any]]:
     if type(raw) is not list or not all(
         type(x) is list and len(x) == 3 and type(x[0]) is int and type(x[1]) is str
         and (x[2] is None or type(x[2]) is int) for x in raw
@@ -301,11 +307,11 @@ def _urai_asal(raw):
     return hasil
 
 
-def isi_katalog():
+def isi_katalog() -> list[dict[str, Any]]:
     return _ambil_katalog(ROOT, "baris", _urai_baris)
 
 
-def _judul_padat():
+def _judul_padat() -> tuple[dict[str, list[int]], tuple[str, ...], tuple[tuple[int, list[int]], ...]]:
     """({judul `padat`: [nomor kitab]}, kunci terurut, [(urutan_katalog, [nomor kitab])]) dari katalog lokal;
     kosong kalau katalog atau zstandard belum ada (cek tetap jalan)."""
     try:
@@ -315,7 +321,7 @@ def _judul_padat():
 
 
 @functools.cache
-def _nomor_judul_padat(q):
+def _nomor_judul_padat(q: str) -> tuple[tuple[int, ...], tuple[int, ...]]:
     semua, kunci, nilai = _judul_padat()
     persis = semua.get(q, ())
     if not kunci:
@@ -332,7 +338,7 @@ def _nomor_judul_padat(q):
     return tuple(persis), tuple(s for _, ss in cocok_ for s in ss)
 
 
-def nomor_judul(judul):
+def nomor_judul(judul: str) -> tuple[list[int], list[int]]:
     """(persis, mirip): nomor kitab Shamela yang judulnya persis `judul`, dan yang judulnya diawali `judul`
     (judul pendek, mis. «مدارج السالكين»), ejaan disamakan. ([], []) kalau katalog belum ada."""
     q = padat(judul)
@@ -348,7 +354,7 @@ _PISAH_STRIP = re.compile(r"\s+-\s+")
 _PISAH_SAMA = re.compile(r"\s+=\s+")
 
 
-def kata_judul(judul):
+def kata_judul(judul: str) -> list[str]:
     """Kata judul sebelum pengarang tempelan («المغني لابن قدامة» -> [«المغني»])."""
     kata = judul.split()
     for i in range(1, len(kata)):
@@ -358,7 +364,7 @@ def kata_judul(judul):
     return kata
 
 
-def judul_pokok(judul):
+def judul_pokok(judul: str) -> list[str]:
     """Judul katalog tanpa keterangan edisi sesudah « - » («صحيح مسلم - ت عبد الباقي»), dipecah di « = » (judul lain:
     «تفسير السعدي = تيسير الكريم الرحمن»), juga tanpa pengarang yang ditempel («المغني لابن قدامة» → «المغني»)."""
     if not judul:
@@ -376,7 +382,7 @@ def judul_pokok(judul):
     return list(dict.fromkeys(out)) if len(out) > 1 else out
 
 
-def judul_pokok_padat():
+def _judul_pokok_padat() -> dict[str, set[int]]:
     """{judul_pokok `padat`: {nomor kitab}}: «صحيح مسلم» = semua edisinya."""
     try:
         return _ambil_katalog(ROOT, "judul_pokok", _urai_judul_pokok)
@@ -385,7 +391,7 @@ def judul_pokok_padat():
 
 
 @functools.cache
-def _nomor_pengarang_norm(awal):
+def _nomor_pengarang_norm(awal: str) -> frozenset[str]:
     out, kunci, nilai = _pengarang_kata()
     if not awal or " " not in awal:
         return frozenset(out.get(awal, ())) if awal.startswith("ال") and len(awal) >= 5 else frozenset()
@@ -398,14 +404,14 @@ def _nomor_pengarang_norm(awal):
     return frozenset(hasil)
 
 
-def nomor_pengarang(nama):
+def nomor_pengarang(nama: str) -> set[str]:
     """main_author_id pengarang katalog yang namanya `nama`, atau diawali `nama` utuh sekata («ابن حجر» = ابن حجر
     العسقلاني dan ابن حجر الهيتمي). Nama satu kata hanya nisbah ber-«ال» yang persis sama («النووي»): «مسلم», «مالك»,
     «أحمد» juga kata biasa, dan satu kata tidak boleh jadi awalan nama orang lain."""
     return set(_nomor_pengarang_norm(norm(nama)))
 
 
-def _pengarang_kata():
+def _pengarang_kata() -> tuple[dict[str, set[str]], tuple[str, ...], tuple[set[str], ...]]:
     """({nama pengarang `norm`: {main_author_id}}, kunci terurut, [{main_author_id}]) dari katalog lokal."""
     try:
         return _ambil_katalog(ROOT, "pengarang", _urai_pengarang)
@@ -413,7 +419,7 @@ def _pengarang_kata():
         return {}, (), ()
 
 
-def _asal():
+def _asal() -> dict[int, tuple[str, Any]]:
     """{nomor kitab: (main_author_id, group_id)} dari katalog; group_id menyatukan edisi dan ringkasan satu kitab."""
     try:
         return _ambil_katalog(ROOT, "asal", _urai_asal)
@@ -421,23 +427,23 @@ def _asal():
         return {}
 
 
-def asal(sid):
+def asal(sid: int | str) -> tuple[str | None, Any]:
     """(main_author_id, group_id) kitab sid menurut katalog; (None, None) kalau tidak ada."""
     return _asal().get(int(sid), (None, None))
 
 
 @functools.cache
-def _nomor_judul_pokok_padat(q):
-    return tuple(sorted(judul_pokok_padat().get(q, ())))
+def _nomor_judul_pokok_padat(q: str) -> tuple[int, ...]:
+    return tuple(sorted(_judul_pokok_padat().get(q, ())))
 
 
-def nomor_judul_pokok(judul):
+def nomor_judul_pokok(judul: str) -> list[int]:
     """Nomor kitab yang salah satu judul_pokok-nya persis `judul` («صحيح البخاري», «تيسير الكريم الرحمن»)."""
     q = padat(judul)
     return list(_nomor_judul_pokok_padat(q)) if len(q) >= 6 else []
 
 
-def letak(juz, h):
+def letak(juz: Any, h: Any) -> str:
     """Juz dan halaman untuk dicetak: «ج2 ص15», «ج- ص15-16», «ج«المقدمة» ص3». h = halaman, atau (awal, akhir)."""
     a, z = h if isinstance(h, tuple) else (h, h)
     j = f"ج{juz}" if juz == "-" or str(juz).isdigit() else f"ج«{juz}»"  # juz bernama tidak menempel ke «ج»
@@ -448,7 +454,7 @@ def letak(juz, h):
     return f"{j} ص{a}" + (f"-{z}" if z not in (None, a) else "")
 
 
-def punya():
+def punya() -> list[int]:
     """shamela_id semua kitab yang sudah diunduh."""
     out = []
     try:
@@ -462,19 +468,19 @@ def punya():
     return out
 
 
-def nomor_kitab(sid):
+def _nomor_kitab(sid: int | str) -> int:
     """Nomor kitab sid sebagai angka; sid yang bukan angka ditolak dengan pesan, bukan disuruh `ambil`."""
     if not str(sid).isdecimal():
         raise SystemExit(f"«{sid}» bukan nomor kitab. Nomornya dari `kitab` atau connector `shamela`/`qaf`.")
     return int(sid)
 
 
-def folder(sid):
+def folder(sid: int | str) -> Path:
     """Folder kitab sid (`nomor_kitab`)."""
-    return ROOT / str(nomor_kitab(sid))
+    return ROOT / str(_nomor_kitab(sid))
 
 
-def _belum(sid):
+def _belum(sid: int | str) -> SystemExit:
     """Pesan kitab yang tidak ada di kitab/: nomor yang tidak ada di katalog tidak disuruh `ambil` (`ambil` akan menolaknya)."""
     try:
         dikenal = any(r["shamela_id"] == int(sid) for r in isi_katalog())
@@ -486,7 +492,7 @@ def _belum(sid):
 
 
 @cache_kitab()  # `cek` membacanya untuk tiap bukti
-def info(sid):
+def info(sid: int | str) -> dict[str, Any]:
     f = folder(sid) / "book_metadata.json"
     try:
         return json.loads(f.read_bytes())
@@ -494,7 +500,7 @@ def info(sid):
         raise _belum(sid) from None
 
 
-def daftar():
+def daftar() -> None:
     semua = punya()
     if not semua:
         print("Belum ada kitab yang diunduh. Cari nomornya lewat connector `shamela`/`qaf`, "
@@ -520,22 +526,22 @@ def daftar():
     sys.stdout.write("\n".join(baris) + "\n")
 
 
-def wajib_ada(sid):
+def wajib_ada(sid: int | str) -> None:
     """Pastikan kitab `sid` sudah diunduh utuh (`pages.jsonl.gz`); tidak ada -> hentikan dengan pesan yang jelas."""
     if not (folder(sid) / "pages.jsonl.gz").exists():
         raise _belum(sid)
 
 
-def kartu(sid):
+def kartu(sid: int | str) -> None:
     """Data cetak kitab (pengarang, muhaqqiq, penerbit, cetakan) untuk rujukan pertama dan daftar pustaka, lalu satu
     baris bentuk bukti <<…>> kitab itu (contoh_bukti). Gelar di nama muhaqqiq/penyusun dibuang (gelar.buang_gelar):
     data ini disalin apa adanya ke catatan kaki dan المصادر."""
     wajib_ada(sid)
     print("\n".join(gelar.buang_gelar(b) for b in info(sid)["betaka_text"].replace("\r", "\n").rstrip("\n").split("\n")))
-    print(contoh_bukti(sid))
+    print(_contoh_bukti(sid))
 
 
-def ambil(*sid):
+def ambil(*sid: int | str) -> list[str]:
     """Unduh kitab (sekali saja). Semua nomor dicoba (paralel bila lebih dari satu); unduhan yang putus diulang sampai
     COBA kali. Kembalikan nomor yang gagal (kosong = semua ada); bahts.py yang memberi kode keluar."""
     import jaringan
@@ -547,7 +553,7 @@ def ambil(*sid):
     return jaringan.unduh_kitab(sid, ambil_satu)
 
 
-def ambil_satu(sid):
+def ambil_satu(sid: int | str) -> None:
     import urllib.parse
     import jaringan
     if not str(sid).isdecimal():
@@ -579,14 +585,14 @@ def ambil_satu(sid):
     print(f"{sid} OK  {r['title_ar']}  ({mb:.1f} MB)")
 
 
-def padat_kitab(sid, *, sumber=None):
+def padat_kitab(sid: int | str, *, sumber: str | None = None) -> norma.Padat:
     """`norma.Padat` kitab sid: teks `padat` seluruh kitab, dibaca dari berkasnya (atau dibuat sekali)."""
     sumber = _sidik(sid) if sumber is None else sumber
     return norma.cache(folder(sid), sumber)
 
 
 @cache_kitab()
-def _sidik(sid):
+def _sidik(sid: int | str) -> str:
     """Sidik pages.jsonl.gz kitab sid, sekali per perintah: indeks dan teks `padat` sama-sama mencocokkan diri dengannya.
     Diingat per `berkas.cap` (`berkas.diingat`): berkas yang tidak berubah tidak dibaca ulang."""
     return diingat(folder(sid) / "pages.jsonl.gz", norma.sidik, tulis=True)
@@ -596,16 +602,16 @@ INDEKS = "indeks.sqlite"  # cache SQLite per kitab (indeks + blok halaman 32-an 
 INDEKS_VERSI = 4  # naikkan kalau skema/cara hitung indeks.sqlite berubah
 BLOK_HALAMAN = 32  # jumlah rekaman per blok zlib di tabel `blok` (ukuran ≈ pages.jsonl.gz, akses acak ±1 ms)
 _BLOK_MAKS = 128
-_BLOK_CACHE: dict[tuple[int, int], list[bytes]] = {}  # (sid, blok_id) -> daftar baris JSON mentah, urut terakhir dipakai
+_BLOK_CACHE: dict[tuple[int | str, int], list[bytes]] = {}  # (sid, blok_id) -> daftar baris JSON mentah, urut terakhir dipakai
 
 
-def _isi(sid):
+def _isi(sid: int | str) -> bytes:
     """Isi pages.jsonl.gz yang sudah dibuka (satu rekaman per baris), utuh: hanya untuk membangun indeks.sqlite."""
     with gzip.open(folder(sid) / "pages.jsonl.gz") as g:
         return g.read()
 
 
-def _sidik_toc(sid):
+def _sidik_toc(sid: int | str) -> str:
     """Sidik toc.jsonl.gz kitab sid, atau kosong bila kitab tidak punya toc."""
     f_toc = folder(sid) / "toc.jsonl.gz"
     if not f_toc.exists():
@@ -613,7 +619,7 @@ def _sidik_toc(sid):
     return diingat(f_toc, norma.sidik, tulis=True)
 
 
-def _baca_toc_mentah(sid):
+def _baca_toc_mentah(sid: int | str) -> list[dict[str, Any]]:
     """Daftar entri toc dari toc.jsonl.gz (kosong kalau tidak ada)."""
     try:
         mentah = gzip.decompress((folder(sid) / "toc.jsonl.gz").read_bytes()).strip()
@@ -627,23 +633,23 @@ def _baca_toc_mentah(sid):
         return [json.loads(x) for x in mentah.splitlines() if x.strip()]
 
 
-def _simpan_blok_cache(sid, blok_id, baris):
+def _simpan_blok_cache(sid: int | str, blok_id: int, baris: list[bytes]) -> None:
     _BLOK_CACHE[sid, blok_id] = baris
     if len(_BLOK_CACHE) > _BLOK_MAKS:
         del _BLOK_CACHE[next(iter(_BLOK_CACHE))]
 
 
-def _buang_blok_sid(sid):
+def _buang_blok_sid(sid: int | str) -> None:
     for k in [k for k in _BLOK_CACHE if k[0] == sid]:
         del _BLOK_CACHE[k]
 
 
-def _muat_blok(sid, blok_ids):
+def _muat_blok(sid: int | str, blok_ids: Iterable[int]) -> None:
     """Pastikan semua `blok_id` milik kitab `sid` ada di `_BLOK_CACHE`, dibaca sekaligus dari `indeks.sqlite`."""
     kurang = sorted({b for b in blok_ids if (sid, b) not in _BLOK_CACHE})
     if not kurang:
         return
-    indeks_awal(sid)
+    _indeks_awal(sid)
     f = folder(sid) / INDEKS
     for coba in range(2):
         try:
@@ -668,7 +674,7 @@ def _muat_blok(sid, blok_ids):
             return
 
 
-def lepas():
+def lepas() -> None:
     """Lepas semua yang dibaca dari kitab beserta bentuk turunannya (cache blok, indeks, dan tiap `cache_kitab`
     di modul mana pun): untuk perintah yang membaca kitab satu per satu."""
     _BLOK_CACHE.clear()
@@ -677,7 +683,7 @@ def lepas():
 
 
 @cache_kitab(256)
-def rekaman_ke(sid, i):
+def rekaman_ke(sid: int | str, i: int) -> dict[str, Any]:
     """Rekaman ke-i kitab sid (urutan berkas), tanpa cache `padat`: dihitung `ruas_halaman` hanya untuk rekaman yang disentuh."""
     bid = i // BLOK_HALAMAN
     _muat_blok(sid, (bid,))
@@ -692,16 +698,16 @@ def rekaman_ke(sid, i):
 
 
 @cache_kitab()
-def indeks(sid):
+def indeks(sid: int | str) -> list[tuple[str | None, int | None, int]]:
     """[(juz, page_num, halaman cetak terakhir)] tiap rekaman, urut berkas: `cek` mengurai hanya
     rekaman halaman yang dirujuk, bukan seluruh kitab. Disimpan di kitab/<id>/indeks.sqlite;
     tidak bergantung pada norm(), jadi tidak dibuat ulang saat mesin berubah. Yang rusak atau tidak cocok dengan berkasnya
     dibuat ulang."""
-    return indeks_awal(sid)[0]
+    return _indeks_awal(sid)[0]
 
 
 @cache_kitab()
-def indeks_awal(sid):
+def _indeks_awal(sid: int | str) -> tuple[list[tuple[str | None, int | None, int]], list[int | None]]:
     """(indeks, halaman cetak terkecil tiap rekaman atau None). Cocok tidaknya indeks.sqlite dilihat dari sidik berkas .gz
     (isi .gz sama = isi kitab sama), jadi indeks yang sah terbaca tanpa membuka seluruh kitab."""
     hasil = _baca_indeks(sid)
@@ -710,13 +716,13 @@ def indeks_awal(sid):
     return _bangun_indeks(sid)
 
 
-def _sidik_indeks(sumber_gz, sumber_toc, jumlah, n_blok, baris_indeks):
+def _sidik_indeks(sumber_gz: str, sumber_toc: str, jumlah: int, n_blok: int, baris_indeks: Sequence[tuple[Any, ...]]) -> str:
     h = hashlib.sha256(f"{INDEKS_VERSI}|{sumber_gz}|{sumber_toc}|{jumlah}|{n_blok}\n".encode("ascii"))
     h.update(json.dumps(baris_indeks, ensure_ascii=False, separators=(",", ":")).encode("utf8"))
     return h.hexdigest()
 
 
-def _baca_indeks(sid, sumber=None):
+def _baca_indeks(sid: int | str, sumber: str | None = None) -> tuple[list[tuple[str | None, int | None, int]], list[int | None]] | None:
     """(indeks, awal) dari indeks.sqlite kitab sid kalau sah untuk berkas .gz dan toc sekarang; None = rusak/usang/tidak ada."""
     f = folder(sid) / INDEKS
     if not f.exists():
@@ -749,7 +755,7 @@ def _baca_indeks(sid, sumber=None):
         return None
 
 
-def _bangun_indeks(sid, sumber=None):
+def _bangun_indeks(sid: int | str, sumber: str | None = None) -> tuple[list[tuple[str | None, int | None, int]], list[int | None]]:
     """Bangun indeks, blok halaman terkompresi, dan toc ke indeks.sqlite secara atomik; kembalikan (indeks, awal)."""
     sumber_gz = _sidik(sid) if sumber is None else sumber
     sumber_toc = _sidik_toc(sid)
@@ -805,7 +811,7 @@ def _bangun_indeks(sid, sumber=None):
     return [(j, h, z) for j, h, z, _ in baris_indeks], [a for _, _, _, a in baris_indeks]
 
 
-def nama_juz(part):
+def nama_juz(part: Any) -> Any:
     """Juz rekaman yang `part`-nya itu: kitab satu jilid (part None) = «-»."""
     return "-" if part is None else part
 
@@ -814,7 +820,9 @@ JUDUL = re.compile(r"""<span\b(?=[^>]*\bdata-type\s*=\s*(?:"title"|'title'))
     (?=[^>]*\bid\s*=\s*["']?toc-(?P<nomor>\d+)\b)[^>]*>""", re.X)  # tanda judul di matan; nomornya = shamela_title_id di toc
 
 
-def judul_calon(p, toc, c, h, bagian, page_ids=None):
+def _judul_calon(
+    p: dict[str, Any], toc: Sequence[dict[str, Any]], c: tuple[int, ...], h: Any, bagian: str, page_ids: Sequence[int] | None = None
+) -> list[dict[str, Any] | None]:
     """Judul toc yang menaungi letak c (dari `cocok.letak_pertama`) di rekaman p. Satu judul = pasti; lebih = ragu.
     Satu rekaman bisa memuat beberapa judul: letaknya dari tanda judul di matan, atau dari tulisan judulnya."""
     pid = p["page_id"]
@@ -854,11 +862,11 @@ def judul_calon(p, toc, c, h, bagian, page_ids=None):
 
 
 @cache_kitab()  # `bukti` dan `cek` membacanya untuk tiap catatan kaki
-def daftar_isi(sid):
+def daftar_isi(sid: int | str) -> tuple[list[dict[str, Any]], dict[int, dict[str, Any]]]:
     """(judul toc urut page_id lalu title_id, {title_id: judul}); dibaca dari indeks.sqlite bila ada."""
     toc = None
     if (folder(sid) / "pages.jsonl.gz").exists():
-        indeks_awal(sid)
+        _indeks_awal(sid)
         try:
             with closing(sqlite3.connect(folder(sid) / INDEKS)) as con:
                 row = con.execute("SELECT data FROM toc WHERE id = 0").fetchone()
@@ -872,12 +880,12 @@ def daftar_isi(sid):
 
 
 @cache_kitab()
-def _toc_page_ids(sid):
+def _toc_page_ids(sid: int | str) -> list[int]:
     """Daftar `page_id` terurut milik `daftar_isi(sid)[0]` untuk pencarian biner `judul_calon`."""
     return [t["page_id"] for t in daftar_isi(sid)[0]]
 
 
-def _rantai_telusur(byid, t):
+def _rantai_telusur(byid: Mapping[int, dict[str, Any]], t: Mapping[str, Any] | None) -> list[str]:
     r = []
     while t and len(r) < 50:  # toc rusak yang induknya berputar tidak membuat macet
         r.append(" ".join(HARAKAT.sub("", t["title_text"]).split()))
@@ -886,12 +894,12 @@ def _rantai_telusur(byid, t):
 
 
 @cache_kitab()
-def _rantai_id(sid, tid):
+def _rantai_id(sid: int | str, tid: int) -> tuple[str, ...]:
     byid = daftar_isi(sid)[1]
     return tuple(_rantai_telusur(byid, byid.get(tid)))
 
 
-def rantai_judul(sid, t):
+def rantai_judul(sid: int | str, t: Mapping[str, Any] | None) -> list[str]:
     """Judul t lalu induk-induknya (tanpa harakat, spasi dirapikan), dari yang terdalam."""
     if not t:
         return []
@@ -902,26 +910,26 @@ def rantai_judul(sid, t):
     return _rantai_telusur(byid, t)
 
 
-def rantai_calon(sid, p, c, h, bagian):
+def rantai_calon(sid: int | str, p: dict[str, Any], c: tuple[int, ...], h: Any, bagian: str) -> list[str]:
     """Rantai judul (kitab > bab) tiap judul yang mungkin menaungi letak c (`padat`) di rekaman p: satu = pasti, lebih = ragu."""
     return [" < ".join(rantai_judul(sid, t)[:3]) or "(sebelum judul pertama)"
-            for t in judul_calon(p, daftar_isi(sid)[0], c, h, bagian, _toc_page_ids(sid))]
+            for t in _judul_calon(p, daftar_isi(sid)[0], c, h, bagian, _toc_page_ids(sid))]
 
 
-def judul_naung(sid, p, c):
+def judul_naung(sid: int | str, p: dict[str, Any], c: tuple[int, ...]) -> dict[str, Any] | None:
     """Judul toc yang menaungi letak c (dari `cocok.letak_pertama`, di matan) rekaman p, atau None (sebelum judul pertama, kitab
     tanpa toc, atau rekaman tanpa page_id)."""
     toc = daftar_isi(sid)[0]
     if not toc or p.get("page_id") is None:
         return None
-    return judul_calon(p | {"page_id": int(p["page_id"])}, toc, c, None, "body", _toc_page_ids(sid))[0]
+    return _judul_calon(p | {"page_id": int(p["page_id"])}, toc, c, None, "body", _toc_page_ids(sid))[0]
 
 
-def bagian_halaman(sid, p1, p2):
+def bagian_halaman(sid: int | str, p1: int, p2: int) -> set[Any]:
     """Juz (bagian) kitab yang punya rekaman di halaman cetak p1..p2: «-» kitab satu jilid, angka jilid, atau nama
     bagian (المقدمة، الكتاب). Dipakai `cek` untuk juz «-» di kitab yang bagiannya hanya bernama; `halaman` memakai aturan
     yang sama, dari isi halamannya."""
-    ix, awal = indeks_awal(sid)
+    ix, awal = _indeks_awal(sid)
     return {nama_juz(j) for (j, _, z), a in zip(ix, awal) if a is not None and a <= p2 and z >= p1}
 
 
@@ -929,7 +937,7 @@ def bagian_halaman(sid, p1, p2):
 OTOMATIS = re.compile("مرقمة? آليا|بترقيم الشاملة")
 
 
-def rekaman_di(sid, nomor):
+def _rekaman_di(sid: int | str, nomor: Iterable[int]) -> Iterator[dict[str, Any]]:
     """Rekaman ke-n kitab sid untuk tiap n di `nomor` (urut berkas), dibaca dari blok terkompresi `indeks.sqlite`."""
     urut = sorted(nomor)
     if not urut:
@@ -939,31 +947,31 @@ def rekaman_di(sid, nomor):
         yield rekaman_ke(sid, i)
 
 
-def baris(teks):
+def baris(teks: str) -> str:
     """Teks kitab untuk dicetak: pemisah baris Shamela «\\r» jadi baris baru. «\\r» mentah di konsol menimpa baris atau
     hilang saat disalin, sehingga dua kata tersambung («نستعينالحمد»)."""
     return re.sub(r"\r\n?", "\n", teks)
 
 
-def rekaman_halaman(sid, juz, hal):
+def _rekaman_halaman(sid: int | str, juz: Any, hal: Any) -> list[tuple[dict[str, Any], list[str]]]:
     """[(rekaman, potongan body milik halaman itu)] untuk halaman cetak juz/hal kitab sid (juz/hal sudah angka kalau
     angka). Juz «-» di kitab yang bagiannya hanya bernama (المقدمة، الكتاب) = satu-satunya bagian yang punya halaman
     itu, seperti `cek`; ada di dua bagian = kosong (sebut bagiannya)."""
-    ix, awal = indeks_awal(sid)
+    ix, awal = _indeks_awal(sid)
     bernama = juz == "-" and not any(j is None or str(j).isdigit() for j, *_ in ix)
     calon = [i for i, (j, _, akhir) in enumerate(ix) if awal[i] is not None and awal[i] <= hal <= akhir
              and (bernama or angka(nama_juz(j)) == juz)] if isinstance(hal, int) else []
-    kena = [(p, b) for p in rekaman_di(sid, calon) if (b := [b for h, b in per_halaman(p) if h == hal])]
+    kena = [(p, b) for p in _rekaman_di(sid, calon) if (b := [b for h, b in per_halaman(p) if h == hal])]
     if bernama and len({nama_juz(p.get("part")) for p, _ in kena}) > 1:
         return []
     return kena
 
 
-def halaman(sid, juz, hal):
+def halaman(sid: int | str, juz: Any, hal: Any) -> bool:
     """Isi satu halaman cetak (juz "-" untuk kitab satu jilid), dengan حاشية milik halaman itu. «05» dan «٥» = 5."""
     juz, hal = angka(juz), angka(hal)
     wajib_ada(sid)
-    kena = rekaman_halaman(sid, juz, hal)
+    kena = _rekaman_halaman(sid, juz, hal)
     for p, bagian in kena:
         print(baris(TAGS.sub("", "".join(bagian))))
         fn = per_halaman(p, "footnotes")
@@ -980,10 +988,10 @@ def halaman(sid, juz, hal):
     return bool(kena)
 
 
-def rentang_juz(sid):
+def rentang_juz(sid: int | str) -> dict[Any, list[int]]:
     """{juz: [halaman terkecil, terbesar]} menurut rekaman kitab (urut kemunculan; juz None = "-"), dari indeks;
     rekaman tanpa nomor halaman dilewati."""
-    ix, awal = indeks_awal(sid)
+    ix, awal = _indeks_awal(sid)
     rentang = {}
     for (j, _, z), a in zip(ix, awal):
         if a is not None:
@@ -992,12 +1000,12 @@ def rentang_juz(sid):
     return rentang
 
 
-def daftar_juz(sid):
+def daftar_juz(sid: int | str) -> str:
     """«juz 1 ص1-538، juz 2 ص539-856»: juz yang dipakai rekaman kitab sid beserta rentang halamannya."""
     return "، ".join(f"juz {j} ص{a}-{z}" for j, (a, z) in rentang_juz(sid).items())
 
 
-def contoh_bukti(sid):
+def _contoh_bukti(sid: int | str) -> str:
     """Satu baris bukti siap pakai menurut juz yang dipakai rekaman kitab, bukan «عدد الأجزاء» data cetak: kitab dua
     jilid yang halamannya bersambung («متسلسلة الترقيم») tetap ditulis dengan juz-nya; "-" hanya untuk kitab tanpa juz."""
     rentang = rentang_juz(sid)

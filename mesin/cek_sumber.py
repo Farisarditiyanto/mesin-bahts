@@ -1,7 +1,11 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """«Standar sumber»: pendapat mazhab dari kitab mu'tamad mazhab itu, ijmak dari kitab ulama yang menukilnya, dan
 urutan sumber di catatan kaki «انظر:» dari pengarang yang lebih dulu wafat."""
+from __future__ import annotations
+
 import functools, re
+from collections.abc import Mapping, Sequence
+from typing import Any
 
 import norma
 from dasar import HERE, MERUJUK_AWAL, ekor
@@ -34,7 +38,7 @@ MODERN = 1350  # wafat sesudah tahun ini, atau tidak tercatat (99999: hidup, kol
 
 
 @functools.cache
-def mutamad():
+def _mutamad() -> dict[str, set[int]]:
     """{mazhab: {nomor kitab}} dari tabel ringkas dok/mutamad.md; kosong kalau berkasnya tidak ada."""
     f = HERE.parent / "dok" / "mutamad.md"
     hasil = {}
@@ -44,12 +48,12 @@ def mutamad():
     return hasil
 
 
-def kitab_mazhab(mz, sid, v):
+def _kitab_mazhab(mz: str, sid: int, v: Mapping[str, Any]) -> bool:
     """Bukti dari kitab mazhab mz: kitab daftar mu'tamad, atau kitab lama (wafat < MODERN) di kategori mazhab itu."""
-    return sid in mutamad().get(mz, ()) or (v["kategori"] == MAZHAB[mz][0] and v["wafat"] < MODERN)
+    return sid in _mutamad().get(mz, ()) or (v["kategori"] == MAZHAB[mz][0] and v["wafat"] < MODERN)
 
 
-def standar_sumber(penggal, isi, sid_bukti):
+def standar_sumber(penggal: str, isi: str, sid_bukti: Sequence[int]) -> dict[str, Any] | None:
     """Catatan standar sumber satu catatan kaki (dinilai per bagian oleh standar_baris), atau None kalau data kitabnya tak
     terbaca. Takhrij/ayat, perantara yang disebut («مقتبس من …»، «نقلا عن …»), dan masalah kontemporer tidak dinilai, tetapi
     bukti kitab mazhabnya tetap dihitung untuk bagian itu."""
@@ -58,7 +62,7 @@ def standar_sumber(penggal, isi, sid_bukti):
     meta = {sid: kitab_meta(sid) for sid in sid_bukti}
     if any(v is None for v in meta.values()):
         return None
-    ada = {mz for mz in MAZHAB for sid, v in meta.items() if kitab_mazhab(mz, sid, v)}
+    ada = {mz for mz in MAZHAB for sid, v in meta.items() if _kitab_mazhab(mz, sid, v)}
     teks = norma.HARAKAT.sub("", penggal)
     isi_polos = norma.HARAKAT.sub("", isi)
     perantara = any(not BUKAN_PERANTARA.match(isi_polos[m.end():]) for m in PERANTARA.finditer(isi_polos))
@@ -80,7 +84,7 @@ def standar_sumber(penggal, isi, sid_bukti):
     return {"isi": isi, "disebut": disebut, "ada": ada, "ijmak": bool(ijmak), "judul": judul}
 
 
-def urutan_sumber(isi, bukti):
+def urutan_sumber(isi: str, bukti: Sequence[Any]) -> str | None:
     """Perhatian kalau catatan kaki «انظر: …» menyebut beberapa kitab tidak urut dari pengarang yang lebih dulu wafat
     (أبو سليمان، كتابة البحث العلمي، ص73), atau None. Urutannya dibaca dari letak judul/pengarang tiap kitab di catatan
     kaki (bagian_kitab); yang letaknya tidak dikenali, perantara («مقتبس من …»، «نقلا عن …»), dan kitab yang tahun
@@ -104,7 +108,7 @@ def urutan_sumber(isi, bukti):
     return None
 
 
-def standar_baris(catat):
+def standar_baris(catat: Sequence[Mapping[str, Any]]) -> list[str]:
     """Perhatian standar sumber satu bagian naskah (sampai judul atau «القول/الرأي/المذهب …» berikutnya). Pendapat mazhab
     dinilai sebagian: «القول الأول: … وبه قال المالكية والحنابلة» lalu baris «قال الدسوقي: "…"[bukti مالكي]» dan «قال
     المرداوي: "…"[bukti حنبلي]» tidak ditandai, karena tiap mazhab yang disebut punya bukti dari kitabnya di bagian itu.

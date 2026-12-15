@@ -13,8 +13,8 @@ import atexit, shutil, sys, tempfile
 from pathlib import Path
 from bantu import REPO, bahts, salin_mesin
 
-sys.stdout.reconfigure(encoding="utf-8")  # konsol Windows (cp1252) tidak bisa mencetak huruf Arab
-sys.stderr.reconfigure(encoding="utf-8")  # pesan assert juga memuat huruf Arab
+if hasattr(sys.stdout, 'reconfigure'): sys.stdout.reconfigure(encoding="utf-8")  # konsol Windows (cp1252) tidak bisa mencetak huruf Arab
+if hasattr(sys.stderr, 'reconfigure'): sys.stderr.reconfigure(encoding="utf-8")  # pesan assert juga memuat huruf Arab
 
 SEMENTARA = tempfile.TemporaryDirectory(prefix="bahts-uji-bukti-")
 atexit.register(SEMENTARA.cleanup)
@@ -175,6 +175,10 @@ def utama():
     assert kode == 0 and "١." in matan_baris and "عز وجل" in matan_baris and "﷿" not in matan_baris, matan_baris
     print("lolos: bukti mencetak angka Hindi dan jabaran ligatur hormat seperti hasil cetak")
 
+
+
+def test_uji_bukti():
+    utama()
 
 if __name__ == "__main__":
     utama()

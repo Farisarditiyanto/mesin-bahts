@@ -12,7 +12,7 @@ AKAR = Path(__file__).resolve().parent.parent
 
 
 def utama():
-    sys.stdout.reconfigure(encoding="utf8")
+    if hasattr(sys.stdout, 'reconfigure'): sys.stdout.reconfigure(encoding="utf8")
     gagal, lolos = [], []
     with tempfile.TemporaryDirectory(prefix="bahts-audit-") as t:
         akar = Path(t)
@@ -231,6 +231,10 @@ def utama():
     print(f"uji audit: {len(lolos)} lolos, {len(gagal)} gagal")
     return bool(gagal)
 
+
+
+def test_uji_audit():
+    assert not utama()
 
 if __name__ == "__main__":
     sys.exit(utama())

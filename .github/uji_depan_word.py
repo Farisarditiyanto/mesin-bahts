@@ -28,7 +28,7 @@ def tulis(akar, nama, kepala, isi=ISI):
 
 
 def utama():
-    sys.stdout.reconfigure(encoding="utf8")
+    if hasattr(sys.stdout, 'reconfigure'): sys.stdout.reconfigure(encoding="utf8")
     with tempfile.TemporaryDirectory(prefix="bahts-depan-word-") as t:
         akar = Path(t)
         salin_mesin(akar)
@@ -286,6 +286,21 @@ def mahad_dan_mulakhas(akar):
     assert "المعهد" in hal1 or "بحث" in hal1, hal1
     print("lolos @sampul mahad dan #K المُلَخَّص berharakat")
 
+
+
+def _jalankan_word():
+    import pytest
+    from bantu import tanpa_word
+    if alasan := tanpa_word():
+        pytest.skip(alasan)
+    utama()
+
+
+try:
+    import pytest as _pytest
+    test_uji_depan_word = _pytest.mark.word(_jalankan_word)
+except ImportError:
+    pass
 
 if __name__ == "__main__":
     utama()

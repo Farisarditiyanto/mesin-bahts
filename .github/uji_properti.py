@@ -4,14 +4,14 @@ melahirkan bug itu (bukan satu kasus harfiah), lalu memeriksa aturan yang dipuli
 `cek` di salinan mesin di TEMP (CLI dalam proses, ±20 ms per naskah: bahan rakit JSON dan laporan yang dibaca rakit
 dan pemakai). `pustaka` dijalankan sebagai proses: kartu kitabnya diingat dalam proses. Benih tetap (derandomize)
 dan tanpa basis data contoh, jadi hasilnya sama di tiap komputer."""
-import json, re, sys, tempfile, unicodedata, unittest
+import hashlib, json, os, re, sys, tempfile, unicodedata, unittest
 from pathlib import Path
 
 from hypothesis import HealthCheck, assume, given, settings, strategies as st
 
 from bantu import SAMPUL_UJI, bahts, cli_dalam_proses, salin_mesin
 
-sys.stdout.reconfigure(encoding="utf8")
+if hasattr(sys.stdout, 'reconfigure'): sys.stdout.reconfigure(encoding="utf8")
 settings.register_profile("bahts", derandomize=True, database=None, deadline=None, max_examples=40,
                           suppress_health_check=[HealthCheck.too_slow, HealthCheck.filter_too_much])
 settings.load_profile("bahts")
@@ -19,11 +19,10 @@ settings.load_profile("bahts")
 _SEMENTARA = tempfile.TemporaryDirectory(prefix="bahts-properti-")
 AKAR = Path(_SEMENTARA.name)
 salin_mesin(AKAR, ("_meta", "11223"), huruf=False)
-sys.path.insert(0, str(AKAR / "mesin"))
-import olah  # dari salinan: bahan yang ditulis `cek` di salinan ini
 
 FOLDER = AKAR / "u"
 FOLDER.mkdir()
+_BAHAN = AKAR / "mesin" / "_tmp" / (hashlib.sha256(os.path.normcase(str(FOLDER.resolve())).encode("utf8")).hexdigest() + ".json")
 
 HURUF_ARAB = "ابتثجحخدذرزسشصضطظعغفقكلمنهوي"
 kata_arab = st.text(HURUF_ARAB, min_size=2, max_size=7)
@@ -41,7 +40,7 @@ def naskah(isi="كلام الباحث هنا.", pustaka=("كتاب التجرب�
 
 def cek(teks):
     """`cek` seperti pemakai; (kode, laporan, bahan rakit JSON atau None kalau `cek` tidak menulisnya)."""
-    bahan = olah.alamat_bahan(FOLDER)
+    bahan = _BAHAN
     bahan.unlink(missing_ok=True)
     (FOLDER / "naskah.txt").write_text(teks, encoding="utf8")
     kode, out, err = cli_dalam_proses(AKAR, "cek", "u")
