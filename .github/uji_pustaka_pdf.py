@@ -316,7 +316,110 @@ def utama():
         assert "struktur PDF" in o_cek and "peringatan perbaikan PDF" in o_cek, o_cek
         assert "PERINGATAN struktur PDF" in o_buk and "peringatan perbaikan PDF" in o_buk, o_buk
 
-        print("lolos uji pustaka, struktur PDF, dan pemulihan teks PDF Arab")
+        # 5. OCR halaman scan PDF lewat CLI `waraqa` tiruan: kutipan cocok, cache dipakai, cari() tidak memindai
+        #    halaman tak dirujuk, dan halaman terbalik (keyakinan rendah) dicoba ulang 180 derajat.
+        import shutil, stat
+        import sumber_pdf as sp
+        bin_palsu = akar / "bin_waraqa"
+        bin_palsu.mkdir()
+        catatan_wq = akar / "waraqa_calls.txt"
+        teks_scan = "البيع الصحيح يترتب عليه نقل الملكية في الفقه الإسلامي باتفاق الفقهاء"
+        skrip_py = bin_palsu / "_wq.py"
+        skrip_py.write_text(
+            "import json, os, sys\nfrom pathlib import Path\n"
+            "cat = Path(os.environ['UJI_WQ_LOG'])\n"
+            "n = len(cat.read_text(encoding='utf8').splitlines()) if cat.exists() else 0\n"
+            "with cat.open('a', encoding='utf8') as fh: fh.write(sys.argv[-1] + '\\n')\n"
+            "balik = os.environ.get('UJI_WQ_BALIK') == '1' and n == 0\n"
+            "print(json.dumps({'lines': [{'text': 'نص مقلوب' if balik else os.environ['UJI_WQ_TEKS'], "
+            "'confidence': 0.50 if balik else 0.96}]}))\n",
+            encoding="utf8",
+        )
+        if os.name == "nt":
+            (bin_palsu / "waraqa.cmd").write_text(f'@echo off\r\n"{sys.executable}" "{skrip_py}" %*\r\n', encoding="utf8")
+        else:
+            sh_p = bin_palsu / "waraqa"
+            sh_p.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{skrip_py}" "$@"\n', encoding="utf8")
+            sh_p.chmod(sh_p.stat().st_mode | stat.S_IEXEC)
+
+        # Buat PDF scan 3 halaman (gambar tanpa lapisan teks)
+        pdf_scan = f / "kitab_scan.pdf"
+        pix_scan = pymupdf.Pixmap(pymupdf.csGRAY, pymupdf.IRect(0, 0, 200, 200), False).tobytes("png")
+        with pymupdf.open() as d_sc:
+            for _ in range(3):
+                pg = d_sc.new_page(width=400, height=600)
+                pg.insert_image(pg.rect, stream=pix_scan)
+            d_sc.save(str(pdf_scan))
+
+        lama_env = {k: os.environ.get(k) for k in ("PATH", "BAHTS_CACHE_OCR", "BAHTS_TANPA_OCR", "UJI_WQ_LOG", "UJI_WQ_TEKS", "UJI_WQ_BALIK")}
+        try:
+            cache_dir = akar / "cache_ocr"
+            os.environ["PATH"] = os.pathsep.join([str(bin_palsu), lama_env["PATH"] or ""])
+            os.environ["BAHTS_CACHE_OCR"] = str(cache_dir)
+            os.environ.pop("BAHTS_TANPA_OCR", None)
+            os.environ["UJI_WQ_LOG"] = str(catatan_wq)
+            os.environ["UJI_WQ_TEKS"] = teks_scan
+            os.environ.pop("UJI_WQ_BALIK", None)
+            sp._baca.cache_clear()
+            sp._teks_halaman.cache_clear()
+
+            isi_sc = sp.halaman(pdf_scan)
+            assert sp.ada_di_rentang(isi_sc, ["نقل الملكية في الفقه الإسلامي"], 2, 2)
+            assert not sp.tanpa_teks(isi_sc, 2)
+            assert len(catatan_wq.read_text(encoding="utf8").splitlines()) == 1
+            # cari() seluruh PDF tidak boleh memanggil waraqa pada halaman 1 & 3 yang tidak dirujuk
+            assert sp.cari(isi_sc, ["عبارة غير موجودة إطلاقا"]) == []
+            assert len(catatan_wq.read_text(encoding="utf8").splitlines()) == 1
+            # cuplikan() membaca dari cache disk tanpa memanggil waraqa lagi
+            st_sc, cup_sc = sp.cuplikan(pdf_scan, "2", "نقل الملكية في الفقه الإسلامي")
+            assert st_sc == "terbaca" and "الملكية" in cup_sc
+            assert len(catatan_wq.read_text(encoding="utf8").splitlines()) == 1
+
+            # Uji ulang 180 derajat bila keyakinan rendah
+            shutil.rmtree(cache_dir, ignore_errors=True)
+            catatan_wq.unlink(missing_ok=True)
+            os.environ["UJI_WQ_BALIK"] = "1"
+            sp._baca.cache_clear()
+            sp._teks_halaman.cache_clear()
+            isi_sc2 = sp.halaman(pdf_scan)
+            assert sp.ada_di_rentang(isi_sc2, ["نقل الملكية في الفقه الإسلامي"], 1, 1)
+            assert len(catatan_wq.read_text(encoding="utf8").splitlines()) == 2
+
+            # BAHTS_TANPA_OCR=1 mengembalikan status scan
+            os.environ["BAHTS_TANPA_OCR"] = "1"
+            sp._baca.cache_clear()
+            sp._teks_halaman.cache_clear()
+            assert sp.cuplikan(pdf_scan, "1")[0] == "scan"
+
+            # Rentang > MAKS_OCR_RENTANG tidak boleh memicu OCR di ada_di_rentang, tanpa_teks, maupun cuplikan
+            os.environ.pop("BAHTS_TANPA_OCR", None)
+            os.environ.pop("UJI_WQ_BALIK", None)
+            shutil.rmtree(cache_dir, ignore_errors=True)
+            catatan_wq.unlink(missing_ok=True)
+            pdf_panjang = f / "scan_12.pdf"
+            with pymupdf.open() as d_p:
+                for _ in range(sp.MAKS_OCR_RENTANG + 2):
+                    pg = d_p.new_page(width=400, height=600)
+                    pg.insert_image(pg.rect, stream=pix_scan)
+                d_p.save(str(pdf_panjang))
+            sp._baca.cache_clear()
+            sp._teks_halaman.cache_clear()
+            isi_p = sp.halaman(pdf_panjang)
+            n_p = len(isi_p)
+            assert not sp.ada_di_rentang(isi_p, ["نقل الملكية في الفقه الإسلامي"], 1, n_p)
+            assert all(sp.tanpa_teks(isi_p, i) for i in range(1, n_p + 1))
+            assert sp.cuplikan(pdf_panjang, f"1-{n_p}")[0] == "scan"
+            assert not catatan_wq.exists()
+        finally:
+            for k, v in lama_env.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+            sp._baca.cache_clear()
+            sp._teks_halaman.cache_clear()
+
+        print("lolos uji pustaka, struktur PDF, pemulihan teks PDF Arab, dan OCR scan waraqa")
 
 
 

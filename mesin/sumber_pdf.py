@@ -8,11 +8,12 @@ bukti: teks PDF tidak bisa dipercaya seperti teks Shamela.
   akibatnya kata yang memang berbeda (العلم/العمل) tidak bisa dibedakan.
 - Sebagian PDF menyimpan kata satu baris dari kiri ke kanan: tiap halaman dicoba juga dengan urutan kata per baris
   dibalik; akibatnya kutipan yang urutan katanya dibalik bisa ikut cocok.
-- Angka tidak dicocokkan (`padat` membuangnya). Halaman hasil scan (gambar tanpa teks) tidak bisa dibaca mesin.
+- Angka tidak dicocokkan (`padat` membuangnya). Halaman hasil scan (gambar tanpa teks) dicoba dibaca per halaman yang
+  dirujuk lewat CLI `waraqa` bila terpasang (hasilnya di-cache di disk); bila `waraqa` tidak ada, ditandai scan.
 """
 from __future__ import annotations
 
-import functools, os, re, unicodedata
+import functools, hashlib, json, os, re, shutil, statistics, subprocess, tempfile, threading, unicodedata
 from collections import Counter
 from collections.abc import Iterator, Sequence
 from pathlib import Path
@@ -38,6 +39,12 @@ LTR_SEGMEN = re.compile(rf"{_LTR_KATA}(?:(?:\s*[,;]\s*|\s+){_LTR_KATA})*")
 LIGATUR_WORD = (("هللا", "الله"), ("اإل", "الإ"), ("األ", "الأ"), ("اآل", "الآ"))
 MIN_ARAB = 50  # huruf Arab di satu halaman; kurang dari ini = halaman gambar (scan) atau kosong
 MIN_TEKS = 20  # huruf bukan spasi (Arab maupun Latin) untuk menganggap halaman PDF punya lapisan teks terbaca
+WARAQA_MODEL = "v1-int8"
+WARAQA_SISI = 2200
+WARAQA_BALIK_MIN = 0.72
+WARAQA_BATAS = 60
+MAKS_OCR_RENTANG = 10  # batas halaman per rentang yang di-OCR otomatis agar kutipan rentang besar tidak macet
+_TINTA = bytes(1 if i < 180 else 0 for i in range(256))
 AKHIR_EOF = 4096  # bita terakhir berkas PDF yang diperiksa untuk penanda %%EOF dan data susulan
 MAKS_POHON_PDF = 64  # batas kedalaman pohon /Pages untuk mencegah rekursi tak berujung pada PDF cacat
 _REF_PDF = re.compile(r"(\d+)\s+\d+\s+R")
@@ -253,6 +260,94 @@ def _olah_teks(raw: str) -> tuple[tuple[tuple[str, ...], ...], int]:
     return varian, len(ARAB.findall(t))
 
 
+def _render_halaman_png(hal: Any, sisi_maks: int, sudut: float = 0.0) -> bytes:
+    import pymupdf
+    sisi = max(float(hal.rect.width), float(hal.rect.height), 1.0)
+    skala = min(200.0 / 72.0, sisi_maks / sisi)
+    mat = pymupdf.Matrix(skala, skala)
+    if sudut:
+        mat = mat.prerotate(sudut)
+    return hal.get_pixmap(matrix=mat, colorspace=pymupdf.csGRAY).tobytes("png")
+
+
+def _sudut_miring(hal: Any) -> float:
+    """Deteksi kemiringan halaman scan (1..12 derajat) dengan varians proyeksi baris horizontal memakai PyMuPDF."""
+    import pymupdf
+    sisi = max(float(hal.rect.width), float(hal.rect.height), 1.0)
+    skala = min(1.0, 360.0 / sisi)
+
+    def skor(sudut: float) -> int:
+        mat = pymupdf.Matrix(skala, skala)
+        if sudut:
+            mat = mat.prerotate(sudut)
+        pix = hal.get_pixmap(matrix=mat, colorspace=pymupdf.csGRAY)
+        w = pix.width
+        b = bytes(pix.samples).translate(_TINTA)
+        return sum(sum(b[i:i + w]) ** 2 for i in range(0, len(b), w * 2))
+
+    s0 = skor(0.0)
+    if not s0:
+        return 0.0
+    kasar = max(range(-12, 13, 2), key=skor)
+    sudut = max((kasar + d * 0.5 for d in range(-3, 4)), key=skor)
+    return sudut if abs(sudut) >= 1.0 and skor(sudut) > s0 * 1.08 else 0.0
+
+
+def _waraqa_png(prog: str, png: bytes) -> tuple[str, float, int]:
+    with tempfile.TemporaryDirectory(prefix="bahts-wq-") as td:
+        berkas = Path(td) / "h.png"
+        berkas.write_bytes(png)
+        r = subprocess.run(
+            [prog, "--model", WARAQA_MODEL, "--threads", "4", "--json", str(berkas)],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=WARAQA_BATAS,
+        )
+    if r.returncode != 0 or not r.stdout.strip():
+        return "", 0.0, 0
+    data = json.loads(r.stdout)
+    if isinstance(data, list):
+        data = data[0] if data else {}
+    baris = data.get("lines") or []
+    teks = "\n".join(b["text"] for b in baris if b.get("text"))
+    yak = statistics.median(float(b.get("confidence", 1.0)) for b in baris) if baris else 1.0
+    return teks, yak, len(baris)
+
+
+def _ocr_halaman(hal: Any) -> str:
+    """OCR satu halaman gambar PDF Arab lewat CLI `waraqa` bila terpasang, dengan cache disk dan koreksi miring/180°."""
+    if os.environ.get("BAHTS_TANPA_OCR") == "1" or not hal.get_images():
+        return ""
+    prog = shutil.which("waraqa")
+    if not prog:
+        return ""
+    png = _render_halaman_png(hal, WARAQA_SISI)
+    sid = hashlib.sha256(png).hexdigest()
+    dir_cache = Path(os.environ.get("BAHTS_CACHE_OCR") or (Path(tempfile.gettempdir()) / "bahts-ocr-waraqa"))
+    berkas_cache = dir_cache / f"{sid}.txt"
+    if berkas_cache.is_file():
+        return berkas_cache.read_text(encoding="utf-8", errors="replace")
+    try:
+        sudut = _sudut_miring(hal)
+        png_uji = _render_halaman_png(hal, WARAQA_SISI, sudut) if sudut else png
+        teks, yak, n = _waraqa_png(prog, png_uji)
+        if n > 0 and yak < WARAQA_BALIK_MIN:
+            teks2, yak2, _ = _waraqa_png(prog, _render_halaman_png(hal, WARAQA_SISI, sudut + 180.0))
+            if yak2 > yak + 0.05:
+                teks = teks2
+    except (OSError, subprocess.SubprocessError, ValueError, TypeError):
+        return ""
+    if teks.strip():
+        tmp = berkas_cache.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")
+        try:
+            dir_cache.mkdir(parents=True, exist_ok=True)
+            tmp.write_text(teks, encoding="utf-8")
+            os.replace(tmp, berkas_cache)
+        except OSError:
+            pass  # cache disk gagal ditulis: teks OCR tetap dipakai untuk panggilan ini
+        finally:
+            tmp.unlink(missing_ok=True)
+    return teks
+
+
 class _DokPDF:
     """Isi PDF yang diolah malas per halaman dan di-cache di memori memakai satu mesin PyMuPDF."""
 
@@ -261,6 +356,7 @@ class _DokPDF:
         self._mupdf = _buka_pymupdf(berkas, mtime_ns, ukuran)
         self._n = len(self._mupdf)
         self._cache = {}
+        self._ocr_dicoba: set[int] = set()
 
     def __len__(self) -> int:
         return self._n
@@ -274,6 +370,16 @@ class _DokPDF:
         if hasil is None:
             hasil = _olah_teks(self._mupdf[idx].get_text("text"))
             self._cache[idx] = hasil
+        return hasil
+
+    def dengan_ocr(self, idx: int) -> tuple[tuple[tuple[str, ...], ...], int]:
+        """Seperti `__getitem__`, tetapi mencoba OCR `waraqa` bila halaman berupa scan (hanya untuk halaman yang dirujuk)."""
+        hasil = self[idx]
+        if hasil[1] < MIN_ARAB and idx not in self._ocr_dicoba:
+            self._ocr_dicoba.add(idx)
+            if ocr := _ocr_halaman(self._mupdf[idx]):
+                hasil = _olah_teks(ocr)
+                self._cache[idx] = hasil
         return hasil
 
     def __iter__(self) -> Iterator[tuple[tuple[tuple[str, ...], ...], int]]:
@@ -302,7 +408,8 @@ def ada_di_rentang(isi: _DokPDF, bagian: Sequence[str], a: int, z: int) -> bool:
     """True bila ada halaman di rentang a..z (mulai 1, inklusif) yang memuat semua `bagian` kutipan."""
     cari_ = [_sidik(b) for b in bagian]
     lo, hi = max(1, a), min(z, len(isi))
-    return any(_cocok_halaman(isi[n - 1][0], cari_) for n in range(lo, hi + 1))
+    ambil = isi.dengan_ocr if hi - lo + 1 <= MAKS_OCR_RENTANG else isi.__getitem__
+    return any(_cocok_halaman(ambil(n - 1)[0], cari_) for n in range(lo, hi + 1))
 
 
 def cari(isi: _DokPDF, bagian: Sequence[str]) -> list[int]:
@@ -312,7 +419,7 @@ def cari(isi: _DokPDF, bagian: Sequence[str]) -> list[int]:
 
 
 def tanpa_teks(isi: _DokPDF, n: int) -> bool:
-    """Halaman berkas n berupa gambar (scan): teksnya tidak bisa dicocokkan mesin."""
+    """Halaman berkas n berupa gambar (scan): teksnya tidak terbaca mesin (memakai hasil cache OCR bila sudah dibaca)."""
     return isi[n - 1][1] < MIN_ARAB
 
 
@@ -345,12 +452,15 @@ def _buka_pymupdf(berkas: str, mtime_ns: int, ukuran: int) -> Any:
 
 
 @functools.lru_cache(maxsize=256)
-def _teks_halaman(berkas: str, mtime_ns: int, ukuran: int, n: int) -> str:
-    """Teks bersih satu halaman PDF (mulai 1), termasuk cadangan urutan baca bila ada harakat lepas."""
+def _teks_halaman(berkas: str, mtime_ns: int, ukuran: int, n: int, boleh_ocr: bool = True) -> str:
+    """Teks bersih satu halaman PDF (mulai 1), termasuk cadangan urutan baca dan OCR `waraqa` bila scan."""
     hal = _buka_pymupdf(berkas, mtime_ns, ukuran)[n - 1]
     teks = pulihkan_arab(hal.get_text("text") or "")
     if HARAKAT_LEPAS.search(teks):
         teks = _coba_tata_letak(hal, teks)
+    if boleh_ocr and len(re.sub(r"\s+", "", teks)) < MIN_TEKS:
+        if ocr := _ocr_halaman(hal):
+            teks = pulihkan_arab(ocr)
     return teks
 
 
@@ -362,7 +472,8 @@ def _teks_rentang(berkas: str | os.PathLike[str], a: int, z: int) -> tuple[int, 
     total = len(_buka_pymupdf(*kunci))
     if z > total:
         raise IndexError(f"PDF hanya {total} halaman")
-    return total, [(n, _teks_halaman(*kunci, n)) for n in range(a, z + 1)]
+    boleh_ocr = z - a + 1 <= MAKS_OCR_RENTANG
+    return total, [(n, _teks_halaman(*kunci, n, boleh_ocr)) for n in range(a, z + 1)]
 
 
 def _coba_tata_letak(halaman: Any, teks: str) -> str:
