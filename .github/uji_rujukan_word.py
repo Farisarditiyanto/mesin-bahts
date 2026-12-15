@@ -8,7 +8,7 @@ import re, subprocess, sys, tempfile, zipfile
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
-from pypdf import PdfReader
+import pymupdf
 
 from bantu import SAMPUL_UJI, salin_mesin, tanpa_word
 
@@ -41,11 +41,11 @@ def utama():
                                capture_output=True, encoding="utf8", timeout=1800)
             assert r.returncode == 0, r.stdout + r.stderr
             halaman = {}
-            pdf = PdfReader(folder / "uji.pdf")
-            for n, p in enumerate(pdf.pages[1:], 1):  # nomor tercetak: halaman 1 = sampul, ١ mulai sesudahnya
-                for tanda in ("STARTMARK", "TARGETMARK"):
-                    if tanda in p.extract_text():
-                        halaman[tanda] = n
+            with pymupdf.open(folder / "uji.pdf") as pdf:
+                for n, p in enumerate(pdf[1:], 1):  # nomor tercetak: halaman 1 = sampul, ١ mulai sesudahnya
+                    for tanda in ("STARTMARK", "TARGETMARK"):
+                        if tanda in (p.get_text("text") or ""):
+                            halaman[tanda] = n
             assert set(halaman) == {"STARTMARK", "TARGETMARK"}, halaman
             with zipfile.ZipFile(folder / "uji.docx") as z:
                 xml = ET.fromstring(z.read("word/footnotes.xml"))

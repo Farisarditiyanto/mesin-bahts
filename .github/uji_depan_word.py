@@ -210,7 +210,7 @@ def tengah_baris(hal):
 def sampul_tengah(akar):
     """@sampul: tengah (logo berwarna dengan rasio gambarnya di tengah, baris rata tengah, @jenis/@nim tidak tercetak,
     judul panjang dikecilkan supaya sampul satu halaman), dan @judul_fasl: dua_baris (فهرس tetap satu baris)."""
-    png = zipfile.ZipFile(akar / "mesin" / "sampul_jakarta.docx").read("word/media/image2.png")
+    png = (akar / "mesin" / "logo_berwarna.png").read_bytes()
     lebar, tinggi = struct.unpack(">II", png[16:24])
     # « - » sub-judul di tempat pindah baris @judul_sampul tidak ditulis dan tidak tercetak
     tulis(akar, "tengah", "@judul: اختبار الغلاف الوسط - دراسة وصفية\n@judul_sampul: اختبار الغلاف الوسط // دراسة وصفية\n"

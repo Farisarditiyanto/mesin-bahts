@@ -9,7 +9,7 @@ Yang diuji (kalau rusak, pemeriksa membaca teks yang salah tanpa sadar):
 - `bukti contoh <baris>` hanya mencetak baris itu, dan tiap baris keluaran diawali «baris n»;
 - paragraf isi tanpa catatan kaki ikut dicetak (pemeriksa menilai klaim yang tidak bersumber), المقدمة/الخاتمة tidak.
 """
-import atexit, json, shutil, sys, tempfile
+import atexit, shutil, sys, tempfile
 from pathlib import Path
 from bantu import REPO, bahts, salin_mesin
 
@@ -22,10 +22,11 @@ AKAR = Path(SEMENTARA.name)
 salin_mesin(AKAR, ("_meta", "11223", "2348"))
 shutil.copytree(REPO / "contoh", AKAR / "contoh", ignore=shutil.ignore_patterns("*.docx", "*.pdf", "laporan.txt", "jebakan"))
 sys.path.insert(0, str(AKAR / "mesin"))
+from dasar import mushaf
 from shamela import padat  # bentuk yang dicocokkan `cek`
 
 KUTIPAN = "توحيد الربوبية وهو إفراد الله تعالى بالخلق والملك والتدبير"  # <<11223|-|5>>
-QURAN = json.loads((AKAR / "mesin" / "quran_hafs_v22.json").read_text(encoding="utf8"))
+QURAN = mushaf()
 # nomor baris dibaca dari contoh, supaya baris @ baru di kepalanya tidak menggeser tes ini
 _BARIS = (AKAR / "contoh" / "naskah.txt").read_text(encoding="utf-8-sig").splitlines()
 B_AYAT = next(i for i, b in enumerate(_BARIS, 1) if "{Q:1:2}" in b)
@@ -135,29 +136,21 @@ def utama():
     assert "<<luar|riset.pdf|3>> riset.pdf [PDF hal 3;" in keluar, keluar
     assert "⦗3⦘" in keluar, keluar
     # halaman PDF kosong (tanpa lapisan teks) ditandai sebagai scan/tanpa teks
-    from pypdf import PdfWriter
-    w = PdfWriter()
-    w.add_blank_page(width=595, height=842)
-    with open(AKAR / "contoh" / "scan.pdf", "wb") as fh:
-        w.write(fh)
+    import pymupdf
+    with pymupdf.open() as d_scan:
+        d_scan.new_page(width=595, height=842)
+        d_scan.save(str(AKAR / "contoh" / "scan.pdf"))
     naskah.write_text(asli.replace(_BARIS[B_KUTIP - 1], "وذكر مسألة[^انظر: دراسة، ص1. <<luar|scan.pdf|1>>]."), encoding="utf-8")
     kode, keluar = jalan("bukti", "contoh", str(B_KUTIP))
     assert kode == 0 and "halaman gambar/scan" in keluar, keluar
     # kutipan di tengah halaman PDF yang panjang (> 700 huruf) tidak boleh terpotong di tengah oleh `_ringkas`
-    from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
-    w_pj = PdfWriter()
-    p_pj = w_pj.add_blank_page(width=595, height=842)
-    hf = DictionaryObject({NameObject("/Type"): NameObject("/Font"), NameObject("/Subtype"): NameObject("/Type1"),
-                           NameObject("/BaseFont"): NameObject("/Helvetica")})
-    p_pj[NameObject("/Resources")] = DictionaryObject({NameObject("/Font"): DictionaryObject({NameObject("/F1"): w_pj._add_object(hf)})})
     kata_pj = [f"awal{i:03d}" for i in range(70)] + ["KEYPHRASE_UNIQUE_IN_MIDDLE"] + [f"akhir{i:03d}" for i in range(70)]
     baris_pj = [" ".join(kata_pj[i:i + 10]) for i in range(0, len(kata_pj), 10)]
-    st = DecodedStreamObject()
-    st.set_data("".join(f"BT /F1 10 Tf 1 0 0 1 40 {780 - 15 * idx} Tm ({b}) Tj ET\n"
-                        for idx, b in enumerate(baris_pj)).encode("latin1"))
-    p_pj[NameObject("/Contents")] = w_pj._add_object(st)
-    with open(AKAR / "contoh" / "panjang.pdf", "wb") as fh:
-        w_pj.write(fh)
+    with pymupdf.open() as d_pj:
+        p_pj = d_pj.new_page(width=595, height=842)
+        for idx, b in enumerate(baris_pj):
+            p_pj.insert_text((40, 62 + 15 * idx), b, fontname="helv", fontsize=10)
+        d_pj.save(str(AKAR / "contoh" / "panjang.pdf"))
     naskah.write_text(asli.replace(_BARIS[B_KUTIP - 1], 'قال الباحث: "KEYPHRASE_UNIQUE_IN_MIDDLE"[^دراسة طويلة، ص1. <<luar|panjang.pdf|1>>].'), encoding="utf-8")
     kode, keluar = jalan("bukti", "contoh", str(B_KUTIP))
     assert kode == 0 and "KEYPHRASE_UNIQUE_IN_MIDDLE" in keluar.splitlines()[-1], keluar

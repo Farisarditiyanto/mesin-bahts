@@ -8,7 +8,7 @@ import struct, subprocess, sys, tempfile, zipfile, zlib
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
-from pypdf import PdfReader
+import pymupdf
 
 from bantu import SAMPUL_UJI, salin_mesin, tanpa_word
 
@@ -50,11 +50,12 @@ def utama():
         # pengantar «…الآتي:» yang disusul gambar di halaman yang sama bukan pengantar yang terpisah dari isinya
         assert "berakhir «:»" not in r.stdout, r.stdout
         halaman = {}
-        for n, p in enumerate(PdfReader(folder / "uji.pdf").pages, 1):
-            isi = p.extract_text()
-            for tanda in ("AWALMARK", "GAMBARMARK", "AKHIRMARK", "PUSTAKAMARK", "LAMPIRANMARK"):
-                if tanda in isi:
-                    halaman.setdefault(tanda, n)
+        with pymupdf.open(folder / "uji.pdf") as d_pdf:
+            for n, p in enumerate(d_pdf, 1):
+                isi = p.get_text("text") or ""
+                for tanda in ("AWALMARK", "GAMBARMARK", "AKHIRMARK", "PUSTAKAMARK", "LAMPIRANMARK"):
+                    if tanda in isi:
+                        halaman.setdefault(tanda, n)
         assert len(halaman) == 5, halaman
         assert halaman["AKHIRMARK"] < halaman["PUSTAKAMARK"] < halaman["LAMPIRANMARK"], f"urutan halaman {halaman}"
         with zipfile.ZipFile(folder / "uji.docx") as z:

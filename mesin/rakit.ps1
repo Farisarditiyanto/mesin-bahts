@@ -193,19 +193,18 @@ try {
         [void]$doc.Paragraphs.Last.Range.Delete()
         Draft
     }
-    # logo جامعة الإمام berwarna = gambar word/media/image2.png sampul_jakarta.docx (bytes PNG), dipakai @logo: berwarna dan
+    # logo جامعة الإمام berwarna = mesin/logo_berwarna.png (bytes PNG), dipakai @logo: berwarna dan
     # @sampul: tengah (.github/uji_struktur.py menjaga gambarnya)
     Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
     $LOGO = 'word/media/image2.png'
     function LogoBerwarna {
-        $z = [IO.Compression.ZipFile]::OpenRead("$dir\sampul_jakarta.docx")
-        try { $s = $z.GetEntry($LOGO).Open(); $ms = New-Object IO.MemoryStream; $s.CopyTo($ms); $s.Dispose(); return , $ms.ToArray() } finally { $z.Dispose() }
+        return , [IO.File]::ReadAllBytes("$dir\logo_berwarna.png")
     }
     if ($RENCANA.sampul -eq 'qism') {
     # @sampul: qism = model قسم الشريعة (logo, judul dalam kurung, العام الجامعي): teks penanda diganti, bentuknya dari templat
     $SAMPUL = "$dir\sampul_qism.docx"
-    # @logo: berwarna = salinan sampul_qism.docx yang gambar logonya (word/media/image2.png) diganti logo berwarna
-    # sampul_jakarta.docx; kop, data, dan tata letak sampul qism tetap (.github/uji_struktur.py menjaga kedua gambarnya)
+    # @logo: berwarna = salinan sampul_qism.docx yang gambar logonya (word/media/image2.png) diganti mesin/logo_berwarna.png;
+    # kop, data, dan tata letak sampul qism tetap (.github/uji_struktur.py menjaga kedua gambarnya)
     if ($RENCANA.logo_berwarna) {
         $warna = LogoBerwarna
         $SAMPUL = Join-Path (Split-Path -Parent $tmp) 'sampul_logo_berwarna.docx'
@@ -351,9 +350,8 @@ try {
         Write-Output "PERINGATAN: sampul dari @templat jadi $nSampul halaman di kertas A4: baris akhirnya pindah ke halaman berikutnya. Pendekkan isi sampul di Word @templat (judul, nama kampus) atau kecilkan hurufnya sampai muat satu halaman, lalu rakit lagi."
     }
     } elseif ($RENCANA.sampul -eq 'mahad') {
-    $doc = $word.Documents.Open("$dir\sampul.doc", $false, $true)
+    $doc = $word.Documents.Open("$dir\sampul.docx", $false, $true)
     $doc.SaveAs2($tmp, 16)
-    $doc.Convert()
     Draft
     KosongkanKepalaKaki
     foreach ($s in $doc.Shapes) {

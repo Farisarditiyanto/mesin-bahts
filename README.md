@@ -94,7 +94,7 @@ Every command = `python mesin/bahts.py <perintah>`. Full list with arguments: `p
 - Every quotation in quotation marks must be readable on the volume/page of the cited book. Not there, or without an address = `GAGAL`.
 - The volume/page printed in the footnote is matched against the address of its evidence. The book name in the footnote must agree with its evidence, and the hadith grade in a takhrij must be readable on the evidence page. A quotation in the حاشية المحقق (editor's footnote), or one that the book introduces with «قال …» of someone else, becomes a perhatian.
 - Verses and numbers inside a quotation are matched on whole-word occurrences on the evidence page; a number from a neighbouring page does not count.
-- Verses are printed from the Hafs mushaf in Uthmani script (`mesin/quran_hafs_v22.json`) through `{Q:surah:ayat}`. A verse typed by hand inside ﴿…﴾ with a «سورة …» reference = `GAGAL`; without a reference = perhatian. A verse without ﴿…﴾ after «قال الله تعالى» that is referenced «سورة …» is also `GAGAL`.
+- Verses are printed from the Hafs mushaf in Uthmani script (`mesin/quran_hafs_v22.json.gz`) through `{Q:surah:ayat}`. A verse typed by hand inside ﴿…﴾ with a «سورة …» reference = `GAGAL`; without a reference = perhatian. A verse without ﴿…﴾ after «قال الله تعالى» that is referenced «سورة …» is also `GAGAL`.
 - `<<sid|juz|hal|#123>>` passes only if 123 is a hadith head at the start of a line on that page («123 - حدثنا», «36 - (123)», «(123) - حدثنا»); verse numbers and note numbers are rejected. This proves the number is there, not the wording.
 - A takhrij «رقم الحديث (123)، 4/56.» followed directly by evidence: the number must be a hadith head around that page, and the evidence wording must be in the hadith with that number. The result is a perhatian, not `GAGAL`.
 - Sources outside Shamela: `<<luar|berkas.pdf|hal>>` points to a local PDF in the bahts folder (its text is checked/shown in `bukti`, never silently passed).
@@ -120,7 +120,7 @@ Every command = `python mesin/bahts.py <perintah>`. Full list with arguments: `p
 |---|---|
 | `mesin/bahts.py` | the only command entry point |
 | `mesin/olah.py`, `naskah.py`, `cek_*.py`, and their helper modules | `cek` (offline citation, verse, hadith, and academic-standard verification) |
-| `mesin/quran_hafs_v22.json`, `nama_surah.json` | mushaf text and surah names |
+| `mesin/quran_hafs_v22.json.gz`, `nama_surah.json` | mushaf text and surah names |
 | `mesin/shamela.py` | book download (`ambil`), metadata (`kartu`, `kitab`), local page reader (`halaman`) |
 | `mesin/jaringan.py` | HTTP download transport with safe redirects and retries |
 | `mesin/pustaka.py` | `#R` bibliography draft generator from cited books (`pustaka`) |
@@ -128,7 +128,7 @@ Every command = `python mesin/bahts.py <perintah>`. Full list with arguments: `p
 | `mesin/rakit.py`, `produk.py` | Python side of `rakit` (lock, `.rakit-*` folders, result installation) and report lines |
 | `mesin/rakit.ps1`, `word.ps1`, `teks_pdf.py` | Word/PDF builder, the identity of its own Word process, and PDF text/layout verification |
 | `mesin/format.json` | 6 active page layout profiles (`@format`) |
-| `mesin/sampul_qism.docx`, `sampul.doc`, `sampul_jakarta.docx`, `kepala_kotak.docx` | cover, logo, and page header templates |
+| `mesin/sampul_qism.docx`, `sampul.docx`, `logo_berwarna.png`, `kepala_kotak.docx` | cover, logo, and page header templates |
 | `mesin/kepala.ps1` | page headers and footers (`klasik`, `-`, `kotak`, `bagian`), footnote separator |
 | `mesin/fihris.ps1` | indexes of verses and hadith (`@fihris_ayat`, `@fihris_hadits`) |
 | `mesin/sisipan.ps1` | ruled boxes `#T` and numbered lists `#-` |

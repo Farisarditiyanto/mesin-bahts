@@ -56,7 +56,7 @@ def utama():
                 cek("PNG utuh berbyte tambahan sesudah IEND", teks)
         # @minimal_halaman: bawaan 25 halaman seluruh PDF (perkiraan); contoh menulis 0 karena ±8 halaman
         assert "kurang dari" not in asli and "@minimal_halaman: 0\n" in dasar, asli
-        # @logo: berwarna = rakit.ps1 menukar word/media/image2.png sampul_qism.docx dengan milik sampul_jakarta.docx
+        # @logo: berwarna = rakit.ps1 menukar word/media/image2.png sampul_qism.docx dengan mesin/logo_berwarna.png
         cek("logo berwarna di sampul qism", "@logo: berwarna\n" + dasar)
         cek("logo tidak dikenal", "@logo: biru\n" + dasar, True, "@logo: «biru» tidak dikenal")
         cek("logo berwarna bukan di sampul qism (mahad)", "@logo: berwarna\n@sampul: mahad\n" + dasar, True,
@@ -89,11 +89,14 @@ def utama():
         cek("@pustaka_gaya: judul_tebal ditulis, #R bukan muallif", "@pustaka_gaya: judul_tebal\n" + lama, True,
             "@pustaka_gaya: judul_tebal membaca baris #R")
         cek("@pustaka_gaya: butir ditulis, #R bukan muallif", "@pustaka_gaya: butir\n" + lama)   # bentuk berbutir lama
-        logo = {n: zipfile.ZipFile(AKAR / "mesin" / f"sampul_{n}.docx").read("word/media/image2.png") for n in ("qism", "jakarta")}
-        assert logo["qism"] != logo["jakarta"], "logo sampul qism dan jakarta sama: @logo: berwarna tidak mengubah apa pun"
+        logo = {
+            "qism": zipfile.ZipFile(AKAR / "mesin" / "sampul_qism.docx").read("word/media/image2.png"),
+            "berwarna": (AKAR / "mesin" / "logo_berwarna.png").read_bytes(),
+        }
+        assert logo["qism"] != logo["berwarna"], "logo sampul qism dan logo_berwarna.png sama: @logo: berwarna tidak mengubah apa pun"
         for n, b in logo.items():  # logo tegak (tinggi > lebar); gambar kop sampul melebar: urutan gambar templat tidak bergeser
             lebar, tinggi = struct.unpack(">II", b[16:24])
-            assert b[1:4] == b"PNG" and tinggi > lebar, f"word/media/image2.png sampul_{n}.docx bukan logo tegak"
+            assert b[1:4] == b"PNG" and tinggi > lebar, f"logo {n} bukan logo PNG tegak"
         tanpa_batas = dasar.replace("@minimal_halaman: 0\n", "")
         cek("halaman kurang dari bawaan", tanpa_batas, pesan="halaman, kurang dari 25 (bawaan 25)")
         cek("batas halaman dari dosen, angka hindi", dasar.replace("@minimal_halaman: 0", "@minimal_halaman: ٩"),
