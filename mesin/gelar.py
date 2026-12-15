@@ -40,7 +40,7 @@ GELAR_NASAB = re.compile(r"(?:^\s*|[؛;:]\s*)(?:و?)" + _GELAR_NAMA +
                          r"(?=(?:ابن|أبو|أبي|أبا)\s|[^،؛:\n]{0,30}\sبن\s)")
 
 
-def nama_bergelar(teks, awal_nama=False, catatan_kaki=False):
+def nama_bergelar(teks: str, awal_nama: bool = False, catatan_kaki: bool = False) -> str | None:
     """Gelar pertama di awal sebuah nama di rujukan `teks` (tanpa harakat dan tanda **/__), atau None.
     `awal_nama` = rujukan ini diawali nama pengarang (#R @pustaka_gaya: muallif, «**pengarang** …»);
     `catatan_kaki` = sumber di dalamnya boleh ditulis pengarang dulu (GELAR_NASAB)."""
@@ -50,7 +50,7 @@ def nama_bergelar(teks, awal_nama=False, catatan_kaki=False):
     return min(g, key=lambda m: m.start("gelar"))["gelar"].strip() if g else None
 
 
-def buang_gelar(baris):
+def buang_gelar(baris: str) -> str:
     """Satu baris data cetak tanpa gelar di awal nama: «المحقق: الدكتور عبد الله …، الدكتور …» -> tanpa «الدكتور».
     Baris judul («الكتاب:») dan baris tanpa «kunci:» dibiarkan."""
     m = KUNCI_NAMA.match(baris)

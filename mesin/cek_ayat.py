@@ -54,7 +54,7 @@ def rujukan_ayat(isi):
     isi = norma.HARAKAT.sub("", isi)
     m = RUJUKAN_LAIN.match(isi)
     nama, angka = (m[1], isi[m.end():]) if m else (None, "")
-    if not m or norma.padat(nama) not in SURAH_PADAT:
+    if nama is None or norma.padat(nama) not in SURAH_PADAT:
         m = AYAT_DARI_SURAH.match(isi)
         nama, angka = (m[2], m[1]) if m else (None, "")
     if nama is None or norma.padat(nama) not in SURAH_PADAT or not re.search(r"[0-9٠-٩۰-۹]", angka):

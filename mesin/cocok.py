@@ -2,6 +2,8 @@
 """Pencocok kutipan per kata di teks `padat` satu rekaman kitab: letak kutipan, batas kata kitab, halaman cetaknya,
 dan matan atau حاشية. Dipakai `cek` dan `bukti` (kutipan harus utuh per kata)."""
 import functools, re
+from collections.abc import Container, Iterator
+from typing import Any
 
 from norma import BUKAN_ABJAD, PENANDA, TAGS, per_halaman, ruas_halaman, norm, padat
 
@@ -9,7 +11,7 @@ SAMBUNG = "وفبلك"  # huruf sambung di depan kata: kutipan boleh mulai sesud
 NAFI_SAMBUNG = {"ما", "لا", "لم", "لن", "ليس"}  # kutipan tidak boleh mulai dengan kata ini kalau di kitab ia didahului ب/ل
 
 
-def batas_kata(p, bagian):
+def batas_kata(p: dict[str, Any], bagian: str) -> tuple[set[int], set[int]]:
     """Letak awal dan akhir tiap kata di teks `padat` bagian itu. Dihitung hanya untuk rekaman yang memuat kutipan."""
     kunci = "_kata_" + bagian
     if kunci not in p:
@@ -32,11 +34,11 @@ _TITIK_DUA_AKHIR = re.compile(r":\W*$")
 
 
 @functools.lru_cache(maxsize=4096)
-def _kata_padat_token(t):
+def _kata_padat_token(t: str) -> tuple[str, ...]:
     return tuple(w for x in norm(t).split() if (w := x if x.isalpha() else BUKAN_ABJAD.sub("", x)))
 
 
-def kata_titik_dua(p, bagian="body"):
+def kata_titik_dua(p: dict[str, Any], bagian: str = "body") -> list[list[Any]]:
     """[(kata `padat`, diikuti «:»)] tiap kata bagian rekaman p («قال الشافعي (¬١):» -> الشافعي diikuti «:»).
     Urutannya sama dengan `batas_kata` kalau pemotongan katanya sama; pemakai membandingkan dulu."""
     out = []
@@ -50,7 +52,7 @@ def kata_titik_dua(p, bagian="body"):
     return out
 
 
-def kata_dalam(teks):
+def kata_dalam(teks: str) -> frozenset[int]:
     """Letak awal tiap kata kutipan (selain kata pertama) di teks `padat`-nya, dihitung seperti `batas_kata`."""
     out, n = set(), 0
     for w in norm(teks).split():
@@ -64,7 +66,7 @@ def kata_dalam(teks):
     return frozenset(out)
 
 
-def potongan_utuh(p, bagian, j, k, kata=()):
+def potongan_utuh(p: dict[str, Any], bagian: str, j: int, k: int, kata: Container[int] = ()) -> bool:
     """Potongan teks[j:k] mulai dan berakhir di batas kata kitab. Di depannya boleh ada huruf sambung (و ف ب ل ك, paling banyak dua).
     kata = letak awal kata di dalam kutipan (`kata_dalam`): batas kata yang bergeser dari batas kitab tidak dihitung."""
     awal, akhir = batas_kata(p, bagian)
@@ -86,7 +88,7 @@ def potongan_utuh(p, bagian, j, k, kata=()):
     return False
 
 
-def _sebatas(awal, j, k, kata):
+def _sebatas(awal: Container[int], j: int, k: int, kata: Container[int]) -> bool:
     """Batas kata kutipan dan kitab tidak bergeser di antara dua batas yang sama-sama ada: «بل أشك» ≠ «بلا شك».
     Kata yang disambung atau dipisah di satu pihak saja boleh («عبد الله»/«عبدالله», «و الإحياء»)."""
     naskah = kitab = False
@@ -101,7 +103,7 @@ def _sebatas(awal, j, k, kata):
     return True
 
 
-def semua_letak(p, q, bagian="body", utuh=False, kata=()):
+def semua_letak(p: dict[str, Any], q: str, bagian: str = "body", utuh: bool = False, kata: Container[int] = ()) -> Iterator[tuple[int, int]]:
     """Tiap letak (awal, akhir) q di teks `padat` bagian rekaman p, berurutan."""
     teks = ruas_halaman(p, bagian)[0]
     j = teks.find(q)
@@ -111,7 +113,7 @@ def semua_letak(p, q, bagian="body", utuh=False, kata=()):
         j = teks.find(q, j + 1)
 
 
-def letak_pertama(p, q, bagian="body", utuh=False, kata=()):
+def letak_pertama(p: dict[str, Any], q: str, bagian: str = "body", utuh: bool = False, kata: Container[int] = ()) -> tuple[int, int] | None:
     """Letak (awal, akhir) pertama q di teks `padat` bagian rekaman p; None kalau tidak ada."""
     return next(semua_letak(p, q, bagian, utuh, kata), None)
 
@@ -121,7 +123,7 @@ def letak_pertama(p, q, bagian="body", utuh=False, kata=()):
 PEMISAH_CATATAN = re.compile(r"_{5,}")
 
 
-def catatan_body(t):
+def catatan_body(t: str) -> list[tuple[int, int]]:
     """Ruas [(awal, akhir)] teks asli body t yang sebenarnya حاشية: dari garis pemisah sampai penanda halaman ⦗n⦘
     berikutnya atau akhir teks."""
     out = []
@@ -132,7 +134,7 @@ def catatan_body(t):
     return out
 
 
-def _catatan_padat(p):
+def _catatan_padat(p: dict[str, Any]) -> list[tuple[int, int]]:
     """`catatan_body` rekaman p dalam letak teks `padat` body-nya; dihitung sekali per rekaman."""
     if "_catatan_padat" not in p:
         t = p.get("body") or ""
@@ -140,14 +142,17 @@ def _catatan_padat(p):
     return p["_catatan_padat"]
 
 
-def halaman_letak(p, bagian, c):
+def halaman_letak(p: dict[str, Any], bagian: str, c: tuple[int, int]) -> tuple[int | None, int | None]:
     """Halaman cetak (awal, akhir) letak c = (awal, akhir) di teks `padat` bagian rekaman p; halamannya None kalau rekaman
     itu tidak bernomor halaman."""
     batas = ruas_halaman(p, bagian)[1]
     return (next(h for a, z, h, _ in batas if a <= c[0] < z), next(h for a, z, _, h in batas if a <= c[1] - 1 < z))
 
 
-def tempat(p, q, bagian="body", utuh=False, kata=(), dalam=None, catatan=None):
+def tempat(
+    p: dict[str, Any], q: str, bagian: str = "body", utuh: bool = False, kata: Container[int] = (),
+    dalam: tuple[int, int] | None = None, catatan: bool | None = None,
+) -> tuple[int | None, int | None] | None:
     """Halaman cetak (awal, akhir) tempat q (sudah `padat`) berada di rekaman p; None kalau tidak ada.
     bagian "footnotes" = حاشية, dihitung per penanda halaman seperti matan.
     utuh=True: q harus mulai dan berakhir di batas kata kitab (kutipan yang terpotong di tengah kata tidak dihitung).
@@ -169,7 +174,7 @@ def tempat(p, q, bagian="body", utuh=False, kata=(), dalam=None, catatan=None):
     return pertama
 
 
-def letak_asli(raw, q, ke=0):
+def letak_asli(raw: str, q: str, ke: int = 0) -> int:
     """Awal kata tempat q (sudah `padat`) yang ke-`ke` (mulai 0) mulai di teks asli raw. Dicari lewat panjang `padat` tiap
     awalan, karena norm() mengubah panjang teks (kalimat hormat dibuang, tanda baca jadi spasi)."""
     pr, j = padat(raw), -1

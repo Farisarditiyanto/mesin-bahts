@@ -6,3 +6,6 @@ extra-paths = ["mesin"]
 
 [src]
 include = ["mesin"]
+
+[rules]
+blanket-ignore-comment = "error"

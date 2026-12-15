@@ -2,20 +2,22 @@
 """Konstanta dan alat kecil yang dipakai lebih dari satu bagian `cek`: letak mesin, nama surat, pola angka, pola
 kutipan, pesan GAGAL bersama, dan TandaRusak (salah tulis naskah, bukan galat mesin)."""
 import functools, json, os, re, shutil, sys
+from collections.abc import Iterable, Mapping
 from pathlib import Path
+from typing import Any
 
 HERE = Path(__file__).parent
 SURAH = json.loads((HERE / "nama_surah.json").read_text(encoding="utf8"))
 
 
 @functools.cache
-def mushaf():
+def mushaf() -> dict[str, str]:
     """{«surat:ayat»: teks ayat} (riwayat Hafs), urut mushaf; dibaca saat pertama dipakai (±1 MB)."""
     return json.loads((HERE / "quran_hafs_v22.json").read_text(encoding="utf8"))
 
 
 @functools.cache
-def profil_format():
+def profil_format() -> dict[str, Any]:
     """Profil bentuk halaman dari format.json (dipilih @format di naskah); dibaca sekali saat pertama dipakai."""
     return json.loads((HERE / "format.json").read_text(encoding="utf8"))
 
@@ -44,7 +46,7 @@ DICABUT = {"@bentuk": MUQARRAR, "@rumuz": MUQARRAR, "@warna": MUQARRAR,
            "((…))": MUQARRAR + "; kutipan di bahts ditulis \"…\" atau «…»"}
 
 
-def akhir_catatan(teks, i):
+def akhir_catatan(teks: str, i: int) -> int:
     """Letak «]» penutup catatan kaki yang isinya mulai di teks[i] (sesudah «[^»). Isi bukti <<…>> dilewati
     (potongannya boleh memuat «]»), dan kurung siku biasa di dalamnya («[هكذا]», kata pembetul) berpasangan, jadi
     tidak menutup catatan kakinya."""
@@ -70,7 +72,7 @@ def akhir_catatan(teks, i):
     raise TandaRusak("catatan kaki [^ tidak ditutup dengan ]" + sebab())
 
 
-def tanpa_catatan(teks):
+def tanpa_catatan(teks: str) -> str:
     """Teks tanpa catatan kaki [^…], dibaca seperti `akhir_catatan`. Catatan kaki yang rusak (sudah GAGAL di
     pengurai) dibuang sampai akhir baris."""
     hasil, i = [], 0
@@ -94,7 +96,7 @@ TANPA_ANZHUR = re.compile(rf"(?P<pra>^\s*|[؛.]\s*|،\s*(?=و))و?(?:{MERUJUK_KA
 GANTI_ANZHUR = re.compile(rf"(?P<pra>^\s*|[؛.]\s*|،\s*(?=و))(?P<wa>و?)(?:{MERUJUK_KATA})(?=\s*:)")
 
 
-def daftar(meta, kunci):
+def daftar(meta: Mapping[str, Any], kunci: str) -> list[str]:
     """Butir @kunci yang nilainya daftar («ayat, hadits»: dipisah koma atau spasi)."""
     return [t for t in re.split(r"[,، ]+", meta.get(kunci, "")) if t]
 
@@ -102,12 +104,12 @@ def daftar(meta, kunci):
 ANZHUR = ("انظر", "ينظر", "راجع")  # nilai @anzhur: kata nukilan makna yang dicetak di catatan kaki
 
 
-def baca_anzhur(nilai):
+def baca_anzhur(nilai: str) -> str:
     """Nilai @anzhur seperti ditulis («ينظرُ:») -> bentuk yang dicocokkan dengan ANZHUR."""
     return re.sub(r"[ً-ْ\s:]", "", nilai)
 
 
-def anzhur_cetak(meta):
+def anzhur_cetak(meta: Mapping[str, Any]) -> str | None:
     """Kata MERUJUK_KATA yang dicetak di catatan kaki: "" = tidak dicetak (@tanpa: anzhur), kata ANZHUR (@anzhur), atau
     None = dicetak seperti ditulis naskah (tanpa keduanya, atau @anzhur yang tidak dikenal: GAGAL di `cek`)."""
     if "anzhur" in daftar(meta, "tanpa"):
@@ -143,24 +145,24 @@ HURUF_LATIN = "A-Za-zÀ-ɏḀ-ỿ"  # huruf Latin, juga transliterasi (ā ī ū 
 QAUL = re.compile(r"(?:^|\s)[وف]?(?:قال|قالت|يقول|تقول)(?:\s+[^\s:]+){0,4}\s*:?\s*$")  # pengantar nukilan «قال الشيخ:»
 
 
-def ekor(isi, *, rapat=False, lebar=45, apa="fn"):
+def ekor(isi: str, *, rapat: bool = False, lebar: int = 45, apa: str = "fn") -> str:
     """Ekor pesan `cek`: catatan kaki (apa="fn") atau tempat lain mana yang dimaksud, yaitu awal teksnya.
     Spasi di depan «||» (rapat = satu, selain itu dua) dan lebar potongannya berbeda-beda antarpesan dan sengaja
     dibiarkan begitu: kode «terima» di riset.txt pemakai = sidik kalimat pesan, jadi menyeragamkannya membasikan semuanya."""
     return f"{' ' if rapat else '  '}|| {apa}: {isi[:lebar]}"
 
 
-def judul_baris(baris, tanda):
+def judul_baris(baris: str, tanda: Iterable[str]) -> bool:
     """Baris naskah mentah itu judul bertanda salah satu `tanda` («#F الفصل…» untuk "F")."""
     return bool(re.match(rf"#[{''.join(tanda)}]\s", baris))
 
 
-def angka(x):
+def angka(x: str | int) -> int | str:
     """Juz atau halaman yang diketik pemakai: «05» dan «٥» = 5 (int() membaca angka Arab ٠-٩ juga); bukan angka = apa adanya."""
     return int(x) if str(x).isdecimal() else x
 
 
-def versi_beda():
+def versi_beda() -> dict[str, tuple[str, str]]:
     """{nama pustaka (huruf kecil): (versi yang dipatok, versi terpasang)} untuk tiap pustaka yang dipatok «==» di
     requirements.txt tetapi terpasang versi lain."""
     from importlib import metadata
@@ -181,14 +183,14 @@ def versi_beda():
     return beda
 
 
-def perintah(argumen):
+def perintah(argumen: str) -> str:
     """Perintah mesin yang bisa ditempel apa adanya: jalur lengkap kalau dijalankan dari folder lain, Python yang sedang dipakai.
     Semua pesan yang menyuruh menjalankan perintah memakai ini (bahts, shamela, olah)."""
     return f"{_awal_perintah()} {argumen}".rstrip()
 
 
 @functools.cache
-def _awal_perintah():
+def _awal_perintah() -> str:
     """Python dan jalur bahts.py `perintah`: tetap selama satu proses (mesin tidak pindah folder), padahal mencarinya
     menyisir seluruh PATH (`shutil.which`) dan satu `cek` mencetak puluhan perintah."""
     py = "python"

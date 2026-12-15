@@ -2,8 +2,9 @@
 """Olah <bahts>/naskah.txt -> bahan JSON terpisah menurut jalur bahts/pekerjaan (untuk perakit Word)
 + verifikasi setiap rujukan ke kitab Shamela lokal. Dipanggil lewat bahts.py."""
 import dataclasses, difflib, hashlib, io, json, math, os, re, unicodedata
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
+from typing import Any, TypedDict
 
 import norma
 import produk
@@ -84,11 +85,11 @@ LATIN = re.compile(rf"{TAUTAN.pattern}|[{_PETIK_BUKA}]*(?:(?<![0-9])[0-9]+(?=[{_
                    rf"(?:[{_TENGAH}]*(?:[{_L}0-9%]|\([{_L}0-9{_TENGAH}]*\)|\[[{_L}0-9{_TENGAH}]*\]))*[{_PETIK_TUTUP}]*")
 
 
-def galat_mesin(e):
+def galat_mesin(e: BaseException) -> str:
     return f"GALAT MESIN ({type(e).__name__}: {e}) — bukan salah naskah; laporkan barisnya ke pengurus mesin bahts"
 
 
-def hindi(s):
+def hindi(s: str) -> str:
     """Angka 0-9 -> ٠-٩, kecuali angka yang huruf atau tanda baca Arab terdekat sebelumnya (atau sesudahnya, kalau tidak
     ada) huruf Latin: judul berbahasa Latin tetap 0-9; «مجلة X، 2020» tetap ٢٠٢٠. Angka di dalam tautan/DOI (TAUTAN) selalu
     0-9, juga DOI tanpa huruf di depannya («انظر: 10.1016/…»). Satu lintasan linear."""
@@ -114,7 +115,7 @@ GABUNG_PARUH = re.compile(r"\s*\.\.\.~\s*")  # «...~» di #V: dua paruh bait be
 BUKTI_SID = re.compile(r"<<(\d+)\|")
 
 
-def kitab_dirujuk(folder):
+def kitab_dirujuk(folder: str | os.PathLike[str]) -> list[str]:
     """Nomor kitab Shamela dari satu pembacaan naskah, urut kemunculan pertama.
     Dipakai `ambil <folder>` untuk mengunduh kitab yang dirujuk."""
     teks = (Path(folder) / "naskah.txt").read_text(encoding="utf-8-sig")
@@ -124,12 +125,12 @@ def kitab_dirujuk(folder):
 AWAL_BAGIAN = re.compile(rf"^(?:\*\*)?(?:#[{''.join(TINGKAT_JUDUL)}](?![^\s])|القول|الرأي|المذهب)")
 
 
-def kata(runs):
+def kata(runs: Iterable[Mapping[str, Any]]) -> int:
     """Jumlah kata Arab di runs naskah (untuk perkiraan jumlah halaman)."""
     return sum(len(re.findall(r"[؀-ۿ]+", r.get("t") or "")) for r in runs)
 
 
-def sumber_tertimpa(folder, berkas, sumber, laporan=produk.LAPORAN):
+def sumber_tertimpa(folder: Path, berkas: str, sumber: Iterable[str], laporan: str = produk.LAPORAN) -> list[str]:
     """Nama bahan pemakai yang bertabrakan dengan nama hasil akhir, juga sesudah `potong` mengganti @berkas."""
     tujuan = {(folder / nama).resolve().as_posix().casefold()
               for nama in (produk.docx(berkas), produk.pdf(berkas), produk.khulasah(berkas), laporan)}
@@ -137,7 +138,7 @@ def sumber_tertimpa(folder, berkas, sumber, laporan=produk.LAPORAN):
             if (folder / nama.strip()).resolve().as_posix().casefold() in tujuan]
 
 
-def potong(d, fasl):
+def potong(d: "BahanRakit", fasl: str) -> str:
     """`rakit <folder> --fasl n` (atau a-b): bahan rakit `d` (hasil utama, seluruh naskah sudah dicek) dipangkas jadi
     #F ke-n saja, untuk dosen yang meminta bahts dikumpulkan bertahap per فصل. Bentuknya mengikuti potongan yang dulu
     diterima dosen (tiap potongan dulu naskah sendiri): sampul hanya di potongan yang memuat #F pertama (bersama yang
@@ -188,19 +189,35 @@ def potong(d, fasl):
     return label
 
 
+class BahanRakit(TypedDict):
+    """Struktur JSON bahan rakit yang ditulis `tulis_bahan` dan dibaca `rakit.ps1`."""
+    meta: dict[str, Any]
+    format: dict[str, Any]
+    blok: list[dict[str, Any]]
+    catatan: list[dict[str, Any]]
+    ayat: list[dict[str, Any]]
+    hadits: list[dict[str, Any]]
+    pustaka: list[str]
+    quran: bool
+    tautan: str
+    latin: str
+    sumber: dict[str, Any]
+    cetak: dict[str, Any]
+
+
 @dataclasses.dataclass
 class HasilCek:
     """Hasil `periksa` atas satu naskah. Tidak ada yang ditulis ke berkas: bahan ditulis `tulis_bahan`, laporan dicetak
     `cetak` atau ditulis `rakit`."""
     ctx: Pemeriksaan  # putusan (galat, perhatian, diterima, tertolak) dan isi naskah yang terurai
-    bahan: dict  # bahan rakit (_bahan)
-    laporan: list  # baris laporan `cek`
+    bahan: BahanRakit  # bahan rakit (_bahan)
+    laporan: list[str]  # baris laporan `cek`
     sidik_naskah: str  # SHA-256 naskah.txt
     sidik_cetak: str  # SHA-256 bagian bahan yang tercetak (sidik_cetak)
-    tanpa_bukti: list  # awal teks tiap catatan kaki tanpa bukti (_tanpa_bukti)
+    tanpa_bukti: list[str]  # awal teks tiap catatan kaki tanpa bukti (_tanpa_bukti)
 
 
-def urai_struktur(folder):
+def urai_struktur(folder: str | os.PathLike[str]) -> Pemeriksaan:
     """Urai struktur naskah (meta, blok, penunjuk, pustaka_baris, ayat_idx, ayat_matan) tanpa menjalankan pemeriksaan
     Shamela/PDF/naql/riset: dipakai `bukti` dan `pustaka` agar selesai dalam milidetik."""
     folder = Path(folder)
@@ -212,7 +229,7 @@ def urai_struktur(folder):
     return ctx
 
 
-def periksa(folder):
+def periksa(folder: str | os.PathLike[str]) -> HasilCek:
     """Urai dan periksa naskah di `folder`. Kembalikan HasilCek.
     Tahapannya urut; urutan itu juga urutan galat dan perhatian di laporan."""
     folder = Path(folder)
@@ -244,7 +261,7 @@ def periksa(folder):
                     tanpa_bukti)
 
 
-def _baca_naskah(folder):
+def _baca_naskah(folder: Path) -> tuple[bytes, list[tuple[int, str]]]:
     """Isi naskah.txt (bytes) dan baris-barisnya yang tidak kosong: [(nomor baris, teks)]."""
     try:
         naskah = (folder / "naskah.txt").read_bytes()
@@ -1536,16 +1553,19 @@ def _sampul_susun(meta, sub, judul):
     return {"logo": True, "baris": baris}
 
 
-def _bahan(ctx, blok, profil, quran, sumber):
+def _bahan(
+    ctx: Pemeriksaan, blok: list[dict[str, Any]], profil: dict[str, Any], quran: Any, sumber: dict[str, Any]
+) -> BahanRakit:
     """Bahan rakit; blok = blok seperti dicetak."""
-    d = {"meta": ctx.meta, "format": profil, "blok": blok, "catatan": ctx.catatan,
-         "ayat": ctx.ayat_idx, "hadits": ctx.hadits_idx, "pustaka": ctx.pustaka,
-         "quran": bool(quran), "tautan": TAUTAN.pattern, "latin": LATIN.pattern, "sumber": sumber}
+    d: BahanRakit = {"meta": ctx.meta, "format": profil, "blok": blok, "catatan": ctx.catatan,
+                     "ayat": ctx.ayat_idx, "hadits": ctx.hadits_idx, "pustaka": ctx.pustaka,
+                     "quran": bool(quran), "tautan": TAUTAN.pattern, "latin": LATIN.pattern, "sumber": sumber,
+                     "cetak": {}}
     d["cetak"] = rencana_cetak(d)
     return d
 
 
-def sidik_cetak(d):
+def sidik_cetak(d: BahanRakit) -> str:
     """SHA-256 bahan rakit tanpa yang tidak mengubah PDF (kunci yang hanya dibaca `cek`, nomor baris
     naskah tiap blok) dan tanpa rencana cetak (turunan isi yang lain): naskah yang hanya berubah di situ tetap punya
     hasil rakit TERKINI (tahap.hasil), jadi tidak perlu dirakit ulang. Nomor baris (`n`) hanya untuk pesan `cek`;
@@ -1557,14 +1577,14 @@ def sidik_cetak(d):
     return hashlib.sha256(json.dumps(isi, ensure_ascii=False, sort_keys=True).encode("utf8")).hexdigest()
 
 
-def alamat_bahan(folder):
+def alamat_bahan(folder: str | os.PathLike[str]) -> Path:
     """Alamat bahan yang ditulis `cek`: satu per jalur bahts lengkap, termasuk dua folder bernama akhir sama."""
     kunci = os.path.normcase(str(Path(folder).resolve()))
     sidik = hashlib.sha256(kunci.encode("utf8")).hexdigest()
     return Path(__file__).parent / "_tmp" / (sidik + ".json")
 
 
-def tulis_bahan(d, keluar):
+def tulis_bahan(d: BahanRakit, keluar: str | os.PathLike[str]) -> None:
     """Bahan rakit JSON."""
     with sementara(keluar) as part:
         part.write_text(json.dumps(d, ensure_ascii=False), encoding="utf8")
@@ -1578,7 +1598,7 @@ def _tanpa_bukti(ctx):
             and not t.startswith(BUKAN_RUJUKAN) and (c["luar"] or not rujukan_halaman(t))]
 
 
-def kepala_tanpa_bukti(n):
+def kepala_tanpa_bukti(n: int) -> str:
     return f"catatan kaki tanpa bukti (selain rujukan ayat dan rujukan kitab di atas): {n}"
 
 
@@ -1612,7 +1632,7 @@ def _laporan(ctx, n_matan, n_fn, fn_tanpa, sidik_naskah, sidik_isi):
     return lap
 
 
-def cetak(hasil):
+def cetak(hasil: HasilCek) -> None:
     """Laporan `cek` ke layar: baris laporan dan perkiraan halaman."""
     print("\n".join(hasil.laporan))
     n = perkiraan_halaman(hasil.bahan)

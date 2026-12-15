@@ -1,8 +1,14 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Transport unduhan kitab dan font: pengalihan aman, percobaan ulang, dan unduhan utuh."""
-import concurrent.futures, functools, time, urllib.error, urllib.parse
+import concurrent.futures, functools, io, os, time, urllib.error, urllib.parse
+from collections.abc import Callable, Iterable, Mapping
+from contextlib import AbstractContextManager
+from pathlib import Path
+from typing import Any, TypeVar
 
 from berkas import sementara
+
+_K = TypeVar("_K")
 
 UA = {"User-Agent": "curl/8"}
 COBA = 3  # tiap kitab dicoba sebanyak ini kalau unduhannya putus
@@ -47,7 +53,7 @@ def _urllib():
     return urllib.request, AlihAman
 
 
-def buka(url, data=None, kepala=UA, waktu=60):
+def buka(url: str, data: bytes | None = None, kepala: Mapping[str, str] = UA, waktu: float = 60) -> Any:
     """Satu pintu permintaan ke layanan luar (temukan, hadits, dirasat, font). Galat sementara (koneksi putus/direset,
     SSL terputus, waktu habis, HTTP 500/502/503) dicoba lagi sampai COBA kali dengan jeda 1, 2, 4 detik.
     Penolakan lain (4xx, 429 jatah habis, 504) langsung dilempar: artinya beda per layanan, pemanggil yang menjelaskan.
@@ -68,12 +74,12 @@ def buka(url, data=None, kepala=UA, waktu=60):
         time.sleep(2 ** i)
 
 
-def tulis_biner(jalur):
+def tulis_biner(jalur: str | os.PathLike[str]) -> io.BufferedWriter:
     """Penulis unduhan yang disimpan apa adanya (tanpa kompresi), untuk `unduh`."""
     return open(jalur, "wb")
 
 
-def unduh(url, tujuan, tulis):
+def unduh(url: str, tujuan: Path, tulis: Callable[[Path], AbstractContextManager[Any]]) -> None:
     """Unduh ke nama sementara unik, lalu ganti tujuan kalau utuh; dua unduhan tidak berbagi penulisan.
     tulis(jalur) = penulis berkasnya (`tulis_biner`, atau yang mengompres)."""
     with sementara(tujuan) as part:
@@ -86,7 +92,7 @@ def unduh(url, tujuan, tulis):
             raise ConnectionError(f"unduhan terpotong: {n} dari {janji} byte ({tujuan.name})")
 
 
-def _unduh_satu(s, ambil):
+def _unduh_satu(s: _K, ambil: Callable[[_K], object]) -> str | None:
     for coba in range(1, COBA + 1):
         try:
             ambil(s)
@@ -102,7 +108,7 @@ def _unduh_satu(s, ambil):
     return str(s)
 
 
-def unduh_kitab(nomor, ambil, pekerja=4):
+def unduh_kitab(nomor: Iterable[_K], ambil: Callable[[_K], object], pekerja: int = 4) -> list[str]:
     """Unduh tiap nomor (paralel bila > 1); ulangi kegagalan jaringan, bukan nomor salah atau penolakan HTTP tetap."""
     # Deduplikasi (jaga urutan): nomor ganda tidak boleh menulis ke folder kitab yang sama secara paralel.
     unik = list({str(s): s for s in nomor}.values())
