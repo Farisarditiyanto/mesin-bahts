@@ -3,14 +3,14 @@
 hasil, lalu pemasangan hasil dengan cadangan."""
 from __future__ import annotations
 
-import hashlib, os, re, shutil, subprocess, sys, tempfile, time, zipfile
+import hashlib, json, os, re, shutil, subprocess, sys, tempfile, time, zipfile
 from collections.abc import Generator, Iterable, Sequence
 from contextlib import contextmanager
 from enum import Enum
 from pathlib import Path
 from typing import BinaryIO, NamedTuple
 
-import dasar, huruf, olah, produk, teks_pdf
+import dasar, huruf, olah, ooxml, produk, teks_pdf
 from berkas import sementara
 from dasar import perintah
 
@@ -451,11 +451,15 @@ def _pasca_word_dan_terbit(
 def _rakit_di(f: Path, jalur: str, kerja: Path, fasl: str | None) -> None:
     cek, d, lap, laporan, berkas, belum = _siapkan_bahan_rakit(f, jalur, fasl)
     build, galat_ps, salinan_khulasah = kerja / "bahan.json", kerja / GALAT, kerja / f"{berkas}.khulasah.pdf"
+    draft, meta_pp = kerja / "draft.docx", kerja / "postpass.json"
     docx, pdf = kerja / produk.docx(berkas), kerja / produk.pdf(berkas)
     olah.tulis_bahan(d, build)
+    meta = ooxml.rakit_docx(d, draft)
+    meta_pp.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf8")
     (kerja / laporan).write_text("\n".join(lap) + "\n", encoding="utf8")
     r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(MESIN / "rakit.ps1"),
-                        "-Build", str(build), "-Hasil", str(kerja), "-Laporan", str(kerja / laporan),
+                        "-Build", str(build), "-Draft", str(draft), "-Meta", str(meta_pp),
+                        "-Hasil", str(kerja), "-Laporan", str(kerja / laporan),
                         "-PdfKhulasah", str(salinan_khulasah), "-Kunci", str(PS_KUNCI), "-Galat", str(galat_ps)])
     if r.returncode:
         raise RuntimeError(_word_gagal(r.returncode, galat_ps))
