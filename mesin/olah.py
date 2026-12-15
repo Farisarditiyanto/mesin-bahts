@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Olah <bahts>/naskah.txt -> bahan JSON terpisah menurut jalur bahts/pekerjaan (untuk perakit Word)
 + verifikasi setiap rujukan ke kitab Shamela lokal. Dipanggil lewat bahts.py."""
-import dataclasses, difflib, hashlib, io, json, math, os, re, unicodedata
+import dataclasses, difflib, hashlib, io, json, math, os, re, time, unicodedata
 from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import Any, TypedDict
@@ -1584,10 +1584,46 @@ def alamat_bahan(folder: str | os.PathLike[str]) -> Path:
     return Path(__file__).parent / "_tmp" / (sidik + ".json")
 
 
+_TMP_SIMPAN = 10
+_TMP_UMUR = 24 * 3600
+
+
+def _pangkas_tmp(folder: Path, simpan: int = _TMP_SIMPAN, umur: float = _TMP_UMUR) -> None:
+    """Hapus berkas sementara usang (.json/.txt/save-*.docx >24 jam) di mesin/_tmp sambil menyimpan `simpan` .json
+    terbaru dan tidak pernah menyentuh berkas kunci `rakit.*`."""
+    try:
+        sekarang = time.time()
+        kandidat: list[tuple[float, Path]] = []
+        for p in folder.iterdir():
+            if not p.is_file() or p.name.startswith("rakit."):
+                continue
+            if p.suffix == ".json" or p.suffix == ".txt" or (p.name.startswith("save-") and p.suffix == ".docx"):
+                try:
+                    kandidat.append((p.stat().st_mtime, p))
+                except OSError:
+                    continue
+        kandidat.sort(reverse=True)
+        json_simpan = 0
+        for mtime, p in kandidat:
+            if p.suffix == ".json" and json_simpan < simpan:
+                json_simpan += 1
+                continue
+            if sekarang - mtime >= umur:
+                try:
+                    p.unlink()
+                except OSError:
+                    pass
+    except OSError:
+        pass
+
+
 def tulis_bahan(d: BahanRakit, keluar: str | os.PathLike[str]) -> None:
     """Bahan rakit JSON."""
-    with sementara(keluar) as part:
+    tujuan = Path(keluar)
+    with sementara(tujuan) as part:
         part.write_text(json.dumps(d, ensure_ascii=False), encoding="utf8")
+    if tujuan.parent == Path(__file__).parent / "_tmp":
+        _pangkas_tmp(tujuan.parent)
 
 
 def _tanpa_bukti(ctx):

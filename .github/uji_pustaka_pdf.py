@@ -264,15 +264,12 @@ def utama():
             assert sumber_pdf.pulihkan_arab("كتإ") == "كتإ"
 
         # 4. Pemeriksaan integritas struktur PDF (`cek` + `bukti`): bersih, sisa bait sesudah %%EOF, /Count tidak
-        #    konsisten, dan tabel xref rusak yang memicu peringatan perbaikan pypdf.
-        import io as _io
-        from pypdf import PdfWriter
+        #    konsisten, dan tabel xref rusak yang memicu peringatan perbaikan PyMuPDF.
+        import pymupdf
 
-        buf = _io.BytesIO()
-        w = PdfWriter()
-        w.add_blank_page(width=200, height=200)
-        w.write(buf)
-        pdf_bersih = buf.getvalue()
+        with pymupdf.open() as d_bersih:
+            d_bersih.new_page(width=200, height=200)
+            pdf_bersih = d_bersih.tobytes()
 
         def uji_pdf_struktur(nama_pdf, data_pdf):
             (f / nama_pdf).write_bytes(data_pdf)
@@ -300,18 +297,17 @@ def utama():
         assert "PERINGATAN struktur PDF" in o_buk and "jumlah halaman tidak konsisten" in o_buk, o_buk
 
         # /Count sebagai indirect object harus tetap terdeteksi bila tidak cocok
-        from pypdf.generic import NameObject, NumberObject
-        w_ind = PdfWriter()
-        w_ind.add_blank_page(width=200, height=200)
-        ref_count = w_ind._add_object(NumberObject(99))
-        w_ind._pages.get_object()[NameObject("/Count")] = ref_count
-        buf_ind = _io.BytesIO()
-        w_ind.write(buf_ind)
-        o_cek, o_buk = uji_pdf_struktur("count_indirect.pdf", buf_ind.getvalue())
+        with pymupdf.open() as d_ind:
+            d_ind.new_page(width=200, height=200)
+            ref_count = d_ind.get_new_xref()
+            d_ind.update_object(ref_count, "99")
+            pdf_ind = d_ind.tobytes().replace(b"/Count 1", f"/Count {ref_count} 0 R".encode(), 1)
+        assert f"/Count {ref_count} 0 R".encode() in pdf_ind
+        o_cek, o_buk = uji_pdf_struktur("count_indirect.pdf", pdf_ind)
         assert "struktur PDF" in o_cek and "jumlah halaman tidak konsisten" in o_cek, o_cek
         assert "PERINGATAN struktur PDF" in o_buk and "jumlah halaman tidak konsisten" in o_buk, o_buk
 
-        # Geser posisi xref agar pypdf memperbaikinya dengan peringatan tanpa gagal membaca halaman
+        # Geser posisi xref agar PyMuPDF memperbaikinya dengan peringatan tanpa gagal membaca halaman
         pdf_xref = pdf_bersih.replace(b"startxref\n", b"startxref\n999", 1)
         if pdf_xref == pdf_bersih:
             pdf_xref = pdf_bersih.replace(b"startxref\r\n", b"startxref\r\n999", 1)

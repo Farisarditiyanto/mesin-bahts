@@ -13,5 +13,5 @@ select = [
 ]
 
 [lint.per-file-ignores]
-# Tes putih-kotak boleh mengakses pembantu internal modul & pypdf.
+# Tes putih-kotak boleh mengakses pembantu internal modul.
 ".github/uji_*.py" = ["SLF001"]

@@ -4,64 +4,52 @@
 ditangkap: PDF tercetak 0123 tanpa @angka, sampul templat «بيع العربون» padahal @judul «حكم بيع العربون», sampul
 templat mencetak «المجموعة (......)», dan pengantar «أدلة القول الأول:» sendirian di dasar halaman. Teks PDF Word tidak
 tersalin persis, jadi yang diuji juga bahwa PDF yang benar tidak diperingatkan."""
-import json, sys, tempfile
+import json, re, sys, tempfile
 from pathlib import Path
 
 AKAR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(AKAR / "mesin"))
-import teks_pdf
-from pypdf import PdfWriter
-from pypdf.generic import ArrayObject, DecodedStreamObject, DictionaryObject, NameObject, NumberObject
+import pymupdf, teks_pdf
 sys.stdout.reconfigure(encoding="utf8")
 
 PDF = AKAR / "contoh" / "jebakan" / "sumber_word.pdf"
 FORMAT = json.loads((AKAR / "mesin" / "format.json").read_text(encoding="utf8"))["imam_ayat16"]
 META = {"judul": "مثال: توحيد الربوبية", "nim": "000000000", "angka": "hindi"}   # @… contoh/naskah.txt
 LATIN = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
+_PNG_1X1 = pymupdf.Pixmap(pymupdf.csGRAY, pymupdf.IRect(0, 0, 1, 1), False).tobytes("png")
 
 
 def tulis(tujuan, tambahan=None, latin=False, gambar=None, halaman_baru=False):
-    """Salinan PDF contoh. tambahan = teks Helvetica {halaman (mulai 1): [(x, y, ukuran, teks)]}; latin = semua angka
-    ٠-٩ tersalin 0-9, seperti PDF yang nomor halamannya tercetak 0123; gambar = {halaman: (x, y, lebar, tinggi)}
+    """Salinan PDF contoh. tambahan = teks Helvetica {halaman (mulai 1): [(x, y_bawah, ukuran, teks)]}; latin = semua angka
+    ٠-٩ tersalin 0-9, seperti PDF yang nomor halamannya tercetak 0123; gambar = {halaman: (x, y_bawah, lebar, tinggi)}
     satu gambar abu-abu 1×1 piksel yang direntang ke kotak itu (seperti #G); halaman_baru = satu halaman kosong
     seukuran isi di akhir (halaman 8) sebelum teks ditambahkan."""
     tambahan = tambahan or {}
     gambar = gambar or {}
-    w = PdfWriter(clone_from=str(PDF))
-    if halaman_baru:
-        baru = w.add_blank_page(width=w.pages[1].mediabox.width, height=w.pages[1].mediabox.height)
-        baru[NameObject("/Resources")] = DictionaryObject({NameObject("/Font"): DictionaryObject()})
-    for n in set(tambahan) | set(gambar):
-        isi = tambahan.get(n, [])
-        hal = w.pages[n - 1]
-        huruf = DictionaryObject({NameObject("/Type"): NameObject("/Font"), NameObject("/Subtype"): NameObject("/Type1"),
-                                  NameObject("/BaseFont"): NameObject("/Helvetica")})
-        hal["/Resources"]["/Font"][NameObject("/FUji")] = w._add_object(huruf)
-        s = DecodedStreamObject()
-        teks = "".join(f"BT /FUji {u} Tf 1 0 0 1 {x} {y} Tm ({t}) Tj ET\n" for x, y, u, t in isi)
-        if n in gambar:
-            im = DecodedStreamObject()
-            im.set_data(b"\x80")
-            im.update({NameObject("/Type"): NameObject("/XObject"), NameObject("/Subtype"): NameObject("/Image"),
-                       NameObject("/Width"): NumberObject(1), NameObject("/Height"): NumberObject(1),
-                       NameObject("/ColorSpace"): NameObject("/DeviceGray"), NameObject("/BitsPerComponent"): NumberObject(8)})
-            if "/XObject" not in hal["/Resources"]:
-                hal["/Resources"][NameObject("/XObject")] = DictionaryObject()
-            hal["/Resources"]["/XObject"].get_object()[NameObject("/ImUji")] = w._add_object(im)
-            x, y, lb, tg = gambar[n]
-            teks += f"q {lb} 0 0 {tg} {x} {y} cm /ImUji Do Q\n"
-        s.set_data(teks.encode("latin1"))
-        lama = hal.get_contents()   # halaman_baru: belum berisi
-        hal[NameObject("/Contents")] = ArrayObject(([w._add_object(lama)] if lama is not None else []) + [w._add_object(s)])
-    if latin:
-        for hal in w.pages:
-            for f in hal["/Resources"]["/Font"].values():
-                tu = f.get_object().get("/ToUnicode")
-                if tu is not None:
-                    peta = teks_pdf._peta(tu.get_object().get_data().decode("latin1"))
-                    tu.get_object().set_data(teks_pdf._cmap({g: s.translate(LATIN) for g, s in peta.items()}))
-    with open(tujuan, "wb") as h:
-        w.write(h)
+    with pymupdf.open(str(PDF)) as doc:
+        if halaman_baru:
+            doc.new_page(width=doc[1].rect.width, height=doc[1].rect.height)
+        for n in set(tambahan) | set(gambar):
+            hal = doc[n - 1]
+            tinggi = float(hal.rect.height)
+            for x, y, u, t in tambahan.get(n, []):
+                hal.insert_text((x, tinggi - y), t, fontname="helv", fontsize=u)
+            if n in gambar:
+                x, y, lb, tg = gambar[n]
+                hal.insert_image(pymupdf.Rect(x, tinggi - (y + tg), x + lb, tinggi - y), stream=_PNG_1X1)
+        if latin:
+            sudah = set()
+            for i in range(len(doc)):
+                for f in doc.get_page_fonts(i, full=True):
+                    tu_j, tu_v = doc.xref_get_key(f[0], "ToUnicode")
+                    if tu_j == "xref":
+                        m = re.match(r"(\d+)\s+\d+\s+R", tu_v)
+                        if m and int(m.group(1)) not in sudah:
+                            tx = int(m.group(1))
+                            sudah.add(tx)
+                            peta = teks_pdf._peta(doc.xref_stream(tx).decode("latin1"))
+                            doc.update_stream(tx, teks_pdf._cmap({g: s.translate(LATIN) for g, s in peta.items()}))
+        doc.save(str(tujuan), deflate=True)
     return tujuan
 
 
@@ -98,17 +86,15 @@ def utama():
         pdf = tulis(tmp / "gambar_atas.pdf", {3: [(300, 120, 18, "qawlan:")]}, gambar={3: (150, 300, 300, 250)})
         uji("gambar di atas pengantar «:» di dasar halaman: tetap diperingatkan", pdf, {}, ["PDF ke-3:"])
         # `rakit --fasl 2`: potongan tanpa sampul, halaman 1 = isi (bukan sampul yang dicari @judul-nya)
-        w = PdfWriter(clone_from=str(PDF))
-        w.remove_page(0)
-        with open(tmp / "tanpa_sampul.pdf", "wb") as h:
-            w.write(h)
+        with pymupdf.open(str(PDF)) as d:
+            d.delete_page(0)
+            d.save(str(tmp / "tanpa_sampul.pdf"))
         uji("potongan --fasl tanpa sampul: halaman 1 bukan sampul", tmp / "tanpa_sampul.pdf",
             {"judul": "مثال: توحيد الألوهية", "tanpa_sampul": True}, [])
         # sampul @templat yang tetap Letter di depan isi A4 (sebelum rakit.ps1 menyetel sampulnya A4)
-        w = PdfWriter(clone_from=str(PDF))
-        w.pages[0].mediabox.upper_right = (612, 792)
-        with open(tmp / "letter.pdf", "wb") as h:
-            w.write(h)
+        with pymupdf.open(str(PDF)) as d:
+            d[0].set_mediabox(pymupdf.Rect(0, 0, 612, 792))
+            d.save(str(tmp / "letter.pdf"))
         uji("sampul Letter di depan isi A4: ukuran kertas bercampur", tmp / "letter.pdf", {}, ["ukuran kertas"])
         # halaman sisa: halaman sesudah judul bagian belakang (المصادر, فهرس; contoh: hal 5-7) tanpa judul dan dengan
         # sedikit kata = lanjutan tabel/daftar yang meluap (فهرس الموضوعات 5 baris). Judul bagian dari rencana cetak contoh
@@ -130,45 +116,13 @@ def utama():
         uji("halaman pendek yang diawali judul bagian: bukan halaman sisa", judul, {}, [], cetak)
         uji("tanpa rencana cetak (judul bagian belakang tidak diketahui): tidak dinilai", sisa, {}, [])
         # halaman kosong (tanpa isi teks maupun gambar): diperingatkan
-        w = PdfWriter(clone_from=str(PDF))
-        w.add_blank_page(width=w.pages[1].mediabox.width, height=w.pages[1].mediabox.height)
-        with open(tmp / "kosong.pdf", "wb") as h:
-            w.write(h)
+        tulis(tmp / "kosong.pdf", halaman_baru=True)
         uji("halaman kosong tanpa isi", tmp / "kosong.pdf", {}, ["halaman kosong (tanpa isi) di halaman PDF ke-8"])
         # halaman berisi gambar #G saja (tanpa teks): tidak dianggap kosong
-        w = PdfWriter(clone_from=str(PDF))
-        w.add_blank_page(width=w.pages[1].mediabox.width, height=w.pages[1].mediabox.height)
-        with open(tmp / "kosong_base.pdf", "wb") as h:
-            w.write(h)
-        # tambah gambar di halaman 8 melalui tulis()
-        w2 = PdfWriter(clone_from=str(tmp / "kosong_base.pdf"))
-        hal8 = w2.pages[7]
-        im = DecodedStreamObject()
-        im.set_data(b"\x80")
-        im.update({NameObject("/Type"): NameObject("/XObject"), NameObject("/Subtype"): NameObject("/Image"),
-                   NameObject("/Width"): NumberObject(1), NameObject("/Height"): NumberObject(1),
-                   NameObject("/ColorSpace"): NameObject("/DeviceGray"), NameObject("/BitsPerComponent"): NumberObject(8)})
-        hal8[NameObject("/Resources")] = DictionaryObject({NameObject("/XObject"): DictionaryObject({NameObject("/Im8"): w2._add_object(im)})})
-        s8 = DecodedStreamObject()
-        s8.set_data(b"q 200 0 0 200 150 300 cm /Im8 Do Q\n")
-        hal8[NameObject("/Contents")] = w2._add_object(s8)
-        with open(tmp / "gambar_saja.pdf", "wb") as h:
-            w2.write(h)
+        tulis(tmp / "gambar_saja.pdf", gambar={8: (150, 300, 200, 200)}, halaman_baru=True)
         uji("halaman hanya gambar #G tidak dianggap kosong", tmp / "gambar_saja.pdf", {}, [])
         # halaman kosong yang punya logo di kepala halaman (y > tinggi - TEPI) tetap terdeteksi kosong
-        w3 = PdfWriter(clone_from=str(tmp / "kosong_base.pdf"))
-        hal8_hdr = w3.pages[7]
-        im_hdr = DecodedStreamObject()
-        im_hdr.set_data(b"\x80")
-        im_hdr.update({NameObject("/Type"): NameObject("/XObject"), NameObject("/Subtype"): NameObject("/Image"),
-                       NameObject("/Width"): NumberObject(1), NameObject("/Height"): NumberObject(1),
-                       NameObject("/ColorSpace"): NameObject("/DeviceGray"), NameObject("/BitsPerComponent"): NumberObject(8)})
-        hal8_hdr[NameObject("/Resources")] = DictionaryObject({NameObject("/XObject"): DictionaryObject({NameObject("/ImH"): w3._add_object(im_hdr)})})
-        s8_hdr = DecodedStreamObject()
-        s8_hdr.set_data(b"q 60 0 0 30 500 790 cm /ImH Do Q\n")
-        hal8_hdr[NameObject("/Contents")] = w3._add_object(s8_hdr)
-        with open(tmp / "kosong_logo_kepala.pdf", "wb") as h:
-            w3.write(h)
+        tulis(tmp / "kosong_logo_kepala.pdf", gambar={8: (500, 790, 60, 30)}, halaman_baru=True)
         uji("halaman kosong dengan logo kepala tetap terdeteksi kosong", tmp / "kosong_logo_kepala.pdf", {},
             ["halaman kosong (tanpa isi) di halaman PDF ke-8"])
         # teks/rumus meluap mendekati tepi kiri/kanan kertas (< 18 pt dari tepi)
@@ -176,16 +130,8 @@ def utama():
         uji("teks meluap ke tepi kiri kertas", pdf_kiri, {}, ["meluap ke tepi kertas di halaman PDF ke-3"])
         pdf_kanan = tulis(tmp / "luap_kanan.pdf", {4: [(480, 400, 14, "very_long_formula_overflow_right")]})
         uji("teks/rumus meluap ke tepi kanan kertas", pdf_kanan, {}, ["meluap ke tepi kertas di halaman PDF ke-4"])
-        # jalur cadangan tanpa pymupdf tetap aman (tanpa alarm palsu) dan menangkap asal teks di tepi kertas
         pdf_asal_kanan = tulis(tmp / "luap_asal_kanan.pdf", {4: [(582, 400, 14, "X")]})
-        asli_meluap = teks_pdf._halaman_meluap
-        teks_pdf._halaman_meluap = lambda *a: None
-        try:
-            uji("tanpa pymupdf: PDF contoh bersih tanpa peringatan", PDF, {}, [])
-            uji("tanpa pymupdf: teks di tepi kiri tetap tertangkap", pdf_kiri, {}, ["meluap ke tepi kertas di halaman PDF ke-3"])
-            uji("tanpa pymupdf: teks di tepi kanan tetap tertangkap", pdf_asal_kanan, {}, ["meluap ke tepi kertas di halaman PDF ke-4"])
-        finally:
-            teks_pdf._halaman_meluap = asli_meluap
+        uji("teks pendek di tepi kanan kertas", pdf_asal_kanan, {}, ["meluap ke tepi kertas di halaman PDF ke-4"])
     if gagal:
         sys.exit(f"{len(gagal)} uji PDF gagal: " + "; ".join(gagal))
     print(f"uji pdf: {len(diuji)} skenario sesuai")

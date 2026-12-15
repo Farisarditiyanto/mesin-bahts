@@ -94,9 +94,10 @@ def word(args, **kwargs):
         z.writestr("docProps/core.xml", "<cp:coreProperties><dc:creator>Nama Orang</dc:creator>"
                    "<dc:title>Judul</dc:title><cp:lastModifiedBy>Nama Orang</cp:lastModifiedBy></cp:coreProperties>")
     if mode == "export-fail": return types.SimpleNamespace(returncode=1)
-    from pypdf import PdfWriter
-    w = PdfWriter(); w.add_blank_page(width=100, height=100)
-    with open(out / f"{hasil}.pdf", "wb") as h: w.write(h)
+    import pymupdf
+    with pymupdf.open() as d_pdf:
+        d_pdf.new_page(width=100, height=100)
+        d_pdf.save(str(out / f"{hasil}.pdf"))
     with open(args[args.index("-Laporan") + 1], "a", encoding="utf8") as h:
         h.write("HALAMAN=99\n" if mode == "pages-fail" else "HALAMAN=1\n")
     if mode == "changed":
@@ -370,9 +371,10 @@ def utama():
             f.mkdir()
             tpl, pdf = f / "hasil.docx", f / "hasil.pdf"
             tpl.write_bytes(b"TEMPLAT-PEMAKAI")
-            from pypdf import PdfWriter
-            w = PdfWriter(); w.add_blank_page(width=100, height=100)
-            with pdf.open("wb") as h: w.write(h)
+            import pymupdf
+            with pymupdf.open() as d_pdf:
+                d_pdf.new_page(width=100, height=100)
+                d_pdf.save(str(pdf))
             awal = {p: p.read_bytes() for p in (tpl, pdf)}
             for tambahan in ("@templat: hasil.docx\n",
                              "@templat: HASIL.docx\n",
@@ -587,9 +589,10 @@ def utama():
             teks = asli
             # Nama hasil berubah sesudah cek seluruh naskah: PDF sumber potongan tetap harus dilindungi.
             pdf = folder / "hasil - الفصل الثاني.pdf"
-            from pypdf import PdfWriter
-            w = PdfWriter(); w.add_blank_page(width=100, height=100)
-            with pdf.open("wb") as h: w.write(h)
+            import pymupdf
+            with pymupdf.open() as d_pdf:
+                d_pdf.new_page(width=100, height=100)
+                d_pdf.save(str(pdf))
             sebelum = pdf.read_bytes()
             teks = teks.replace("#F الفصل الثاني: ب\n", "#F الفصل الثاني: ب\nمعنى من المصدر[^انظر: دراسة، ص1. "
                                 "<<luar|hasil - الفصل الثاني.pdf|1>>].\n")

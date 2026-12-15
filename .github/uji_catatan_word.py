@@ -7,7 +7,7 @@ import re, sys, tempfile, zipfile
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
-from pypdf import PdfReader
+import pymupdf
 
 from bantu import SAMPUL_UJI, bahts, salin_mesin, tanpa_word
 
@@ -42,11 +42,13 @@ def utama():
             catatan = ["".join(n.itertext()) for n in tree.findall("w:footnote", NS)
                        if int(n.attrib.get("{" + NS["w"] + "}id", "0")) > 0]
             assert len(catatan) == len(harus) and all(h in c for h, c in zip(harus, catatan)), catatan
-            pdf = "\n".join(p.extract_text() or "" for p in PdfReader(f / f"{nama}.pdf").pages)
+            with pymupdf.open(f / f"{nama}.pdf") as d_pdf:
+                pdf = "\n".join(p.get_text("text") or "" for p in d_pdf)
             assert all(h in pdf for h in harus), pdf
             khulasah = f / f"{nama} - الخلاصات.pdf"
             assert khulasah.is_file(), f"PDF khulasah tidak dibuat untuk {' '.join(args) or 'utuh'}: {r.stdout}"
-            pdf_k = "\n".join(p.extract_text() or "" for p in PdfReader(khulasah).pages)
+            with pymupdf.open(khulasah) as d_k:
+                pdf_k = "\n".join(p.get_text("text") or "" for p in d_k)
             assert "KHULASAHFASL2" in pdf_k, pdf_k
             print(f"lolos catatan Word {' '.join(args) or 'utuh'}: {len(catatan)} isi catatan DOCX/PDF + khulasah benar", flush=True)
         format_catatan(akar)
@@ -167,7 +169,8 @@ def format_catatan(akar):
     luar_refs = [ukuran(p, rn) for p in doc_xml.findall("./w:body/w:p", NS)
                  for rn in p.findall(".//w:r", NS) if rn.find("w:footnoteReference", NS) is not None]
     assert luar_refs == ["36"], f"ukuran rujukan catatan matan bukan 18 pt (36): {luar_refs}"
-    hal2 = PdfReader(f / "hasil.pdf").pages[2].extract_text() or ""  # halaman 1 = sampul, 2 = sebelum #H
+    with pymupdf.open(f / "hasil.pdf") as d_pdf:
+        hal2 = d_pdf[2].get_text("text") or ""  # halaman 1 = sampul, 2 = sebelum #H
     assert "حاشية" in hal2 and "الثانية" in hal2 and ("(١)" in hal2 or "(1)" in hal2), hal2
     print("lolos format catatan Word: **tebal** dan ukuran rujukan #J (16 pt) tetap sesudah NomorCatatan", flush=True)
 

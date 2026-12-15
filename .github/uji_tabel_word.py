@@ -118,7 +118,7 @@ def utama():
         # Bahts biasa (bersampul qism + @logo: berwarna + @rujukan_ayat: matan):
         # 1) catatan kaki di dalam sel #J tidak mematikan Word (pane catatan di Draft view);
         # 2) @rujukan_ayat: matan di sel #J mencetak [الفاتحة: ٣] di sel, bukan catatan kaki;
-        # 3) @logo: berwarna mengganti logo sampul dengan logo berwarna sampul_jakarta.docx;
+        # 3) @logo: berwarna mengganti logo sampul dengan mesin/logo_berwarna.png;
         # 5) @qism mengganti «قسم الشريعة» (sel tabel kop) dan @isyraf: bawah memindah blok pembimbing ke bawah blok mahasiswa.
         f2 = akar / "uji2"
         f2.mkdir()
@@ -140,12 +140,12 @@ def utama():
         r2 = subprocess.run([sys.executable, str(akar / "mesin" / "bahts.py"), "rakit", "uji2"], cwd=akar,
                             capture_output=True, encoding="utf8", timeout=1800)
         assert r2.returncode == 0 and (f2 / "b2.pdf").is_file(), r2.stdout + r2.stderr
-        with zipfile.ZipFile(f2 / "b2.docx") as z, zipfile.ZipFile(akar / "mesin" / "sampul_jakarta.docx") as zj:
+        with zipfile.ZipFile(f2 / "b2.docx") as z:
             xml2 = ET.fromstring(z.read("word/document.xml"))
             fn2 = ET.fromstring(z.read("word/footnotes.xml"))
             logo_hasil = z.read("word/media/image2.png")
-            logo_warna = zj.read("word/media/image2.png")
-        assert logo_hasil == logo_warna, "@logo: berwarna tidak memasang logo berwarna sampul_jakarta.docx"
+        logo_warna = (akar / "mesin" / "logo_berwarna.png").read_bytes()
+        assert logo_hasil == logo_warna, "@logo: berwarna tidak memasang mesin/logo_berwarna.png"
         isi_fn = ["".join(n.itertext()) for n in fn2.findall("w:footnote", NS)
                   if int(n.attrib.get(f"{{{NS['w']}}}id", "0")) > 0]
         assert len(isi_fn) == 1 and "حاشية جدول" in isi_fn[0], f"catatan kaki di tabel: {isi_fn}"

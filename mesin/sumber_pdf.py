@@ -10,7 +10,7 @@ bukti: teks PDF tidak bisa dipercaya seperti teks Shamela.
   dibalik; akibatnya kutipan yang urutan katanya dibalik bisa ikut cocok.
 - Angka tidak dicocokkan (`padat` membuangnya). Halaman hasil scan (gambar tanpa teks) tidak bisa dibaca mesin.
 """
-import functools, logging, os, re, unicodedata
+import functools, os, re, unicodedata
 from collections import Counter
 from pathlib import Path
 
@@ -36,36 +36,39 @@ MIN_ARAB = 50  # huruf Arab di satu halaman; kurang dari ini = halaman gambar (s
 MIN_TEKS = 20  # huruf bukan spasi (Arab maupun Latin) untuk menganggap halaman PDF punya lapisan teks terbaca
 AKHIR_EOF = 4096  # bita terakhir berkas PDF yang diperiksa untuk penanda %%EOF dan data susulan
 MAKS_POHON_PDF = 64  # batas kedalaman pohon /Pages untuk mencegah rekursi tak berujung pada PDF cacat
-logging.getLogger("pypdf").setLevel(logging.ERROR)  # keluhan pypdf soal PDF cacat tidak ikut tercetak di laporan `cek`
+_REF_PDF = re.compile(r"(\d+)\s+\d+\s+R")
 
 
-def _hitung_daun_halaman(node, dilihat, dalam=0):
-    """(jumlah halaman daun /Type=/Page, ada_siklus) pada pohon /Pages PDF."""
-    if dalam > MAKS_POHON_PDF:
+def _baca_count_pdf(doc, pages_xref):
+    """Nilai integer /Count pada simpul /Pages (langsung maupun indirect object), atau None."""
+    jenis, nilai = doc.xref_get_key(pages_xref, "Count")
+    if jenis == "int":
+        return int(nilai)
+    if jenis == "xref":
+        m = _REF_PDF.match(nilai)
+        if m:
+            raw = doc.xref_object(int(m.group(1))).strip()
+            if raw.isdigit():
+                return int(raw)
+    return None
+
+
+def _hitung_daun_halaman(doc, xref, dilihat, dalam=0):
+    """(jumlah halaman daun /Type=/Page, ada_siklus) pada pohon /Pages PDF lewat xref PyMuPDF."""
+    if dalam > MAKS_POHON_PDF or xref in dilihat:
         return 0, True
-    if getattr(node, "idnum", None) is not None:
-        kunci = (node.idnum, node.generation)
-    elif getattr(node, "indirect_reference", None) is not None:
-        ref = node.indirect_reference
-        kunci = (ref.idnum, ref.generation)
-    else:
-        kunci = None
-    if kunci is not None:
-        if kunci in dilihat:
-            return 0, True
-        dilihat.add(kunci)
-    obj = node.get_object() if hasattr(node, "get_object") else node
-    if not isinstance(obj, dict):
-        return 0, False
-    if obj.get("/Type") == "/Page":
+    dilihat.add(xref)
+    if doc.xref_get_key(xref, "Type") == ("name", "/Page"):
         return 1, False
-    kids = obj.get("/Kids")
-    if not kids:
+    jenis, nilai = doc.xref_get_key(xref, "Kids")
+    if jenis == "xref":
+        m = _REF_PDF.match(nilai)
+        nilai = doc.xref_object(int(m.group(1))) if m else ""
+    elif jenis != "array":
         return 0, False
-    kids_obj = kids.get_object() if hasattr(kids, "get_object") else kids
     total = 0
-    for anak in kids_obj:
-        n, siklus = _hitung_daun_halaman(anak, dilihat, dalam + 1)
+    for anak in (int(x) for x in _REF_PDF.findall(nilai)):
+        n, siklus = _hitung_daun_halaman(doc, anak, dilihat, dalam + 1)
         total += n
         if siklus:
             return total, True
@@ -74,7 +77,7 @@ def _hitung_daun_halaman(node, dilihat, dalam=0):
 
 @functools.lru_cache(maxsize=64)
 def _masalah_struktur_cache(berkas, mtime_ns, ukuran):
-    from pypdf import PdfReader
+    import pymupdf
 
     masalah = []
     with open(berkas, "rb") as fh:
@@ -87,43 +90,36 @@ def _masalah_struktur_cache(berkas, mtime_ns, ukuran):
         masalah.append("ada data susulan sesudah %%EOF terakhir")
 
     peringatan = []
-
-    class _Tangkap(logging.Handler):
-        def emit(self, record):
-            pesan = record.getMessage().strip()
-            if pesan and pesan not in peringatan:
-                peringatan.append(pesan)
-
-    lg = logging.getLogger("pypdf")
-    lama_level, lama_prop = lg.level, lg.propagate
-    h = _Tangkap(logging.WARNING)
-    lg.setLevel(logging.WARNING)
-    lg.propagate = False
-    lg.addHandler(h)
+    pymupdf.TOOLS.mupdf_warnings(reset=True)
+    doc = None
     try:
-        reader = PdfReader(berkas)
-        if not reader.is_encrypted:
-            n_reader = len(reader.pages)
-            root = reader.trailer.get("/Root")
-            root = root.get_object() if hasattr(root, "get_object") else root
-            pages = root.get("/Pages") if isinstance(root, dict) else None
-            pages_obj = pages.get_object() if hasattr(pages, "get_object") else pages
-            if isinstance(pages_obj, dict):
-                raw_count = pages_obj.get("/Count")
-                raw_count = raw_count.get_object() if hasattr(raw_count, "get_object") else raw_count
-                n_count = int(raw_count) if isinstance(raw_count, int) and not isinstance(raw_count, bool) else None
-                n_kids, siklus = _hitung_daun_halaman(pages, set())
+        doc = pymupdf.open(berkas)
+        w_text = pymupdf.TOOLS.mupdf_warnings(reset=True) or ""
+        peringatan = list(dict.fromkeys(b.strip() for b in w_text.splitlines() if b.strip()))
+        if doc.is_repaired and not peringatan:
+            peringatan.append("dokumen PDF diperbaiki saat dibaca")
+        if not doc.needs_pass:
+            try:
+                n_reader = len(doc)
+            except RuntimeError:
+                n_reader = None
+            cat = doc.pdf_catalog()
+            pk_jenis, pk_val = doc.xref_get_key(cat, "Pages") if cat else ("null", "null")
+            m_pages = _REF_PDF.match(pk_val) if pk_jenis == "xref" else None
+            if m_pages:
+                px = int(m_pages.group(1))
+                n_count = _baca_count_pdf(doc, px)
+                n_kids, siklus = _hitung_daun_halaman(doc, px, set())
                 if siklus:
                     masalah.append("pohon halaman /Pages melingkar")
-                elif n_kids != n_reader or (n_count is not None and (n_count != n_reader or n_count != n_kids)):
+                elif n_reader is None or n_kids != n_reader or (n_count is not None and (n_count != n_reader or n_count != n_kids)):
                     masalah.append(f"jumlah halaman tidak konsisten (/Count={n_count}, /Kids={n_kids}, terbaca={n_reader})")
-    except Exception as e:  # noqa: BLE001 — galat baca struktur pypdf dilaporkan sebagai peringatan preflight
+    except Exception as e:  # noqa: BLE001 — galat baca struktur PyMuPDF dilaporkan sebagai peringatan preflight
         if not peringatan:
             masalah.append(f"gagal membaca struktur PDF ({type(e).__name__}: {e})")
     finally:
-        lg.removeHandler(h)
-        lg.setLevel(lama_level)
-        lg.propagate = lama_prop
+        if doc is not None:
+            doc.close()
 
     if peringatan:
         ringkas = "; ".join(peringatan[:2])
@@ -134,8 +130,8 @@ def _masalah_struktur_cache(berkas, mtime_ns, ukuran):
 
 
 def masalah_struktur(berkas):
-    """Tuple pesan cacat struktur PDF (tanpa %%EOF/data susulan, peringatan xref pypdf, atau selisih hitungan
-    halaman /Count vs /Kids vs reader.pages); kosong bila struktur PDF bersih."""
+    """Tuple pesan cacat struktur PDF (tanpa %%EOF/data susulan, peringatan xref PyMuPDF, atau selisih hitungan
+    halaman /Count vs /Kids vs jumlah terbaca); kosong bila struktur PDF bersih."""
     p = Path(berkas)
     st = p.stat()
     return _masalah_struktur_cache(str(p), st.st_mtime_ns, st.st_size)
@@ -254,43 +250,13 @@ def _olah_teks(raw):
 
 
 class _DokPDF:
-    """Isi PDF yang diolah malas per halaman dan di-cache di memori. Memakai PyMuPDF bila tersedia (±100x lebih cepat
-    dari pypdf untuk ekstraksi teks halaman), dan otomatis jatuh ke pypdf bila PyMuPDF belum terpasang atau menolak
-    struktur PDF cacat."""
+    """Isi PDF yang diolah malas per halaman dan di-cache di memori memakai satu mesin PyMuPDF."""
 
     def __init__(self, berkas, mtime_ns, ukuran):
         self._berkas = berkas
-        self._pypdf_pages = None
-        self._mupdf = None
+        self._mupdf = _buka_pymupdf(berkas, mtime_ns, ukuran)
+        self._n = len(self._mupdf)
         self._cache = {}
-        self._cache_pypdf = {}
-        try:
-            doc = _buka_pymupdf(berkas, mtime_ns, ukuran)
-            if doc.needs_pass:
-                raise ValueError("PDF bersandi")
-            n = len(doc)
-        except ImportError:
-            doc = None
-        except ValueError:
-            raise
-        except RuntimeError:
-            # Struktur PDF cacat (mis. /Count tidak konsisten): jatuh ke pypdf agar `masalah_struktur` tetap melapor
-            doc = None
-        if doc is not None:
-            self._mupdf = doc
-            self._n = n
-        else:
-            from pypdf import PdfReader
-            self._pypdf_pages = PdfReader(berkas).pages
-            self._n = len(self._pypdf_pages)
-
-    @property
-    def pages(self):
-        """Halaman pypdf (dibuka malas hanya saat cadangan tata letak, halaman gagal cocok, atau tanpa PyMuPDF)."""
-        if self._pypdf_pages is None:
-            from pypdf import PdfReader
-            self._pypdf_pages = PdfReader(self._berkas).pages
-        return self._pypdf_pages
 
     def __len__(self):
         return self._n
@@ -302,18 +268,8 @@ class _DokPDF:
             raise IndexError(idx)
         hasil = self._cache.get(idx)
         if hasil is None:
-            raw = self._mupdf[idx].get_text("text") if self._mupdf is not None else self.pages[idx].extract_text()
-            hasil = _olah_teks(raw)
+            hasil = _olah_teks(self._mupdf[idx].get_text("text"))
             self._cache[idx] = hasil
-        return hasil
-
-    def halaman_pypdf(self, idx):
-        """Cadangan ekstraksi pypdf untuk satu halaman (dipakai hanya saat PyMuPDF tidak menemukan kutipan di halaman
-        yang dirujuk, sehingga daya temu = gabungan PyMuPDF + pypdf tanpa membebani pemindaian seluruh berkas)."""
-        hasil = self._cache_pypdf.get(idx)
-        if hasil is None:
-            hasil = _olah_teks(self.pages[idx].extract_text())
-            self._cache_pypdf[idx] = hasil
         return hasil
 
     def __iter__(self):
@@ -341,14 +297,7 @@ def ada_di_rentang(isi, bagian, a, z):
     """True bila ada halaman di rentang a..z (mulai 1, inklusif) yang memuat semua `bagian` kutipan."""
     cari_ = [_sidik(b) for b in bagian]
     lo, hi = max(1, a), min(z, len(isi))
-    for n in range(lo, hi + 1):
-        if _cocok_halaman(isi[n - 1][0], cari_):
-            return True
-    if getattr(isi, "_mupdf", None) is not None:
-        for n in range(lo, hi + 1):
-            if _cocok_halaman(isi.halaman_pypdf(n - 1)[0], cari_):
-                return True
-    return False
+    return any(_cocok_halaman(isi[n - 1][0], cari_) for n in range(lo, hi + 1))
 
 
 def cari(isi, bagian):
@@ -359,34 +308,44 @@ def cari(isi, bagian):
 
 def tanpa_teks(isi, n):
     """Halaman berkas n berupa gambar (scan): teksnya tidak bisa dicocokkan mesin."""
-    if isi[n - 1][1] >= MIN_ARAB:
-        return False
-    if getattr(isi, "_mupdf", None) is not None:
-        return isi.halaman_pypdf(n - 1)[1] < MIN_ARAB
-    return True
+    return isi[n - 1][1] < MIN_ARAB
 
 
 @functools.lru_cache(maxsize=16)
 def _buka_pymupdf(berkas, mtime_ns, ukuran):
-    """Buka PDF dari memori agar cache tidak menahan handle berkas di Windows."""
+    """Buka PDF dari memori agar cache tidak menahan handle berkas di Windows. Bila /Count /Pages tidak konsisten,
+    perbaiki di memori agar halaman tetap terbaca sementara `masalah_struktur` melaporkan cacatnya."""
     import pymupdf
-    return pymupdf.open(stream=Path(berkas).read_bytes(), filetype="pdf")
+    doc = pymupdf.open(stream=Path(berkas).read_bytes(), filetype="pdf")
+    if doc.needs_pass:
+        doc.close()
+        raise ValueError("PDF bersandi")
+    try:
+        len(doc)
+    except RuntimeError:
+        cat = doc.pdf_catalog()
+        pk_jenis, pk_val = doc.xref_get_key(cat, "Pages") if cat else ("null", "null")
+        m_pages = _REF_PDF.match(pk_val) if pk_jenis == "xref" else None
+        if not m_pages:
+            doc.close()
+            raise
+        px = int(m_pages.group(1))
+        n_kids, siklus = _hitung_daun_halaman(doc, px, set())
+        if siklus or n_kids <= 0:
+            doc.close()
+            raise
+        doc.xref_set_key(px, "Count", str(n_kids))
+        len(doc)
+    return doc
 
 
 @functools.lru_cache(maxsize=256)
-def _teks_halaman(berkas, mtime_ns, ukuran, n, pakai_pymupdf):
-    """Teks bersih satu halaman PDF (mulai 1), termasuk cadangan mode layout bila ada harakat lepas."""
-    if pakai_pymupdf:
-        teks = pulihkan_arab(_buka_pymupdf(berkas, mtime_ns, ukuran)[n - 1].get_text("text") or "")
-    else:
-        teks = pulihkan_arab(_baca(berkas, mtime_ns, ukuran).pages[n - 1].extract_text() or "")
+def _teks_halaman(berkas, mtime_ns, ukuran, n):
+    """Teks bersih satu halaman PDF (mulai 1), termasuk cadangan urutan baca bila ada harakat lepas."""
+    hal = _buka_pymupdf(berkas, mtime_ns, ukuran)[n - 1]
+    teks = pulihkan_arab(hal.get_text("text") or "")
     if HARAKAT_LEPAS.search(teks):
-        from pypdf.errors import PyPdfError
-        try:
-            pages = _baca(berkas, mtime_ns, ukuran).pages
-            teks = _coba_tata_letak(pages[n - 1], teks)
-        except (OSError, PyPdfError, IndexError, TypeError, ValueError):
-            pass  # pertahankan teks yang berhasil dibaca bila ekstraksi cadangan gagal
+        teks = _coba_tata_letak(hal, teks)
     return teks
 
 
@@ -395,20 +354,23 @@ def _teks_rentang(berkas, a, z):
     jalur = Path(berkas)
     st = jalur.stat()
     kunci = (str(jalur), st.st_mtime_ns, st.st_size)
-    try:
-        total = len(_buka_pymupdf(*kunci))
-        pakai_pymupdf = True
-    except (ImportError, RuntimeError):
-        total = len(_baca(*kunci))
-        pakai_pymupdf = False
+    total = len(_buka_pymupdf(*kunci))
     if z > total:
         raise IndexError(f"PDF hanya {total} halaman")
-    return total, [(n, _teks_halaman(*kunci, n, pakai_pymupdf)) for n in range(a, z + 1)]
+    return total, [(n, _teks_halaman(*kunci, n)) for n in range(a, z + 1)]
 
 
 def _coba_tata_letak(halaman, teks):
-    """Mode layout mempertahankan urutan glyph sebelum pembaca menerapkan BiDi."""
-    tata_letak = pulihkan_arab(halaman.extract_text(extraction_mode="layout", layout_mode_strip_rotated=False) or "")
+    """Pulihkan baris yang rusak karena BiDi per-titik-kode MuPDF (harakat lepas di depan huruf, angka/kurung
+    ikut terbalik): balik balik baris itu per titik kode ke urutan stream asli lalu pulihkan lewat `pulihkan_arab`."""
+    keluar = []
+    for b in teks.splitlines():
+        if HARAKAT_LEPAS.search(b):
+            pulih = pulihkan_arab(b[::-1])
+            keluar.append(pulih if not HARAKAT_LEPAS.search(pulih) else b)
+        else:
+            keluar.append(b)
+    tata_letak = "\n".join(keluar)
     def angka_dan_aksara_lain(teks_):
         return Counter(c for c in teks_ if c.isalnum() and (c.isdecimal() or not ARAB.fullmatch(c)))
 

@@ -125,7 +125,7 @@ def cek_pdf(folder, berkas, hal, kutipan, galat, perhatian, isi):
         di_rentang = sumber_pdf.ada_di_rentang(teks, bagian, a, z)
         ketemu = None if di_rentang else sumber_pdf.cari(teks, bagian)
         scan = not di_rentang and not ketemu and all(sumber_pdf.tanpa_teks(teks, n) for n in range(a, z + 1))
-    except Exception as e:  # noqa: BLE001 — pypdf: PDF rusak, bersandi, atau bentuk yang tidak dikenalnya
+    except Exception as e:  # noqa: BLE001 — pymupdf: PDF rusak, bersandi, atau bentuk yang tidak dikenalnya
         perhatian.append(f"PDF «{berkas}» tidak bisa dibaca mesin ({type(e).__name__}): cocokkan sendiri lafaz dan "
                          f"halamannya{ekor(isi)}")
         return

@@ -6,7 +6,8 @@ Rincian rilis lama yang diringkas ada di [rilis GitHub](https://github.com/Faris
 
 ## Belum dirilis
 
-- Percepatan inti mesin pasca-debloat: verifikasi PDF `<<luar|berkas.pdf|hal>>` kini memakai PyMuPDF dengan cadangan `pypdf` di halaman rujukan (daya temu gabungan + ±13–16× lebih cepat di bahts ber-PDF besar), `bukti` dan `pustaka` memakai pengurai struktur ringan (±250–560× lebih cepat), `kitab` membaca katalog lokal (±6–53× lebih cepat), `ambil` banyak kitab berjalan paralel, dan pembacaan `.gz` (`_Lompat`), pencocok hadits/naql/rujukan, serta perakitan Word (`rakit.ps1`: nonaktifkan ejaan/tata bahasa/paginasi latar belakang, regex terkompilasi, `UndoClear` berkala) dipercepat.
+- Debloat PDF, berkas sementara, dan aset bawaan: seluruh pembacaan dan perbaikan PDF kini memakai PyMuPDF (`pypdf` dihapus), `mesin/_tmp/` dan tembolok `padat-*.bin` lama dibersihkan otomatis, serta aset `sampul.doc` dikonversi ke `sampul.docx`, `sampul_jakarta.docx` diganti `logo_berwarna.png`, `sampul_qism.docx` dikompresi, dan `quran_hafs_v22.json` dikompresi ke `.json.gz`.
+- Percepatan inti mesin pasca-debloat: verifikasi PDF `<<luar|berkas.pdf|hal>>` kini memakai PyMuPDF di halaman rujukan (±13–16× lebih cepat di bahts ber-PDF besar), `bukti` dan `pustaka` memakai pengurai struktur ringan (±250–560× lebih cepat), `kitab` membaca katalog lokal (±6–53× lebih cepat), `ambil` banyak kitab berjalan paralel, dan pembacaan `.gz` (`_Lompat`), pencocok hadits/naql/rujukan, serta perakitan Word (`rakit.ps1`: nonaktifkan ejaan/tata bahasa/paginasi latar belakang, regex terkompilasi, `UndoClear` berkala) dipercepat.
 - Peningkatan diagnostik agent & kebersihan kode: `_menyimpang` kini juga menunjuk kata pertama yang berbeda di `حاشية`, `pratinjau` memperingatkan di `stderr` bila PDF lebih lama daripada `naskah.txt`, daftar folder bahts pada galat nama folder dibatasi agar ringkas, dan sisa kode/pesan usang pasca-debloat dibersihkan.
 
 ## 15.0.0 — 2026-12-07

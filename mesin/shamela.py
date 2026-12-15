@@ -101,6 +101,20 @@ def siapkan():
         print("katalog kitab: mengunduh …", flush=True)
         jaringan.unduh(f"{RAW}/{KATALOG}", f, jaringan.tulis_biner)
     print(f"katalog kitab: {len(isi_katalog())} judul")
+    _bersihkan_padat_lama()
+
+
+def _bersihkan_padat_lama():
+    """Hapus berkas cache padat-<versi-lama>.bin di folder kitab agar tidak menumpuk saat versi norma berubah."""
+    aktif = f"padat-{norma.VERSI}.bin"
+    if not ROOT.is_dir():
+        return
+    for p in ROOT.glob("*/padat-*.bin"):
+        if p.name != aktif and not p.name.endswith(".part"):
+            try:
+                p.unlink()
+            except OSError:
+                pass
 
 
 def _baca_katalog_parquet(f):

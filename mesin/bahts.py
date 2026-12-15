@@ -36,7 +36,7 @@ SAMPUL_SAYA = AKAR / "sampul_saya.txt"  # data sampul pemakai (@kunci: nilai); m
 DATA_DIRI = ("nama", "nim", "jenis", "fasl", "thalibah", "sampul")  # milik satu orang (sampul = kampusnya): tidak disalin dari SAMPUL_SAYA ke bahts/<orang>/…
 NAMA_FOLDER = r"[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+){0,2}"  # nama folder bahts yang diterima `baru`: «ikhlas» atau «bahts/<orang>/<topik>»
 BUKAN_BAHTS = {"mesin", "kitab"}
-PUSTAKA = ("pyarrow", "pypdf", "fontTools", "rapidfuzz")  # nama modul; nama pemasangannya di requirements.txt
+PUSTAKA = ("pyarrow", "pymupdf", "fontTools", "rapidfuzz")  # nama modul; nama pemasangannya di requirements.txt
 
 
 def siapkan():
@@ -97,8 +97,6 @@ def periksa():
     else:
         pip = f'"{sys.executable}" {pip}'
     baris(all(importlib.util.find_spec(m) for m in PUSTAKA), f"pustaka Python ({', '.join(PUSTAKA)})", pip)
-    baris(bool(importlib.util.find_spec("pymupdf")), "pustaka Python pymupdf (untuk grid visual `pratinjau`)",
-          pip, untuk_cek=False, untuk_rakit=False)
     beda = versi_beda()
     baris(not beda, "versi pustaka Python sesuai patokan requirements.txt" + "".join(
           f"\n       {n}: terpasang {ada}, butuh {patok}" for n, (patok, ada) in beda.items()), pip,

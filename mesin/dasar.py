@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Konstanta dan alat kecil yang dipakai lebih dari satu bagian `cek`: letak mesin, nama surat, pola angka, pola
 kutipan, pesan GAGAL bersama, dan TandaRusak (salah tulis naskah, bukan galat mesin)."""
-import functools, json, os, re, shutil, sys
+import functools, gzip, json, os, re, shutil, sys
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
@@ -12,8 +12,9 @@ SURAH = json.loads((HERE / "nama_surah.json").read_text(encoding="utf8"))
 
 @functools.cache
 def mushaf() -> dict[str, str]:
-    """{«surat:ayat»: teks ayat} (riwayat Hafs), urut mushaf; dibaca saat pertama dipakai (±1 MB)."""
-    return json.loads((HERE / "quran_hafs_v22.json").read_text(encoding="utf8"))
+    """{«surat:ayat»: teks ayat} (riwayat Hafs), urut mushaf; dibaca saat pertama dipakai."""
+    with gzip.open(HERE / "quran_hafs_v22.json.gz", "rt", encoding="utf8") as f:
+        return json.load(f)
 
 
 @functools.cache

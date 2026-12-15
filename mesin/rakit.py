@@ -360,13 +360,11 @@ def _khulasah_pdf(salinan, tujuan, rentang):
         teks_pdf.betulkan(salinan)
     except Exception as e:  # noqa: BLE001 — pembenahan ToUnicode opsional: PDF khulasah tetap terbit dengan peringatan
         print(f"PERINGATAN: PDF khulasah jadi, tetapi teks Arabnya belum dibetulkan: {type(e).__name__}: {e}")
-    from pypdf import PdfReader, PdfWriter
-    r, w = PdfReader(salinan), PdfWriter()
-    for h in sorted(halaman):
-        if 1 <= h <= len(r.pages):
-            w.add_page(r.pages[h - 1])
-    with open(tujuan, "wb") as fh:
-        w.write(fh)
+    import pymupdf
+    with pymupdf.open(salinan) as doc:
+        pilih = [h - 1 for h in sorted(halaman) if 1 <= h <= len(doc)]
+        doc.select(pilih)
+        doc.save(tujuan, deflate=True)
     salinan.unlink()
     print(f"KHULASAH: {len(paragraf)} paragraf distabilo di {len(halaman)} halaman -> {tujuan.name}")
     return True
@@ -421,8 +419,9 @@ def _rakit_di(f, jalur, kerja, fasl):
         if z.testzip() or not {"[Content_Types].xml", "word/document.xml"} <= set(z.namelist()):
             raise RuntimeError("Word menghasilkan DOCX yang tidak utuh; hasil lama belum diganti.")
     kosongkan_penulis(docx)
-    from pypdf import PdfReader
-    halaman = len(PdfReader(pdf).pages)
+    import pymupdf
+    with pymupdf.open(pdf) as doc_pdf:
+        halaman = len(doc_pdf)
     baris = (kerja / laporan).read_text(encoding="utf8").splitlines()  # sekarang berikut baris yang ditambahkan rakit.ps1
     if str(halaman) not in produk.nilai(baris, produk.HALAMAN) or not halaman:
         raise RuntimeError("PDF dan laporan halaman tidak cocok; hasil lama belum diganti.")
