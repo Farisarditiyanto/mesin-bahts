@@ -64,7 +64,7 @@ def titik(x, nama):
 
 
 def utama():
-    sys.stdout.reconfigure(encoding="utf8")
+    if hasattr(sys.stdout, 'reconfigure'): sys.stdout.reconfigure(encoding="utf8")
     if alasan := tanpa_word():
         print("lewati uji bentuk فهرس Word: " + alasan)
         return
@@ -106,6 +106,21 @@ def utama():
         print("lolos bentuk lama: @fihris_ayat/@maudhuat: tabel dan @fihris_hadits: huruf (حرف الهمزة …, "
               "الراوي dalam kurung)")
 
+
+
+def _jalankan_word():
+    import pytest
+    from bantu import tanpa_word
+    if alasan := tanpa_word():
+        pytest.skip(alasan)
+    utama()
+
+
+try:
+    import pytest as _pytest
+    test_uji_fihris_word = _pytest.mark.word(_jalankan_word)
+except ImportError:
+    pass
 
 if __name__ == "__main__":
     utama()

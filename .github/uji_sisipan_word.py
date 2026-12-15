@@ -74,7 +74,7 @@ def sisi(tegak, x, y0, y1, kanan):
 
 
 def utama():
-    sys.stdout.reconfigure(encoding="utf8")
+    if hasattr(sys.stdout, 'reconfigure'): sys.stdout.reconfigure(encoding="utf8")
     if alasan := tanpa_word():
         print("lewati uji sisipan Word: " + alasan)
         return
@@ -139,6 +139,21 @@ def utama():
               f"kotak panjang di halaman {panjang[:2]}, jarak label butir {sorted(set(sela.values()))} pt, "
               f"jorok lanjutan المصادر {[round(j) for j in jorok]} pt", flush=True)
 
+
+
+def _jalankan_word():
+    import pytest
+    from bantu import tanpa_word
+    if alasan := tanpa_word():
+        pytest.skip(alasan)
+    utama()
+
+
+try:
+    import pytest as _pytest
+    test_uji_sisipan_word = _pytest.mark.word(_jalankan_word)
+except ImportError:
+    pass
 
 if __name__ == "__main__":
     utama()

@@ -1,7 +1,11 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Hadits: kepala hadits bernomor di kitab, nomor takhrij «رقم الحديث (n)», derajat hadits dan penghukumnya,
 serta طرف/rawi {H:} yang harus terbaca di halaman bukti."""
+from __future__ import annotations
+
 import re
+from collections.abc import Sequence
+from typing import Any
 
 import cocok
 import norma
@@ -33,7 +37,7 @@ MUNDUR_KEPALA = 3  # halaman ke belakang tempat kepala hadits yang dinukil masih
 
 
 @shamela.cache_kitab()
-def hadits_bernomor(sid, juz, p1, p2, nomor):
+def hadits_bernomor(sid: int, juz: Any, p1: int, p2: int, nomor: int | str) -> tuple[list[dict[str, Any]], list[tuple[int, int]] | None]:
     """(rr, ruas): rekaman di sekitar juz/p1-p2 (hadits bisa mulai beberapa halaman sebelum lafaz yang dinukil) dan
     [(matan, حاشية)] tiap kepala `nomor`: matan dari kepala itu sampai kepala hadits berikutnya, حاشية = catatan rekaman
     yang memuat matan itu (di سنن أبي داود ط. الألباني derajat tiap hadits ada di situ). ruas None = halaman tanpa kepala
@@ -68,12 +72,12 @@ def hadits_bernomor(sid, juz, p1, p2, nomor):
     return rr, ruas
 
 
-def takhrij(isi):
+def takhrij(isi: str) -> bool:
     """Catatan kaki takhrij («أخرجه …», «رواه …»), harakatnya diabaikan."""
     return bool(TAKHRIJ_AWAL.match(norma.HARAKAT.sub("", isi)))
 
 
-def takhrij_janggal(b, nomor, lafaz):
+def _takhrij_janggal(b: Any, nomor: int | str, lafaz: Sequence[str]) -> str | None:
     """Nomor takhrij tidak cocok dengan kepala hadits di halaman bukti b, atau lafaz bukti di hadits lain; None kalau cocok.
     Halaman tanpa kepala hadits tidak bisa dinilai."""
     juz, p1 = b.juz, b.p1
@@ -87,7 +91,7 @@ def takhrij_janggal(b, nomor, lafaz):
         return f"lafaz bukti tidak ada di hadits ({nomor}) sekitar {juz}/{p1}: mungkin nomornya milik hadits lain: buka kitabnya, betulkan nomor atau buktinya"
 
 
-def periksa_takhrij(isi, terbukti, kutipan):
+def periksa_takhrij(isi: str, terbukti: Sequence[Any], kutipan: str | None) -> tuple[dict[tuple[int, Any, int, int], int], list[str]]:
     """Nomor takhrij yang tercetak tepat di depan juz/halaman sebuah bukti dicocokkan ke kitabnya; lafaz = potongan bukti, atau kutipan.
     Hasilnya ({tempat bukti (Bukti.tempat): nomor takhrijnya} untuk periksa_derajat, [tiap nomor atau lafaz yang janggal])."""
     bernomor, janggal = {}, []
@@ -109,18 +113,20 @@ def periksa_takhrij(isi, terbukti, kutipan):
                 # kutipan hanya diikutkan kalau memang dicek ke bukti ini; #nomor tidak membawa lafaz
                 sumber = (kutipan or "") if b.potongan is None else "" if b.potongan.startswith("#") else b.potongan
                 lafaz = [x for x in ELIPSIS.split(re.sub(r"\{Q:[^}]*\}", " ", sumber)) if len(norma.padat(x)) >= POTONGAN_MIN]
-                pesan = takhrij_janggal(b, int(nomor), lafaz)
+                pesan = _takhrij_janggal(b, int(nomor), lafaz)
                 if pesan:
                     janggal.append(pesan)
     return bernomor, janggal
 
 
-def derajat(teks):
+def derajat(teks: str) -> set[str]:
     """Derajat hadits yang tertulis di teks (lihat KATA_DERAJAT): {صحيح, حسن, ضعيف, موضوع, منكر}."""
     return {DERAJAT[m[1] or m[2]] for m in KATA_DERAJAT.finditer(norma.norm(teks))}
 
 
-def periksa_derajat(isi, terbukti, bernomor, galat, perhatian):
+def periksa_derajat(
+    isi: str, terbukti: Sequence[Any], bernomor: dict[tuple[int, Any, int, int], int], galat: list[str], perhatian: list[str]
+) -> None:
     """Catatan kaki takhrij («أخرجه/رواه …», AGENTS.md aturan takhrij): di luar Shahihain derajatnya wajib ditulis, dan
     derajat yang ditulis harus terbaca di salah satu halaman buktinya. Bukti bernomor takhrij: di matan dan حاشية hadits
     nomor itu; bukti lain (mis. «صححه الألباني في …» dengan buktinya sendiri): di seluruh halamannya, matan dan حاشية.
@@ -166,7 +172,7 @@ TARAF_KATA = 3  # huruf `padat` paling sedikit kata طرف yang dihitung («لا
 TARAF_SEPARUH = 0.5  # bagian kata طرف yang harus terbaca; kurang dari ini = GAGAL (hadits lain)
 
 
-def hadits_janggal(taraf_h, rawi_h, kutipan, terbukti, sekitar):
+def hadits_janggal(taraf_h: str, rawi_h: str, kutipan: str | None, terbukti: Sequence[Any], sekitar: str) -> tuple[str | None, str | None]:
     """{H:طرف|راوٍ|kunci} (taraf_h, rawi_h; kutipan = kutipan sebelum catatan kakinya, atau None) dicocokkan ke teks naskah sejak catatan kaki sebelumnya (`sekitar`: kutipan hadits dan
     pengantarnya) dan halaman bukti catatan kaki berikutnya (dari MUNDUR_KEPALA halaman sebelumnya, karena awal hadits bisa
     di halaman sebelum lafaz yang dinukil, sampai satu halaman sesudahnya): (galat, perhatian). طرف boleh gabungan potongan hadits («كخ كخ، أما شعرت…»),
@@ -214,7 +220,7 @@ def hadits_janggal(taraf_h, rawi_h, kutipan, terbukti, sekitar):
     wajib = [w for i, w in enumerate(rawi) if w not in BUKAN_NAMA_RAWI and (i == 0 or rawi[i - 1] in BUKAN_NAMA_RAWI)]
     abadilah = rawi[:1] == kata("ابن") or rawi[:2] == kata("عبد الله")
 
-    def di_blok(x):
+    def di_blok(x: Any) -> bool:
         ww = lepas(set(kata(x)))
         ww |= {w[:-1] for w in ww if w.endswith("ا")}  # «سمع جابرا»
         return any(terbaca(w, ww) for w in wajib) or abadilah and norma.padat("عبد الله") in norma.padat(x)
@@ -227,8 +233,10 @@ def hadits_janggal(taraf_h, rawi_h, kutipan, terbukti, sekitar):
 NOMOR_DI_KITAB = re.compile(r"(?<![\d٠-٩/])[\d٠-٩]+(?:\s*/\s*[\d٠-٩]+)?\s*-\s*(?=[ء-ي(])")  # «٢٤٢ - وعنه»
 
 
-def hadits_lain(b, kutipan_h, mk):
+def hadits_lain(b: Any, kutipan_h: str, mk: str | None) -> bool:
     """Di halaman bukti b, kutipan {H:} dan mk hanya ditemukan di hadits bernomor yang berbeda («٢٤٢ - …» vs «٢٤٤ - …»)."""
+    if not mk:
+        return False
     raw = norma.TAGS.sub(" ", "\n".join(r.get("body") or "" for r in rekaman_urut(*b.tempat)))
     blok = [norma.padat(x) for x in NOMOR_DI_KITAB.split(raw)]
     qh, qm = norma.padat(kutipan_h)[:20], norma.padat(mk)[:20]

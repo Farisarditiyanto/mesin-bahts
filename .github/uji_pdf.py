@@ -10,7 +10,7 @@ from pathlib import Path
 AKAR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(AKAR / "mesin"))
 import pymupdf, teks_pdf
-sys.stdout.reconfigure(encoding="utf8")
+if hasattr(sys.stdout, 'reconfigure'): sys.stdout.reconfigure(encoding="utf8")
 
 PDF = AKAR / "contoh" / "jebakan" / "sumber_word.pdf"
 FORMAT = json.loads((AKAR / "mesin" / "format.json").read_text(encoding="utf8"))["imam_ayat16"]
@@ -136,6 +136,10 @@ def utama():
         sys.exit(f"{len(gagal)} uji PDF gagal: " + "; ".join(gagal))
     print(f"uji pdf: {len(diuji)} skenario sesuai")
 
+
+
+def test_uji_pdf():
+    utama()
 
 if __name__ == "__main__":
     utama()

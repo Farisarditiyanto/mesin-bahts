@@ -16,7 +16,7 @@ HURUF_SARAN = ("huruf ini ikut terpasang kalau Windows punya papan ketik Arab (S
                "\"Add-WindowsCapability -Online -Name Language.Fonts.Arab~~~und-ARAB~0.0.1.0\"")
 
 
-def terdaftar() -> Iterator[tuple[str, Path]]:
+def _terdaftar() -> Iterator[tuple[str, Path]]:
     """(nama, berkas) tiap huruf di daftar huruf Windows (registry), semua akun dulu, lalu akun ini. nama = nama
     terdaftar tanpa keterangan jenis, mis. «Traditional Arabic» atau «Cambria & Cambria Math» (dari «… (TrueType)»).
     Daftar yang tidak terbaca dilewati."""
@@ -36,7 +36,7 @@ def terdaftar() -> Iterator[tuple[str, Path]]:
 def berkas() -> dict[str, Path]:
     """{nama huruf tanpa spasi: berkas} dari daftar huruf Windows (semua akun, lalu akun ini)."""
     hasil: dict[str, Path] = {}
-    for nama, jalur in terdaftar():
+    for nama, jalur in _terdaftar():
         hasil.setdefault(nama.replace(" ", ""), jalur)
     return hasil
 
@@ -60,7 +60,7 @@ def huruf_ada(nama: str) -> bool:
     """Huruf `nama` terpasang di Windows, untuk semua akun atau untuk akun ini saja (daftar huruf di registry). Nama
     dicocokkan tanpa membedakan spasi, tanda hubung, dan besar-kecil huruf."""
     k = _kunci(nama)
-    return any(k in _kunci_terdaftar(satu) for satu, _ in terdaftar())
+    return any(k in _kunci_terdaftar(satu) for satu, _ in _terdaftar())
 
 
 def font_terpasang() -> bool:
@@ -70,7 +70,7 @@ def font_terpasang() -> bool:
     nama_mushaf = re.sub(r"\s*\(.*\)$", "", FONT_NAMA).casefold()
     return any(
         (jalur.name.casefold() == FONT.casefold() or satu.casefold() == nama_mushaf) and jalur.exists()
-        for satu, jalur in terdaftar()
+        for satu, jalur in _terdaftar()
     )
 
 

@@ -76,7 +76,7 @@ def cari(doc, teks):
 
 
 def utama():
-    sys.stdout.reconfigure(encoding="utf8")
+    if hasattr(sys.stdout, 'reconfigure'): sys.stdout.reconfigure(encoding="utf8")
     with tempfile.TemporaryDirectory(prefix="bahts-judul-word-") as t:
         akar = Path(t)
         salin_mesin(akar)
@@ -139,6 +139,21 @@ def utama():
         assert kata("العثيمين الوطن") <= kata(polos), (tebal, polos)
         print("lolos Word: المصادر bawaan bernomor dengan judul tebal")
 
+
+
+def _jalankan_word():
+    import pytest
+    from bantu import tanpa_word
+    if alasan := tanpa_word():
+        pytest.skip(alasan)
+    utama()
+
+
+try:
+    import pytest as _pytest
+    test_uji_judul_word = _pytest.mark.word(_jalankan_word)
+except ImportError:
+    pass
 
 if __name__ == "__main__":
     utama()

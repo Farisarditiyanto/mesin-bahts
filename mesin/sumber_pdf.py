@@ -10,9 +10,13 @@ bukti: teks PDF tidak bisa dipercaya seperti teks Shamela.
   dibalik; akibatnya kutipan yang urutan katanya dibalik bisa ikut cocok.
 - Angka tidak dicocokkan (`padat` membuangnya). Halaman hasil scan (gambar tanpa teks) tidak bisa dibaca mesin.
 """
+from __future__ import annotations
+
 import functools, os, re, unicodedata
 from collections import Counter
+from collections.abc import Iterator, Sequence
 from pathlib import Path
+from typing import Any
 
 from dasar import ARAH
 from norma import HARAKAT, PEMBENTUK_HARAKAT, padat
@@ -39,7 +43,7 @@ MAKS_POHON_PDF = 64  # batas kedalaman pohon /Pages untuk mencegah rekursi tak b
 _REF_PDF = re.compile(r"(\d+)\s+\d+\s+R")
 
 
-def _baca_count_pdf(doc, pages_xref):
+def _baca_count_pdf(doc: Any, pages_xref: int) -> int | None:
     """Nilai integer /Count pada simpul /Pages (langsung maupun indirect object), atau None."""
     jenis, nilai = doc.xref_get_key(pages_xref, "Count")
     if jenis == "int":
@@ -53,7 +57,7 @@ def _baca_count_pdf(doc, pages_xref):
     return None
 
 
-def _hitung_daun_halaman(doc, xref, dilihat, dalam=0):
+def _hitung_daun_halaman(doc: Any, xref: int, dilihat: set[int], dalam: int = 0) -> tuple[int, bool]:
     """(jumlah halaman daun /Type=/Page, ada_siklus) pada pohon /Pages PDF lewat xref PyMuPDF."""
     if dalam > MAKS_POHON_PDF or xref in dilihat:
         return 0, True
@@ -76,7 +80,7 @@ def _hitung_daun_halaman(doc, xref, dilihat, dalam=0):
 
 
 @functools.lru_cache(maxsize=64)
-def _masalah_struktur_cache(berkas, mtime_ns, ukuran):
+def _masalah_struktur_cache(berkas: str, mtime_ns: int, ukuran: int) -> tuple[str, ...]:
     import pymupdf
 
     masalah = []
@@ -129,7 +133,7 @@ def _masalah_struktur_cache(berkas, mtime_ns, ukuran):
     return tuple(masalah)
 
 
-def masalah_struktur(berkas):
+def masalah_struktur(berkas: str | os.PathLike[str]) -> tuple[str, ...]:
     """Tuple pesan cacat struktur PDF (tanpa %%EOF/data susulan, peringatan xref PyMuPDF, atau selisih hitungan
     halaman /Count vs /Kids vs jumlah terbaca); kosong bila struktur PDF bersih."""
     p = Path(berkas)
@@ -137,7 +141,7 @@ def masalah_struktur(berkas):
     return _masalah_struktur_cache(str(p), st.st_mtime_ns, st.st_size)
 
 
-def _terbalik_visual(baris):
+def _terbalik_visual(baris: str) -> bool:
     """True bila bukti kuat menunjukkan baris PDF Arab ini tersimpan dalam urutan huruf visual kiri-ke-kanan.
     Konservatif: butuh minimal satu sinyal pasti (awal ة/ى/ئ atau kata fungsi terbalik), sehingga baris normal
     berakhiran «لا» («مثلا قليلا طويلا جميلا») tidak pernah dibalik."""
@@ -165,7 +169,7 @@ def _terbalik_visual(baris):
     return ada_kuat and skor_balik >= 3 and skor_balik > skor_normal * 2
 
 
-def _balik_baris_visual(baris):
+def _balik_baris_visual(baris: str) -> str:
     """Balik baris visual-reversed ke urutan baca Arab sambil menjaga kurung, angka, dan segmen Latin tetap utuh."""
     gugus = []
     for huruf in baris:
@@ -178,11 +182,11 @@ def _balik_baris_visual(baris):
     return LTR_SEGMEN.sub(lambda m: m.group(0)[::-1], dibalik)
 
 
-def _normal_tanpa_spasi_harakat(teks):
+def _normal_tanpa_spasi_harakat(teks: str) -> str:
     return unicodedata.normalize("NFKC", (teks or "").translate(PEMBENTUK_HARAKAT))
 
 
-def pulihkan_arab(teks):
+def pulihkan_arab(teks: str) -> str:
     """Pulihkan ekstraksi PDF Arab yang rusak: buang penanda BiDi tersembunyi, balik baris visual-reversed
     sebelum NFKC (agar ligatur lam-alif ﻻ/ﻷ/ﻹ/ﻵ tidak terbalik menjadi «ال»), normalkan bentuk sajian via NFKC
     tanpa menyisipkan spasi harakat, dan betulkan ligatur Word PDF yang pasti terbalik («هللا» -> «الله»)."""
@@ -199,17 +203,17 @@ def pulihkan_arab(teks):
 
 
 @functools.lru_cache(maxsize=8192)
-def _sidik_kata(kata):
+def _sidik_kata(kata: str) -> str:
     p = padat(kata)
     return "".join(sorted(p)) if p else ""
 
 
-def _sidik(teks):
+def _sidik(teks: str) -> tuple[str, ...]:
     """Tiap kata jadi hurufnya yang diurutkan (tahan terhadap huruf sambungan yang tertukar)."""
     return tuple(s for k in teks.split() if (s := _sidik_kata(k)))
 
 
-def _sidik_pasangan(teks):
+def _sidik_pasangan(teks: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
     """(sidik normal, sidik urutan kata per baris dibalik) dalam satu lintasan kata."""
     normal, balik = [], []
     for baris in teks.splitlines():
@@ -220,7 +224,7 @@ def _sidik_pasangan(teks):
     return tuple(normal), tuple(balik)
 
 
-def _ada(halaman, kutipan):
+def _ada(halaman: tuple[str, ...], kutipan: Sequence[str]) -> bool:
     n = len(kutipan)
     if not n or n > len(halaman):
         return False
@@ -238,7 +242,7 @@ def _ada(halaman, kutipan):
     return False
 
 
-def _olah_teks(raw):
+def _olah_teks(raw: str) -> tuple[tuple[tuple[str, ...], ...], int]:
     """(tuple sidik halaman (dipulihkan + urutan kata dibalik), jumlah huruf Arab) untuk teks satu halaman PDF."""
     raw = raw or ""
     t = pulihkan_arab(raw)
@@ -252,16 +256,16 @@ def _olah_teks(raw):
 class _DokPDF:
     """Isi PDF yang diolah malas per halaman dan di-cache di memori memakai satu mesin PyMuPDF."""
 
-    def __init__(self, berkas, mtime_ns, ukuran):
+    def __init__(self, berkas: str, mtime_ns: int, ukuran: int) -> None:
         self._berkas = berkas
         self._mupdf = _buka_pymupdf(berkas, mtime_ns, ukuran)
         self._n = len(self._mupdf)
         self._cache = {}
 
-    def __len__(self):
+    def __len__(self) -> int:
         return self._n
 
-    def __getitem__(self, idx):
+    def __getitem__(self, idx: int) -> tuple[tuple[tuple[str, ...], ...], int]:
         if idx < 0:
             idx += self._n
         if not 0 <= idx < self._n:
@@ -272,47 +276,48 @@ class _DokPDF:
             self._cache[idx] = hasil
         return hasil
 
-    def __iter__(self):
+    def __iter__(self) -> Iterator[tuple[tuple[tuple[str, ...], ...], int]]:
         for i in range(self._n):
             yield self[i]
 
 
 @functools.lru_cache(maxsize=None)
-def _baca(berkas, mtime_ns, ukuran):
+def _baca(berkas: str, mtime_ns: int, ukuran: int) -> _DokPDF:
     """`_DokPDF` malas per halaman; kunci cache (berkas, mtime_ns, ukuran): PDF yang diganti dibaca ulang."""
     return _DokPDF(berkas, mtime_ns, ukuran)
 
 
-def halaman(berkas):
+def halaman(berkas: str | os.PathLike[str]) -> _DokPDF:
     """Isi PDF yang diolah malas per halaman; berkas = Path. Galat PDF (rusak, bersandi) diteruskan ke pemanggil."""
-    st = berkas.stat()
-    return _baca(str(berkas), st.st_mtime_ns, st.st_size)
+    p = Path(berkas)
+    st = p.stat()
+    return _baca(str(p), st.st_mtime_ns, st.st_size)
 
 
-def _cocok_halaman(varian, cari_):
+def _cocok_halaman(varian: Sequence[tuple[str, ...]], cari_: Sequence[tuple[str, ...]]) -> bool:
     return all(any(_ada(x, k) for x in varian) for k in cari_)
 
 
-def ada_di_rentang(isi, bagian, a, z):
+def ada_di_rentang(isi: _DokPDF, bagian: Sequence[str], a: int, z: int) -> bool:
     """True bila ada halaman di rentang a..z (mulai 1, inklusif) yang memuat semua `bagian` kutipan."""
     cari_ = [_sidik(b) for b in bagian]
     lo, hi = max(1, a), min(z, len(isi))
     return any(_cocok_halaman(isi[n - 1][0], cari_) for n in range(lo, hi + 1))
 
 
-def cari(isi, bagian):
+def cari(isi: _DokPDF, bagian: Sequence[str]) -> list[int]:
     """Nomor halaman berkas (mulai 1) yang memuat semua `bagian` kutipan; isi = hasil `halaman`."""
     cari_ = [_sidik(b) for b in bagian]
     return [n for n, (v, _) in enumerate(isi, 1) if _cocok_halaman(v, cari_)]
 
 
-def tanpa_teks(isi, n):
+def tanpa_teks(isi: _DokPDF, n: int) -> bool:
     """Halaman berkas n berupa gambar (scan): teksnya tidak bisa dicocokkan mesin."""
     return isi[n - 1][1] < MIN_ARAB
 
 
 @functools.lru_cache(maxsize=16)
-def _buka_pymupdf(berkas, mtime_ns, ukuran):
+def _buka_pymupdf(berkas: str, mtime_ns: int, ukuran: int) -> Any:
     """Buka PDF dari memori agar cache tidak menahan handle berkas di Windows. Bila /Count /Pages tidak konsisten,
     perbaiki di memori agar halaman tetap terbaca sementara `masalah_struktur` melaporkan cacatnya."""
     import pymupdf
@@ -340,7 +345,7 @@ def _buka_pymupdf(berkas, mtime_ns, ukuran):
 
 
 @functools.lru_cache(maxsize=256)
-def _teks_halaman(berkas, mtime_ns, ukuran, n):
+def _teks_halaman(berkas: str, mtime_ns: int, ukuran: int, n: int) -> str:
     """Teks bersih satu halaman PDF (mulai 1), termasuk cadangan urutan baca bila ada harakat lepas."""
     hal = _buka_pymupdf(berkas, mtime_ns, ukuran)[n - 1]
     teks = pulihkan_arab(hal.get_text("text") or "")
@@ -349,7 +354,7 @@ def _teks_halaman(berkas, mtime_ns, ukuran, n):
     return teks
 
 
-def _teks_rentang(berkas, a, z):
+def _teks_rentang(berkas: str | os.PathLike[str], a: int, z: int) -> tuple[int, list[tuple[int, str]]]:
     """(jumlah halaman total, [(nomor, teks bersih)]) halaman a..z (mulai 1)."""
     jalur = Path(berkas)
     st = jalur.stat()
@@ -360,7 +365,7 @@ def _teks_rentang(berkas, a, z):
     return total, [(n, _teks_halaman(*kunci, n)) for n in range(a, z + 1)]
 
 
-def _coba_tata_letak(halaman, teks):
+def _coba_tata_letak(halaman: Any, teks: str) -> str:
     """Pulihkan baris yang rusak karena BiDi per-titik-kode MuPDF (harakat lepas di depan huruf, angka/kurung
     ikut terbalik): balik balik baris itu per titik kode ke urutan stream asli lalu pulihkan lewat `pulihkan_arab`."""
     keluar = []
@@ -371,7 +376,7 @@ def _coba_tata_letak(halaman, teks):
         else:
             keluar.append(b)
     tata_letak = "\n".join(keluar)
-    def angka_dan_aksara_lain(teks_):
+    def angka_dan_aksara_lain(teks_: str) -> Counter[str]:
         return Counter(c for c in teks_ if c.isalnum() and (c.isdecimal() or not ARAB.fullmatch(c)))
 
     if (not HARAKAT_LEPAS.search(tata_letak) and len(padat(tata_letak)) >= len(padat(teks))
@@ -380,7 +385,7 @@ def _coba_tata_letak(halaman, teks):
     return teks
 
 
-def cuplikan(berkas, hal, kutipan=None, sekitar=300):
+def cuplikan(berkas: str | os.PathLike[str], hal: str, kutipan: str | None = None, sekitar: int = 300) -> tuple[str, str]:
     """Untuk `bukti`: (status, cuplikan teks) halaman PDF `hal` («3» atau «3-4»).
     status = 'scan' bila lapisan teks kosong, 'terbaca' bila kutipan ditemukan (cuplikan di sekitarnya), atau
     'tanpa kutipan' (awal halaman: kutipan tidak diberikan atau tidak ditemukan di teks PDF). Dipakai pemeriksa untuk menilai kutipan dan parafrase

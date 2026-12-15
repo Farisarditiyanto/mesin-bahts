@@ -135,7 +135,7 @@ Every command = `python mesin/bahts.py <perintah>`. Full list with arguments: `p
 | `mesin/naskah_baru.txt`, `riset_baru.txt` | the outline made by `baru` |
 | `contoh/` | sample `naskah.txt` + `riset.txt` and `jebakan/` for tests |
 | `.mcp.json`, `opencode.json` | connector list (`opencode.json` = the copy for OpenCode) |
-| `.ruff.toml`, `ty.toml` | bug linter (`ruff`) and static type checker (`ty`, `win32` + `linux`) configuration |
+| `pyproject.toml` | unified configuration for `ruff` (bugs + complexity gates), `ty` (`win32` + `linux`), and `pytest` |
 | `dok/` | [`pemakai-baru.md`](dok/pemakai-baru.md), [`pengaturan-bahts.md`](dok/pengaturan-bahts.md), [`riset-alat.md`](dok/riset-alat.md), [`pemeriksaan.md`](dok/pemeriksaan.md), [`penulisan-sumber.md`](dok/penulisan-sumber.md), [`tanda.md`](dok/tanda.md), [`mutamad.md`](dok/mutamad.md), [`standar.svg`](dok/standar.svg) |
 | `.github/` | `uji_*.py`, [`uji_dasar.py`](.github/uji_dasar.py), [`bantu.py`](.github/bantu.py), [`workflows/tes.yml`](.github/workflows/tes.yml), [`workflows/rilis.yml`](.github/workflows/rilis.yml), [`uji_word_startup.ps1`](.github/uji_word_startup.ps1) |
 | `kitab/`, `bahts/`, `sampul_saya.txt`, `keluaran_saya.txt` | user data on their computer, not in git |

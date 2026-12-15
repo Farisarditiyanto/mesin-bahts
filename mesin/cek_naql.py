@@ -4,7 +4,11 @@ di antara tanda petik (ص113، 173), nukilan makna ditandai «انظر»/«را�
 katanya (ص113), dan kutipan berukuran wajar (ص123، 219). Kitab itu membolehkan الاختصار memakai kata pengarang (ص114)
 dan tidak melarang «انظر» pada kutipan lafaz: batas kata dan larangan itu aturan repo, ditulis begitu di tiap pesan. Semuanya perhatian, tidak pernah GAGAL: `cek` tetap hanya memutus
 apakah teks ada di halaman buktinya."""
+from __future__ import annotations
+
 import functools, re
+from collections.abc import Sequence
+from typing import Any
 
 import norma
 import shamela
@@ -29,18 +33,18 @@ NASAB = frozenset("بن بنت ابو ابي ابا ام عبد".split())
 
 
 @functools.lru_cache(maxsize=8192)
-def _norm_kata(asli):
+def _norm_kata(asli: str) -> tuple[str, ...]:
     return tuple(norma.norm(asli).split())
 
 
-def _kata(teks):
+def _kata(teks: str) -> list[tuple[str, str]]:
     """[(kata yang disamakan tulisannya, kata aslinya)] teks, tanpa penanda ayat."""
     bersih = AYAT_DI_KUTIPAN.sub(" ", teks) if "﴿" in teks else teks
     return [(k, asli) for asli in bersih.split() for k in _norm_kata(asli)]
 
 
 @shamela.cache_kitab(512)
-def _gram_halaman(sid, juz, p1, p2):
+def _gram_halaman(sid: int, juz: Any, p1: int, p2: int) -> set[tuple[str, ...]]:
     """Tiap deret SALIN_MIN kata berurutan di halaman bukti (matan dan حاشية); halaman yang bersambung dirangkai,
     jadi salinan yang menyeberang ke halaman berikutnya tetap terbaca."""
     gram = set()
@@ -51,11 +55,11 @@ def _gram_halaman(sid, juz, p1, p2):
     return gram
 
 
-def _nash(isi):
+def _nash(isi: str) -> bool:
     return takhrij(isi) or norma.HARAKAT.sub("", isi).lstrip().startswith(BUKAN_NUKILAN)
 
 
-def _buang_kutipan(penggal, mk):
+def _buang_kutipan(penggal: str, mk: str | None) -> str:
     s = seragam(penggal)
     if not mk:
         return s
@@ -67,7 +71,7 @@ def _buang_kutipan(penggal, mk):
     return s
 
 
-def salinan(penggal, mk, isi, terbukti):
+def salinan(penggal: str, mk: str | None, isi: str, terbukti: Sequence[Any]) -> str | None:
     """Perhatian kalau teks penulis sebelum catatan kaki (di luar tanda petik) memuat SALIN_MIN kata atau lebih yang
     berurutan sama persis dengan halaman buktinya, atau None: itu lafaz kitab, bukan إعادة الصياغة."""
     if _nash(isi) or not terbukti:
@@ -96,7 +100,7 @@ def salinan(penggal, mk, isi, terbukti):
             f"(ص114) boleh diterima («terima <kode> <alasan>», alasannya menyebut jenis الاختصار-nya) dan disebut di laporan akhir; batas {SALIN_MIN} kata aturan repo{ekor(isi)}")
 
 
-def isyarat(penggal, mk, isi, terbukti, kutipan_di_catatan):
+def isyarat(penggal: str, mk: str | None, isi: str, terbukti: Sequence[Any], kutipan_di_catatan: Sequence[str]) -> str | None:
     """Perhatian kalau tanda «انظر»/«راجع» tidak sesuai cara menukilnya, atau None. «تشير هذه الكلمة إلى تصرف
     الكاتب في النقل» (ص114): nukilan makna memakainya. Aturan repo dari kalimat itu: kutipan lafaz yang hanya diantar
     «قال …:» tidak memakainya; kalimat yang menggabungkan uraian penulis dengan kutipan lafaz pendek (الجمع، ص115)
@@ -116,7 +120,7 @@ def isyarat(penggal, mk, isi, terbukti, kutipan_di_catatan):
     return None
 
 
-def panjang(mk, isi):
+def panjang(mk: str | None, isi: str) -> str | None:
     """Perhatian kalau kutipan bertanda petik (bukan ayat atau hadits) lebih dari KUTIPAN_MAKS kata, atau None."""
     if mk is None or _nash(isi):
         return None

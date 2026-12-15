@@ -8,7 +8,7 @@ sys.path.insert(0, str(AKAR / "mesin"))
 import olah
 from bantu import salin_mesin
 
-sys.stdout.reconfigure(encoding="utf8")
+if hasattr(sys.stdout, 'reconfigure'): sys.stdout.reconfigure(encoding="utf8")
 
 
 def utama():
@@ -94,6 +94,10 @@ def utama():
 
     print("lolos uji pratinjau (grid 2×2 + 1 halaman + rentang + bersihkan lama + baca-saja + galat)")
 
+
+
+def test_uji_pratinjau():
+    utama()
 
 if __name__ == "__main__":
     utama()

@@ -44,7 +44,7 @@ def rakit(akar, nama, teks):
 
 
 def utama():
-    sys.stdout.reconfigure(encoding="utf8")
+    if hasattr(sys.stdout, 'reconfigure'): sys.stdout.reconfigure(encoding="utf8")
     if alasan := tanpa_word():
         print("lewati uji halaman akhir Word: " + alasan)
         return
@@ -61,6 +61,21 @@ def utama():
         hal, _, sisa = rakit(akar, "hampir", baris(24))
         print(f"lolos halaman akhir: 24 baris (sisa {sisa:.1f} pt), {hal} halaman tanpa halaman kosong")
 
+
+
+def _jalankan_word():
+    import pytest
+    from bantu import tanpa_word
+    if alasan := tanpa_word():
+        pytest.skip(alasan)
+    utama()
+
+
+try:
+    import pytest as _pytest
+    test_uji_akhir_word = _pytest.mark.word(_jalankan_word)
+except ImportError:
+    pass
 
 if __name__ == "__main__":
     utama()

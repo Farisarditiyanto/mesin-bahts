@@ -41,7 +41,7 @@ URUT = ("al-Qāsimī’s“Treatise”—pp.25–36…Société.", "Pieters’�
 
 
 def utama():
-    sys.stdout.reconfigure(encoding="utf8")
+    if hasattr(sys.stdout, 'reconfigure'): sys.stdout.reconfigure(encoding="utf8")
     # petik lurus di tepi kata Latin milik kutipan Arab: tidak masuk rentang (di catatan kaki rentang itu run kiri-ke-kanan,
     # jadi «قال: "IFRS 9 هو…"» mencetak petiknya di sisi lain); petik tipografis di tepi tetap ikut. Tanpa Word
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "mesin"))
@@ -147,6 +147,21 @@ def utama():
                     assert 'w:hint="eastAsia"' not in f.group(), (bagian, r)
         print(f"lolos huruf Latin Word: matan {matan:.1f}, sel {tabel:.1f}, catatan kaki {catatan:.1f}, المصادر {pustaka:.1f}")
 
+
+
+def _jalankan_word():
+    import pytest
+    from bantu import tanpa_word
+    if alasan := tanpa_word():
+        pytest.skip(alasan)
+    utama()
+
+
+try:
+    import pytest as _pytest
+    test_uji_latin_word = _pytest.mark.word(_jalankan_word)
+except ImportError:
+    pass
 
 if __name__ == "__main__":
     utama()

@@ -1,18 +1,17 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Jalankan di komputer sendiri semua tes yang dijalankan CI (`.github/workflows/tes.yml`), urut dan sama persis.
+"""Jalankan di komputer sendiri semua tes yang dijalankan CI (`.github/workflows/tes.yml`), lewat pytest + ruff + ty.
 
-Daftarnya dibaca dari tes.yml, jadi tes baru di sana otomatis ikut dan tidak ada yang terlewat. Langkah persiapan (pip, siapkan, periksa, ambil) dilewati: kitabnya sudah
-ada di komputer ini. Langkah «if: runner.os == 'Windows'» hanya jalan di Windows. Kode keluar 1 kalau ada yang gagal.
-uji_halaman memakai kitab CI secara tetap; `--penuh` secara eksplisit membandingkan seluruh pustaka lokal.
-Jumlah kitab pemakai dan perubahan cabang tidak mengubah cakupan tes rutin."""
-import os, re, subprocess, sys, time
+Tes non-Word berjalan paralel lewat pytest-xdist (`-n auto`), lalu tes Word COM berjalan serial (`-m word`).
+`uji_halaman` memakai kitab CI secara tetap; `--penuh` secara eksplisit membandingkan seluruh pustaka lokal."""
+from __future__ import annotations
+
+import json, os, shutil, subprocess, sys, time
 from pathlib import Path
 
 AKAR = Path(__file__).resolve().parent.parent
-PERSIAPAN = re.compile(r"^(pip install|python mesin/bahts\.py (siapkan|periksa|ambil)\b|python -c .*kitab-ci\.txt)")
 
 
-def kitab_ci():
+def kitab_ci() -> list[int]:
     """Nomor kitab tes dari .github/kitab-ci.txt; dipakai tes.yml, tes halaman, dan salinan tes perintah."""
     teks = (AKAR / ".github" / "kitab-ci.txt").read_text(encoding="utf8")
     nomor = sorted({int(x) for b in teks.splitlines() if not b.strip().startswith("#") for x in b.split()})
@@ -21,55 +20,63 @@ def kitab_ci():
     return nomor
 
 
-def langkah():
-    """(nama, perintah, powershell?, khusus Windows?) tiap langkah `run:` di tes.yml, urut."""
-    baris = (AKAR / ".github" / "workflows" / "tes.yml").read_text(encoding="utf8").splitlines()
-    hasil, cur, i = [], None, 0
-    while i < len(baris):
-        b = baris[i]
-        m = re.match(r"^(\s*)- (\w+):\s*(.*)$", b) or re.match(r"^(\s*)(\w+):\s*(.*)$", b)
-        if m and b.lstrip().startswith("- "):
-            cur = {"nama": None, "run": None, "ps": False, "win": False}
-            hasil.append(cur)
-        if m and cur is not None:
-            kunci, nilai = m.group(2), m.group(3)
-            if kunci == "name":
-                cur["nama"] = nilai
-            elif kunci == "shell":
-                cur["ps"] = nilai.strip() == "powershell"
-            elif kunci == "if":
-                cur["win"] = "Windows" in nilai
-            elif kunci == "run":
-                if nilai.strip() == "|":  # blok: baris-baris yang lebih menjorok dari `run:`
-                    tepi, isi = len(b) - len(b.lstrip()), []
-                    while i + 1 < len(baris) and (not baris[i + 1].strip() or len(baris[i + 1]) - len(baris[i + 1].lstrip()) > tepi):
-                        i += 1
-                        isi.append(baris[i].strip())
-                    cur["run"] = "\n".join(isi).strip()
-                else:
-                    cur["run"] = nilai.strip()
-        i += 1
-    return [(s["nama"] or s["run"], s["run"], s["ps"], s["win"]) for s in hasil
-            if s["run"] and not PERSIAPAN.match(s["run"])]
+def _cek_mcp_sinkron() -> int:
+    a = {k: v["url"] for k, v in json.loads((AKAR / ".mcp.json").read_text(encoding="utf-8"))["mcpServers"].items()}
+    b = {k: v["url"] for k, v in json.loads((AKAR / "opencode.json").read_text(encoding="utf-8"))["mcp"].items()}
+    if a != b:
+        print(f"GAGAL connector opencode.json != .mcp.json: {a} != {b}")
+        return 1
+    return 0
 
 
-def utama():
+def _cek_ty() -> int:
+    uvx = shutil.which("uvx") or "uvx"
+    for plat in ("win32", "linux"):
+        r = subprocess.run([uvx, "ty@1.2.0", "check", "--python", sys.executable, "--python-platform", plat], cwd=AKAR)
+        if r.returncode:
+            return r.returncode
+    return 0
+
+
+def _urai_ps1() -> int:
+    skrip = (
+        "$galat = $null; "
+        "foreach ($f in Get-ChildItem mesin\\*.ps1) { "
+        "[System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$galat) | Out-Null; "
+        "if ($galat) { $galat | ForEach-Object { \"$($f.Name) $($_.Extent.StartLineNumber): $($_.Message)\" }; exit 1 }; "
+        "$b = [IO.File]::ReadAllBytes($f.FullName); "
+        "if (($b | Where-Object { $_ -gt 127 }) -and -not ($b.Length -ge 3 -and $b[0] -eq 0xEF -and $b[1] -eq 0xBB -and $b[2] -eq 0xBF)) "
+        "{ \"$($f.Name) berhuruf non-ASCII tanpa BOM\"; exit 1 } }"
+    )
+    return subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", skrip], cwd=AKAR).returncode
+
+
+def utama() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
-    gagal = []
     os.environ["UJI_HALAMAN"] = "penuh" if "--penuh" in sys.argv[1:] else "ci"
     print(f"uji_halaman: mode {os.environ['UJI_HALAMAN']}", flush=True)
-    for nama, perintah, ps, win in langkah():
-        if win and os.name != "nt":
+    uvx = shutil.which("uvx") or "uvx"
+    langkah: list[tuple[str, list[str] | object, bool]] = [
+        ("cek contoh", [sys.executable, "mesin/bahts.py", "cek", "contoh"], False),
+        ("pytest (non-Word paralel)", [sys.executable, "-m", "pytest", "-m", "not word", "-n", "auto"], False),
+        ("pytest (Word serial)", [sys.executable, "-m", "pytest", "-m", "word", "-n", "0"], False),
+        ("connector opencode.json == .mcp.json", _cek_mcp_sinkron, False),
+        ("ruff check", [uvx, "ruff@0.17.6", "check", "--no-cache", "."], False),
+        ("ty check (win32 + linux)", _cek_ty, False),
+        ("urai rakit.ps1 & BOM", _urai_ps1, True),
+        ("startup rakit tidak menghentikan Word lain",
+         ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(AKAR / ".github" / "uji_word_startup.ps1")], True),
+    ]
+    gagal = []
+    for nama, aksi, win_only in langkah:
+        if win_only and os.name != "nt":
             print(f"lewati (khusus Windows): {nama}")
             continue
         mulai = time.monotonic()
-        if ps:
-            r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", perintah], cwd=AKAR)
-        else:
-            r = subprocess.run(perintah, shell=True, cwd=AKAR)
+        kode = aksi() if callable(aksi) else subprocess.run(aksi, cwd=AKAR).returncode
         detik = time.monotonic() - mulai
-        print(f"{'lolos' if r.returncode == 0 else 'GAGAL'} ({detik:.0f} dtk): {nama}", flush=True)
-        if r.returncode:
+        print(f"{'lolos' if kode == 0 else 'GAGAL'} ({detik:.0f} dtk): {nama}", flush=True)
+        if kode:
             gagal.append(nama)
     print(f"uji semua: {len(gagal)} gagal" + (": " + "; ".join(gagal) if gagal else ""))
     sys.exit(1 if gagal else 0)

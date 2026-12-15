@@ -5,10 +5,10 @@ sebelum perakit dipanggil.
 """
 import json, os, random, re, shutil, struct, subprocess, sys, tempfile, zipfile
 from pathlib import Path
-from bantu import bahts as jalan_bahts, cli_dalam_proses, salin_mesin
+from bantu import alamat_bahan, bahts as jalan_bahts, cli_dalam_proses, salin_mesin
 
 AKAR = Path(__file__).resolve().parent.parent
-sys.stdout.reconfigure(encoding="utf8")
+if hasattr(sys.stdout, 'reconfigure'): sys.stdout.reconfigure(encoding="utf8")
 
 
 def utama():
@@ -316,8 +316,7 @@ def utama():
         cek("@nim asli diterima", dasar.replace("@nim: -", "@nim: 123456789"))
 
         # @catatan_kaki/@spasi menimpa satu nilai profil @format di bahan yang dibaca rakit.ps1; profil lain tetap
-        sys.path.insert(0, str(akar / "mesin"))
-        from olah import alamat_bahan as bahan
+        bahan = lambda x: alamat_bahan(akar, x)
         profil = json.loads((akar / "mesin" / "format.json").read_text(encoding="utf8"))
         format_bahan = lambda: json.loads(bahan(f).read_text(encoding="utf8"))["format"]
         dengan = lambda baris: dasar.replace("@format: imam_ayat16\n", baris)
@@ -612,6 +611,10 @@ def utama():
         hasil.append("regresi inti cek")
         print(f"uji struktur: {len(hasil)} skenario sesuai, termasuk beban 2000 nukilan/4000 catatan kaki dan 500 data salah ketik")
 
+
+
+def test_uji_struktur():
+    utama()
 
 if __name__ == "__main__":
     utama()

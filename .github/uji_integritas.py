@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 from bantu import SAMPUL_UJI, salin_mesin
 
-sys.stdout.reconfigure(encoding="utf8")
+if hasattr(sys.stdout, 'reconfigure'): sys.stdout.reconfigure(encoding="utf8")
 
 
 def jalan(akar, *args):
@@ -697,6 +697,10 @@ def utama():
             sys.exit(f"{len(gagal)} uji integritas gagal: " + ", ".join(gagal))
         print(f"uji integritas: {len(diuji)} skenario sesuai; Word disimulasikan")
 
+
+
+def test_uji_integritas():
+    utama()
 
 if __name__ == "__main__":
     utama()

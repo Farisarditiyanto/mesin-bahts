@@ -19,7 +19,7 @@ HURUF = "تثجحخدذرزسشصضطظعغقمن"  # tanpa huruf sambung dan hu
 ARAB = str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩")
 PENANDA = re.compile(r"⦗[٠-٩]+⦘")
 KATA = re.compile(f"[{HURUF}]{{5}}")
-sys.stdout.reconfigure(encoding="utf-8")
+if hasattr(sys.stdout, 'reconfigure'): sys.stdout.reconfigure(encoding="utf-8")
 
 
 def kata(i):
@@ -190,6 +190,10 @@ def utama():
     n += sum(uji_asli(sid) for sid in kitab_diuji())
     print(f"halaman: {n} pemeriksaan sesuai isi kitabnya")
 
+
+
+def test_uji_halaman():
+    utama()
 
 if __name__ == "__main__":
     utama()

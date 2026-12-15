@@ -122,18 +122,11 @@ def _terapkan_terima(isi, perhatian, riset, teks_baris):
     return belum, diterima, kode_
 
 
-def _periksa_langkah(isi, baris, perhatian):
-    """Langkah riset wajib yang tidak meninggalkan jejak di kitab lokal (AGENTS.md Alur kerja langkah 2): takhrij
-    `shamela_search_phrase` kategori 8 tiap {H:}, tafsir lewat connector tiap ayat {Q:}, `shamela_research_scope`
-    tiap masalah khilaf. Agen mencatatnya di riset.txt; yang belum tercatat = perhatian, tidak pernah GAGAL:
-    isi riset.txt ditulis agen sendiri, jadi mesin hanya bisa menunjuk yang belum dicatat, bukan membuktikan.
-    «bentrok» = sumber yang dibaca saling berbeda (penisbatan, derajat, klaim ijmak): harus ada satu paragraf yang memuat
-    istilahnya dan bukti dari semua sumber itu, supaya perbedaannya tersebut di naskah, bukan dipilih diam-diam. Isi
-    paragrafnya (benar menyebut perbedaan dan tarjihnya) dinilai pemeriksa langkah 5, bukan mesin."""
+def _urai_baris_riset(isi, perhatian):
     tercatat = {k: v.tercatat() for k, v in LANGKAH.items()}
     bentuk = (f"bentuknya «langkah objek» ({'، '.join(f'{k} <{v.objek}>' for k, v in LANGKAH.items())}), "
               f"«belum langkah objek alasan» untuk langkah yang tidak bisa dijalankan, {BENTROK_BENTUK}, atau {TERIMA_BENTUK}")
-    bentrok = []  # (baris riset.txt, istilah, pola, {sumber})
+    bentrok = []
     for n, b in enumerate(isi, 1):
         kata_ = b.split()
         if not kata_ or kata_[0].startswith("#") or kata_[0] == TERIMA:
@@ -152,44 +145,48 @@ def _periksa_langkah(isi, baris, perhatian):
         if not kata_ or kata_[0] not in LANGKAH or len(kata_) < 2:
             perhatian.append(f"{RISET} baris {n}: «{b.strip()[:50]}» tidak dikenal; {bentuk}")
             continue
-        if kata_[0] == "cari":
-            istilah, _pisah, catatan = " ".join(kata_[1:]).partition(CARI_PISAH)
-            if not norma.norm(istilah):
-                perhatian.append(f"{RISET} baris {n}: «{b.strip()[:50]}»: tulis istilah huruf Arab yang dicari sebelum "
-                                 f"«{CARI_PISAH}», mis. «cari طمأنينة القلب {CARI_PISAH} 212 halaman»")
-            elif belum and not catatan.strip():
-                perhatian.append(f"{RISET} baris {n}: «{b.strip()[:50]}»: tulis alasannya sesudah «{CARI_PISAH}», mis. "
-                                 f"«belum cari {istilah.strip()} {CARI_PISAH} kuota shamela habis»")
-            else:
-                tercatat["cari"].append(_pola_istilah(istilah))
-            continue
-        if belum and len(kata_) < 3:
-            perhatian.append(f"{RISET} baris {n}: «{b.strip()[:50]}»: tulis alasannya sesudah objek, mis. "
-                             f"«belum {kata_[0]} {kata_[1]} connector sedang mati»")
-            continue
-        langkah, objek = kata_[0], kata_[1]
-        if langkah == "tafsir":
-            try:
-                if not re.fullmatch(r"\d+:\d+(?:-\d+)?", objek):
-                    raise TandaRusak("surat/ayat itu tidak ada")
-                _, s, nomor = ayat(objek)
-            except (TandaRusak, ValueError) as e:
-                pesan = str(e).removeprefix(f"{{Q:{objek}}}: ") if isinstance(e, TandaRusak) else "surat/ayat itu tidak ada"
-                perhatian.append(f"{RISET} baris {n}: tafsir «{objek[:50]}»: {pesan}; tulis surat:ayat "
-                                 f"atau surat:ayat-ayat, mis. «tafsir 3:92»")
-                continue
-            a, _, z = nomor.partition("-")
-            tercatat["tafsir"] |= {(s, x) for x in range(int(a), int(z or a) + 1)}
-        elif langkah == "takhrij8":
-            tercatat["takhrij8"].setdefault(objek, n)
+        _catat_langkah_riset(n, b, kata_, belum, tercatat, perhatian)
+    return tercatat, bentrok
+
+
+def _catat_langkah_riset(n, b, kata_, belum, tercatat, perhatian):
+    if kata_[0] == "cari":
+        istilah, _pisah, catatan = " ".join(kata_[1:]).partition(CARI_PISAH)
+        if not norma.norm(istilah):
+            perhatian.append(f"{RISET} baris {n}: «{b.strip()[:50]}»: tulis istilah huruf Arab yang dicari sebelum "
+                             f"«{CARI_PISAH}», mis. «cari طمأنينة القلب {CARI_PISAH} 212 halaman»")
+        elif belum and not catatan.strip():
+            perhatian.append(f"{RISET} baris {n}: «{b.strip()[:50]}»: tulis alasannya sesudah «{CARI_PISAH}», mis. "
+                             f"«belum cari {istilah.strip()} {CARI_PISAH} kuota shamela habis»")
         else:
-            tercatat["khilaf"] += 1
-    sudah_h, sudah_q, khilaf, bagian, bagian_khilaf, di_r = set(), set(), 0, None, set(), False
-    belum = {k: [] for k in LANGKAH}  # langkah -> [(baris naskah, objek)] yang belum tercatat
-    belum["cari"] = [(n, f"«{judul[:40]}»") for n, judul, isi in _bagian_cari(baris)
-                     if not any(pola.search(isi) for pola in tercatat["cari"])]
+            tercatat["cari"].append(_pola_istilah(istilah))
+        return
+    if belum and len(kata_) < 3:
+        perhatian.append(f"{RISET} baris {n}: «{b.strip()[:50]}»: tulis alasannya sesudah objek, mis. "
+                         f"«belum {kata_[0]} {kata_[1]} connector sedang mati»")
+        return
+    langkah, objek = kata_[0], kata_[1]
+    if langkah == "tafsir":
+        try:
+            if not re.fullmatch(r"\d+:\d+(?:-\d+)?", objek):
+                raise TandaRusak("surat/ayat itu tidak ada")
+            _, s, nomor = ayat(objek)
+        except (TandaRusak, ValueError) as e:
+            pesan = str(e).removeprefix(f"{{Q:{objek}}}: ") if isinstance(e, TandaRusak) else "surat/ayat itu tidak ada"
+            perhatian.append(f"{RISET} baris {n}: tafsir «{objek[:50]}»: {pesan}; tulis surat:ayat "
+                             f"atau surat:ayat-ayat, mis. «tafsir 3:92»")
+            return
+        a, _, z = nomor.partition("-")
+        tercatat["tafsir"] |= {(s, x) for x in range(int(a), int(z or a) + 1)}
+    elif langkah == "takhrij8":
+        tercatat["takhrij8"].setdefault(objek, n)
+    else:
+        tercatat["khilaf"] += 1
+
+
+def _cek_bentrok_riset(bentrok, baris, perhatian):
     for n, istilah, pola, sumber in bentrok:
-        terdekat = None  # (sumber yang belum dirujuk, baris naskah) paragraf pemuat istilah yang paling dekat lengkap
+        terdekat = None
         for nb, b in itertools.takewhile(lambda nb_b: not nb_b[1].startswith("#R"), baris):
             if b.startswith("@") or not pola.search(norma.norm(BUKTI.sub(" ", b))):
                 continue
@@ -205,21 +202,28 @@ def _periksa_langkah(isi, baris, perhatian):
             else:
                 perhatian.append(f"baris {terdekat[1]}: {BENTROK} «{istilah[:40]}» ({RISET} baris {n}): paragraf ini memuat "
                                  f"istilahnya tetapi belum merujuk {' '.join(sorted(terdekat[0]))} → {BENTROK_CARA}")
+
+
+def _kumpul_belum_naskah(baris, tercatat):
+    sudah_h, sudah_q, khilaf, bagian, bagian_khilaf, di_r = set(), set(), 0, None, set(), False
+    belum = {k: [] for k in LANGKAH}
+    belum["cari"] = [(n, f"«{judul[:40]}»") for n, judul, isi in _bagian_cari(baris)
+                     if not any(pola.search(isi) for pola in tercatat["cari"])]
     for n, b in baris:
         if b.startswith("#R"):
-            di_r = True  # daftar المصادر: bukan isi bahts
+            di_r = True
         if b.startswith("@") or di_r:
             continue
         if judul_baris(b, JUDUL_ISI):
             bagian = n
-        b = BUKTI.sub(" ", b)  # {Q:} di potongan bukti <<sid|juz|hal|…>> adalah lafaz kitab, bukan ayat yang dibahas
+        b = BUKTI.sub(" ", b)
         for kunci in H_TANDA.findall(b):
             if kunci not in tercatat["takhrij8"] and kunci not in sudah_h:
                 belum["takhrij8"].append((n, kunci))
             sudah_h.add(kunci)
         for spec in Q_TANDA.findall(b):
             try:
-                _, s, nomor = ayat(spec)  # tanda yang sudah ditolak parser jangan dikembangkan jadi rentang riset
+                _, s, nomor = ayat(spec)
             except (TandaRusak, ValueError):
                 continue
             a, _, z = nomor.partition("-")
@@ -227,15 +231,19 @@ def _periksa_langkah(isi, baris, perhatian):
             if ayat_ - tercatat["tafsir"] - sudah_q:
                 belum["tafsir"].append((n, f"{s}:{nomor}"))
             sudah_q |= ayat_
-        # satu masalah khilaf = satu bagian (judul #K/#F/#B/#M/#S) yang memuat «القول الأول»; baris khilaf ke-k
-        # di riset.txt menutup masalah ke-k, jadi tiap masalah perlu barisnya sendiri
         if bagian not in bagian_khilaf and KHILAF_TANDA.search(norma.HARAKAT.sub("", b)):
             bagian_khilaf.add(bagian)
             khilaf += 1
             if khilaf > tercatat["khilaf"]:
                 belum["khilaf"].append((n, f"ke-{khilaf}"))
-    # satu baris per langkah, bukan per objek: ratusan ayat/hadits tidak menenggelamkan perhatian lain.
-    # Semua objeknya tetap disebut (itulah yang harus dicatat); barisnya di awal, untuk pemakai dan tes jebakan
+    return belum, sudah_h
+
+
+def _periksa_langkah(isi, baris, perhatian):
+    """Langkah riset wajib yang tidak meninggalkan jejak di kitab lokal (AGENTS.md Alur kerja langkah 2)."""
+    tercatat, bentrok = _urai_baris_riset(isi, perhatian)
+    _cek_bentrok_riset(bentrok, baris, perhatian)
+    belum, sudah_h = _kumpul_belum_naskah(baris, tercatat)
     for langkah, objek in sorted(((k, v) for k, v in belum.items() if v), key=lambda kv: kv[1][0][0]):
         sifat = LANGKAH[langkah]
         perhatian.append(f"baris {daftar_baris(n for n, _ in objek)}: {langkah} belum tercatat di {RISET} untuk "

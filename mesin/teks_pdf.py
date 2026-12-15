@@ -6,7 +6,12 @@ membaliknya per huruf. Glyph sambungan (mis. «لا», «في», «لله») dip
 sehingga ikut terbalik: «الله» tersalin «هللا», «المقدمة» «املقدمة». Word juga kadang memetakan glyph harakat ke huruf
 lain (syaddah jadi «ن»). Yang diubah hanya peta glyph -> huruf (ToUnicode); tampilan halaman tidak berubah.
 """
+from __future__ import annotations
+
 import enum, os, re, unicodedata
+from collections.abc import Callable, Mapping, Sequence
+from pathlib import Path
+from typing import Any
 
 import huruf
 from berkas import sementara
@@ -23,7 +28,7 @@ ARAB = re.compile(r"[\u0600-\u06ff\ufb50-\ufdff\ufe70-\ufeff]")
 HARAKAT = re.compile(r"[\u064b-\u065f\u0670]")
 
 
-def _isi_glyph(basefont, daftar):
+def _isi_glyph(basefont: str, daftar: Mapping[str, Path]) -> dict[int, tuple[str | None, str | None]]:
     """{nomor glyph: (teks, kode)} dari berkas huruf yang dipakai Word; {} kalau berkasnya tidak ketemu.
     teks = huruf yang digambar glyph itu: dari cmap, lalu lewat GSUB ke bentuk awal/tengah/akhir (ganti tunggal) dan
     ligatur (gabungan bagian-bagiannya); None kalau tidak tunggal. kode = huruf Unicode glyph itu sendiri di cmap."""
@@ -70,16 +75,16 @@ def _isi_glyph(basefont, daftar):
     return {}
 
 
-def _baca(s):
+def _baca(s: str) -> str:
     """Bentuk sajian (mis. U+FC60 « َّ» atau U+FEFB «لا») -> huruf biasa, tanpa spasi pengantar harakat lepas."""
     return unicodedata.normalize("NFKC", s).strip()
 
 
-def _dasar(s):
+def _dasar(s: str) -> str:
     return HARAKAT.sub("", s).replace(" ", "")
 
 
-def _peta(teks):
+def _peta(teks: str) -> dict[int, str]:
     """ToUnicode -> {glyph: teks}, bfchar dan bfrange."""
     peta = {}
     hx = lambda h: bytes.fromhex(h).decode("utf-16-be")
@@ -99,7 +104,7 @@ def _peta(teks):
     return peta
 
 
-def _cmap(peta):
+def _cmap(peta: Mapping[int, str]) -> bytes:
     baris = [f"<{g:04X}> <{s.encode('utf-16-be').hex().upper()}>" for g, s in sorted(peta.items())]
     blok = "".join(f"{len(baris[i:i + 100])} beginbfchar\n" + "\n".join(baris[i:i + 100]) + "\nendbfchar\n"
                    for i in range(0, len(baris), 100))
@@ -113,7 +118,7 @@ def _cmap(peta):
 _REF_PDF = re.compile(r"(\d+)\s+\d+\s+R")
 
 
-def _gid(doc, font_xref):
+def _gid(doc: Any, font_xref: int) -> Callable[[int], int]:
     """Nomor glyph di PDF (CID) -> nomor glyph di berkas huruf. Word kadang menulis peta CIDToGIDMap sendiri, bukan
     Identity (nomor halaman: CID 49 = glyph ١ nomor 206); tanpa peta itu glyph ١ dibaca sebagai huruf lain."""
     jenis, nilai = doc.xref_get_key(font_xref, "DescendantFonts")
@@ -133,7 +138,7 @@ def _gid(doc, font_xref):
     return lambda c: int.from_bytes(data[2 * c:2 * c + 2], "big") if 2 * c + 2 <= len(data) else c
 
 
-def _baris(hal):
+def _baris(hal: Any) -> list[tuple[float, float, float, float, str, bool, bool]]:
     """[(y_bawah, x0, x1, ukuran, teks, math, y_atas)] tiap potongan teks halaman (y dari bawah halaman, satuan pt)."""
     tinggi = float(hal.rect.height)
     out = []
@@ -151,7 +156,7 @@ def _baris(hal):
     return out
 
 
-def _gambar(hal):
+def _gambar(hal: Any) -> list[tuple[float, float]]:
     """(bawah, puncak) dalam pt dari bawah halaman untuk tiap gambar yang digambar di halaman: dipakai untuk
     memastikan pengantar «…الآتي:» diikuti gambar #G, serta membedakan gambar isi dari logo di kepala/kaki halaman."""
     tinggi = float(hal.rect.height)
@@ -165,7 +170,7 @@ SISA_KATA = 40
 SISA_BARIS = 5
 
 
-def _jumlah_baris(potong, ukuran):
+def _jumlah_baris(potong: Sequence[tuple[Any, ...]], ukuran: float) -> int:
     """Jumlah baris teks dari potongan `_baris`: potongan yang tingginya berselisih kurang dari ±0,6 ukuran matan = satu
     baris (sel tabel dan huruf ayat yang naik-turun sedikit)."""
     y = sorted(p[0] for p in potong)
@@ -176,7 +181,7 @@ TEPI = 65  # pt dari tepi atas/bawah: nomor halaman (1,25 cm) ada di sini, matan
 BATAS_TEPI = 18  # pt (±6 mm) dari tepi kiri/kanan kertas: teks/rumus/tabel yang melewati batas ini hampir terpotong
 
 
-def _jenis_nomor(tepi):
+def _jenis_nomor(tepi: Sequence[str]) -> JenisNomor | None:
     """Jenis nomor halaman dari potongan teks kepala dan kaki halaman (@kepala: nomor di kaki, atau di kepala di samping
     judul dan garis): potongan yang isinya angka saja (tanpa spasi, tanda arah, dan «-» pengapit @kepala: kaki).
     Tanpa itu, potongan pendek tanpa angka = nomor huruf (@nomor: abjad); judul dan garis «____» di kepala lebih
@@ -188,7 +193,7 @@ def _jenis_nomor(tepi):
     return JenisNomor.LAIN if any(len(s) <= 3 for s in bersih) else None
 
 
-def _ada(kata, teks):
+def _ada(kata: str, teks: str) -> bool:
     """`kata` (padat) ada di `teks`, boleh dengan urutan huruf yang tertukar: teks PDF Word membalik huruf glyph
     sambungan («بين» tersalin «بني», «الإسلام» «اإلسالم») dan kadang memindah ujung baris ke awalnya («…عند الفقهاء»
     tersalin «ءاحكم … عند الفقه»), jadi tiap baris juga dicoba diputar. Huruf yang kurang atau lebih tetap tidak ada
@@ -199,84 +204,81 @@ def _ada(kata, teks):
     return any(kata in c or any(sorted(c[i:i + n]) == urut for i in range(len(c) - n + 1)) for c in calon)
 
 
-def periksa(pdf, bahan):
-    """Peringatan sesudah rakit (tidak menggagalkan): titik-titik isian di sampul, @judul yang tidak ada di sampul, jenis
-    angka nomor halaman yang tidak sesuai @angka, ukuran kertas yang bercampur, halaman kosong, teks/rumus yang meluap
-    ke tepi kertas, baris terakhir matan halaman yang berakhir «:», dan halaman sisa di bagian belakang (lihat SISA_KATA).
-    Teks PDF buatan Word
-    tidak tersalin persis (huruf sambung, angka ٠-٩), jadi pencocokannya longgar: yang diperingatkan hanya yang jelas."""
-    import pymupdf
-    meta, rencana = bahan["meta"], bahan.get("cetak") or {}
-    fmt = rencana.get("format") or bahan["format"]
+def _periksa_sampul_pdf(sampul: str, meta: Mapping[str, Any]) -> list[str]:
     pesan = []
-    # halaman 1 = sampul (bukan potongan --fasl tanpa sampul)
-    tanpa_sampul = rencana["buang_sampul"] if "buang_sampul" in rencana else meta.get("tanpa_sampul")
-    awal = 0 if tanpa_sampul else 1
-    hindi = meta.get("angka", "hindi") == "hindi"
+    polos = re.sub(r"\s+", "", sampul.replace("…", "...")).translate(ANGKA_LATIN)
+    nim = str(meta.get("nim") or "").translate(ANGKA_LATIN)
+    for n in {nim, nim[::-1]} - {""}:
+        polos = polos.replace(n, "")
+    if re.search(r"\.{4,}|0{4,}", polos):
+        pesan.append("titik-titik isian («....» atau «٠٠٠٠») masih tercetak di sampul: isi atau hapus di "
+                     + ("templat Word (@templat)." if meta.get("templat") else "naskah."))
+    if meta.get("samaran"):
+        pesan.append(f"sampul memakai nama samaran «{meta['nama']}» dan nomor «{meta.get('nim', '')}» (@nama: samaran): "
+                     "ganti @nama dan @nim di naskah lalu rakit lagi, atau minta mahasiswanya menggantinya sendiri di Word "
+                     "sebelum dikumpulkan.")
+    hilang = [k for k in norm(str(meta.get("judul", ""))).split() if padat(k) and not _ada(padat(k), sampul)]
+    if hilang:
+        pesan.append(f"sampul tidak memuat @judul persis (tidak terbaca: {' '.join(hilang)}): samakan judul di "
+                     + ("sampul templat Word dengan @judul." if meta.get("templat") else "sampul dengan @judul."))
+    return pesan
+
+
+def _periksa_isi_halaman(
+    doc: Any, awal: int, fmt: Mapping[str, Any], judul_belakang: set[str]
+) -> tuple[dict[int, JenisNomor], list[int], list[int], list[int], list[int]]:
     nomor, ujung, kosong, meluap, sisa = {}, [], [], [], []
-    # judul bagian sesudah isi (المصادر, فهرس): halaman sejak judul pertamanya yang tanpa judul dan berisi sedikit kata
-    # = lanjutan tabel/daftar halaman sebelumnya yang meluap beberapa baris
-    # فهرس الموضوعات di depan (@maudhuat_letak: awal) bukan bagian belakang: judulnya tidak memulai pemeriksaan ini
-    judul_belakang = {"".join(sorted(padat(b["judul"]))) for b in rencana.get("bagian") or ()
-                      if b.get("judul") and not b.get("awal")}
     belakang = False
-    # isi halaman di atas catatan kaki = yang lebih besar daripada huruf catatan kaki: matan, judul, kutipan #Q, dan sel #J.
-    # Sel #J (rakit.ps1 $uTabel, tepat di antara matan dan catatan kaki) terbaca ±0,2 pt lebih kecil daripada ukurannya:
-    # batas di tengah matan-catatan membuang tabel, lalu pengantar «…الآتي:» di atas tabel jadi «baris terakhir» palsu
     batas = float(fmt["catatan"]) + 0.5
-    with pymupdf.open(pdf) as doc:
-        if awal and len(doc):
-            sampul = doc[0].get_text("text") or ""
-            polos = re.sub(r"\s+", "", sampul.replace("…", "...")).translate(ANGKA_LATIN)
-            nim = str(meta.get("nim") or "").translate(ANGKA_LATIN)
-            for n in {nim, nim[::-1]} - {""}:                # nomor mahasiswa contoh «000000000» bukan isian kosong
-                polos = polos.replace(n, "")
-            if re.search(r"\.{4,}|0{4,}", polos):
-                pesan.append("titik-titik isian («....» atau «٠٠٠٠») masih tercetak di sampul: isi atau hapus di "
-                             + ("templat Word (@templat)." if meta.get("templat") else "naskah."))
-            if meta.get("samaran"):
-                pesan.append(f"sampul memakai nama samaran «{meta['nama']}» dan nomor «{meta.get('nim', '')}» (@nama: samaran): "
-                             "ganti @nama dan @nim di naskah lalu rakit lagi, atau minta mahasiswanya menggantinya sendiri di Word "
-                             "sebelum dikumpulkan.")
-            hilang = [k for k in norm(str(meta.get("judul", ""))).split() if padat(k) and not _ada(padat(k), sampul)]
-            if hilang:
-                pesan.append(f"sampul tidak memuat @judul persis (tidak terbaca: {' '.join(hilang)}): samakan judul di "
-                             + ("sampul templat Word dengan @judul." if meta.get("templat") else "sampul dengan @judul."))
-        ukuran = sorted({(round(float(h.rect.width)), round(float(h.rect.height))) for h in doc})
-        for i in range(awal + 1, len(doc) + 1):
-            hal = doc[i - 1]
-            lebar, tinggi = float(hal.rect.width), float(hal.rect.height)
-            potong = sorted(_baris(hal), key=lambda p: -p[1])
-            gambar = _gambar(hal)
-            jenis = _jenis_nomor([t for y, _x0, _x1, _u, t, _m, _ya in potong if y < TEPI or y > tinggi - TEPI])
-            if jenis:
-                nomor[i] = jenis
-            isi = [p for p in potong if TEPI < p[0] < tinggi - TEPI]
-            gambar_isi = [g for g in gambar if g[1] > TEPI and g[0] < tinggi - TEPI]
-            if not isi and not gambar_isi:
-                kosong.append(i)
-            if any(x0 < BATAS_TEPI or x1 > lebar - BATAS_TEPI for _, x0, x1, _, _, _, _ in isi):
-                meluap.append(i)
-            besar = {}  # baris berhuruf lebih besar dari matan = judul
-            for y, _x0, _x1, u, t, _m, _ya in isi:
-                if u > float(fmt["matan"]) + 0.5:
-                    besar.setdefault(round(y), []).append(t)
-            if not belakang and any("".join(sorted(padat("".join(t)))) in judul_belakang for t in besar.values()):
-                belakang = True
-            elif belakang and not besar and isi and (sum(len(t.split()) for _, _, _, _, t, _, _ in isi) < SISA_KATA
-                                                     or _jumlah_baris(isi, float(fmt["matan"])) <= SISA_BARIS):
-                sisa.append(i)
-            matan = [p for p in isi if p[3] >= batas]
-            if matan:
-                y0 = min(p[0] for p in matan)
-                akhir = "".join(t for y, _x0, _x1, _u, t, _m, _ya in matan if abs(y - y0) < 3).strip()
-                while re.search(r"\([^()]{1,4}\)$", akhir):   # nomor catatan kaki «(١)» sesudah «:»
-                    akhir = re.sub(r"\s*\([^()]{1,4}\)$", "", akhir)
-                batas_rumus = float(fmt.get("latin", 12))  # #E baris sendiri = latin + 1; catatan kaki = latin - 2
-                disusul_isi = any(TEPI < puncak < y0 for _, puncak in gambar) or any(
-                    TEPI < y < y0 - 2 and u >= batas_rumus and math for y, _x0, _x1, u, _t, math, _ya in potong)
-                if akhir.endswith(":") and not disusul_isi:   # disusul gambar #G atau rumus #E = tidak terpisah
-                    ujung.append(i)
+    batas_rumus = float(fmt.get("latin", 12))
+    matan_pt = float(fmt["matan"])
+    for i in range(awal + 1, len(doc) + 1):
+        hal = doc[i - 1]
+        lebar, tinggi = float(hal.rect.width), float(hal.rect.height)
+        potong = sorted(_baris(hal), key=lambda p: -p[1])
+        gambar = _gambar(hal)
+        jenis = _jenis_nomor([t for y, _x0, _x1, _u, t, _m, _ya in potong if y < TEPI or y > tinggi - TEPI])
+        if jenis:
+            nomor[i] = jenis
+        isi = [p for p in potong if TEPI < p[0] < tinggi - TEPI]
+        gambar_isi = [g for g in gambar if g[1] > TEPI and g[0] < tinggi - TEPI]
+        if not isi and not gambar_isi:
+            kosong.append(i)
+        if any(x0 < BATAS_TEPI or x1 > lebar - BATAS_TEPI for _, x0, x1, _, _, _, _ in isi):
+            meluap.append(i)
+        besar = {}
+        for y, _x0, _x1, u, t, _m, _ya in isi:
+            if u > matan_pt + 0.5:
+                besar.setdefault(round(y), []).append(t)
+        if not belakang and any("".join(sorted(padat("".join(t)))) in judul_belakang for t in besar.values()):
+            belakang = True
+        elif belakang and not besar and isi and (sum(len(t.split()) for _, _, _, _, t, _, _ in isi) < SISA_KATA
+                                                 or _jumlah_baris(isi, matan_pt) <= SISA_BARIS):
+            sisa.append(i)
+        matan = [p for p in isi if p[3] >= batas]
+        if matan and _ujung_pengantar(matan, potong, gambar, batas_rumus):
+            ujung.append(i)
+    return nomor, ujung, kosong, meluap, sisa
+
+
+def _ujung_pengantar(
+    matan: Sequence[tuple[Any, ...]], potong: Sequence[tuple[Any, ...]], gambar: Sequence[tuple[float, float]], batas_rumus: float
+) -> bool:
+    y0 = min(p[0] for p in matan)
+    akhir = "".join(t for y, _x0, _x1, _u, t, _m, _ya in matan if abs(y - y0) < 3).strip()
+    while re.search(r"\([^()]{1,4}\)$", akhir):
+        akhir = re.sub(r"\s*\([^()]{1,4}\)$", "", akhir)
+    disusul_isi = any(TEPI < puncak < y0 for _, puncak in gambar) or any(
+        TEPI < y < y0 - 2 and u >= batas_rumus and math for y, _x0, _x1, u, _t, math, _ya in potong)
+    return akhir.endswith(":") and not disusul_isi
+
+
+def _format_peringatan_pdf(
+    nomor: Mapping[int, JenisNomor], ukuran: Sequence[tuple[int, int]], kosong: Sequence[int], meluap: Sequence[int],
+    sisa: Sequence[int], ujung: Sequence[int], meta: Mapping[str, Any], rencana: Mapping[str, Any],
+) -> list[str]:
+    pesan = []
+    hindi = meta.get("angka", "hindi") == "hindi"
     if hindi:
         salah = [i for i, j in nomor.items() if j is JenisNomor.LATIN]
     else:
@@ -288,7 +290,7 @@ def periksa(pdf, bahan):
         jenis, lawan = ("0123", "٠١٢٣ (bawaan)") if hindi else ("bukan 0123", "0123 (@angka: latin)")
         pesan.append(f"nomor halaman tercetak {jenis} padahal @angka {lawan} di {len(salah)} halaman "
                      f"(halaman PDF ke-{', '.join(map(str, salah[:5]))}{' …' if len(salah) > 5 else ''}): rakit lagi.")
-    if len(ukuran) > 1:   # mis. sampul @templat Letter di depan isi A4: cetakan berlainan ukuran
+    if len(ukuran) > 1:
         pesan.append("ukuran kertas di PDF ini bercampur (" + "، ".join(f"{w}×{h} pt" for w, h in ukuran)
                      + "): semua halaman semestinya A4; rakit lagi, masih begitu → sebut di laporan akhir.")
     if kosong:
@@ -308,10 +310,28 @@ def periksa(pdf, bahan):
     return pesan
 
 
-def betulkan(pdf):
+def periksa(pdf: str | os.PathLike[str], bahan: Mapping[str, Any]) -> list[str]:
+    """Peringatan sesudah rakit (tidak menggagalkan): sampul, angka halaman, ukuran kertas, halaman kosong/meluap/sisa/ujung."""
+    import pymupdf
+    meta, rencana = bahan["meta"], bahan.get("cetak") or {}
+    fmt = rencana.get("format") or bahan["format"]
+    pesan = []
+    tanpa_sampul = rencana["buang_sampul"] if "buang_sampul" in rencana else meta.get("tanpa_sampul")
+    awal = 0 if tanpa_sampul else 1
+    judul_belakang = {"".join(sorted(padat(b["judul"]))) for b in rencana.get("bagian") or ()
+                      if b.get("judul") and not b.get("awal")}
+    with pymupdf.open(pdf) as doc:
+        if awal and len(doc):
+            pesan += _periksa_sampul_pdf(doc[0].get_text("text") or "", meta)
+        ukuran = sorted({(round(float(h.rect.width)), round(float(h.rect.height))) for h in doc})
+        nomor, ujung, kosong, meluap, sisa = _periksa_isi_halaman(doc, awal, fmt, judul_belakang)
+    pesan += _format_peringatan_pdf(nomor, ukuran, kosong, meluap, sisa, ujung, meta, rencana)
+    return pesan
+
+
+def betulkan(pdf: str | os.PathLike[str]) -> int:
     """Tulis ulang peta glyph -> huruf tiap huruf Word (Type0) di `pdf`. Hasil: jumlah glyph yang petanya diubah."""
     import pymupdf
-    from pathlib import Path
     daftar = huruf.berkas() if os.name == "nt" else {}
     sudah, ubah = set(), 0
     with pymupdf.open(stream=Path(pdf).read_bytes(), filetype="pdf") as doc:

@@ -18,7 +18,7 @@ NS = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
 
 
 def utama():
-    sys.stdout.reconfigure(encoding="utf8")
+    if hasattr(sys.stdout, 'reconfigure'): sys.stdout.reconfigure(encoding="utf8")
     if alasan := tanpa_word():
         print("lewati uji tabel Word: " + alasan)
         return
@@ -195,6 +195,21 @@ def pengantar_disusul():
             assert "berakhir «:»" not in r.stdout, f"@format: {profil}: {r.stdout}"
         print(f"lolos pengantar «:» disusul #J tanpa PERINGATAN (@format: {profil})", flush=True)
 
+
+
+def _jalankan_word():
+    import pytest
+    from bantu import tanpa_word
+    if alasan := tanpa_word():
+        pytest.skip(alasan)
+    utama()
+
+
+try:
+    import pytest as _pytest
+    test_uji_tabel_word = _pytest.mark.word(_jalankan_word)
+except ImportError:
+    pass
 
 if __name__ == "__main__":
     utama()

@@ -1,8 +1,12 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """`bukti <folder>`: untuk pemeriksa, tiap catatan kaki berbukti dicetak bersama teks kitab di sekitar letak
 kutipannya, tiap {Q:} dengan teks ayatnya, dan tiap paragraf isi tanpa catatan kaki."""
-import re
+from __future__ import annotations
+
+import os, re
+from collections.abc import Iterable, Iterator, Sequence
 from pathlib import Path
+from typing import Any
 
 import cocok
 import norma
@@ -15,12 +19,12 @@ from olah import urai_struktur
 SEKITAR = 300  # huruf teks kitab yang dicetak `bukti` sebelum dan sesudah letak kutipan
 
 
-def _ringkas(t, maks=200):
+def _ringkas(t: str, maks: int = 200) -> str:
     t = re.sub(r"\s+", " ", t).strip()
     return t if len(t) <= maks else f"{t[:maks // 2]} … {t[-maks // 2:]}"
 
 
-def _teks_halaman(sid, juz, p1, p2, bagian):
+def _teks_halaman(sid: int, juz: Any, p1: int, p2: int, bagian: str) -> str:
     """Teks asli (tanpa tag dan harakat) bagian rekaman halaman p1..p2 saja, tiap halaman diawali ⦗n⦘.
     حاشية tanpa penanda halaman di rekaman banyak halaman: seluruhnya, ditandai ⦗awal-akhir⦘ (seperti `halaman`)."""
     out = []
@@ -38,7 +42,7 @@ def _teks_halaman(sid, juz, p1, p2, bagian):
     return " ".join(out)
 
 
-def _penunjuk_pdf(folder, berkas, hal, kutipan):
+def _penunjuk_pdf(folder: str | os.PathLike[str], berkas: str, hal: str, kutipan: str | None) -> str:
     """Baris `bukti` untuk <<luar|berkas.pdf|hal>>: cuplikan teks halaman PDF di folder bahts untuk pemeriksa."""
     folder = Path(folder).resolve()
     p = (folder / berkas.strip()).resolve()
@@ -62,7 +66,7 @@ def _penunjuk_pdf(folder, berkas, hal, kutipan):
     return f"{berkas} [PDF hal {hal}{warn}; teks PDF, {letak}; cocokkan sendiri lafaz dan angkanya]: {teks}"
 
 
-def _penunjuk_bukti(b, kutipan):
+def _penunjuk_bukti(b: Bukti, kutipan: str | None) -> list[str]:
     """Baris `bukti` untuk satu bukti Shamela b: nama kitab, rantai judul, dan teks halaman itu di sekitar kutipan."""
     e = b.salah()
     if e:
@@ -102,7 +106,7 @@ def _penunjuk_bukti(b, kutipan):
                 continue
             i = cocok.letak_asli(raw, qk)
             h = ([x[1] for x in re.finditer(r"⦗([\d-]+)⦘", raw[:i + 1])] or [hal])[-1]
-            a, z = max(0, i - SEKITAR), i + len(kutipan) + SEKITAR
+            a, z = max(0, i - SEKITAR), i + len(kutipan or "") + SEKITAR
             sebagian = f" (hanya awal kutipan yang ada: «{' '.join(kata_awal[:k])}»)" if k < len(kata_awal) else ""
             hasil.append(f"{shamela.letak(juz, h)}{tanda}{sebagian}: {'…' * (a > 0)}{raw[a:z]}{'…' * (z < len(raw))}")
             return hasil
@@ -113,7 +117,7 @@ def _penunjuk_bukti(b, kutipan):
     return hasil + [f"{shamela.letak(juz, (p1, p2))}: {sebab}; awal halaman: {raw[:2 * SEKITAR]}{'…' * (len(raw) > 2 * SEKITAR)}"]
 
 
-def _tanpa_catatan(blok, dikecualikan=()):
+def _tanpa_catatan(blok: Sequence[dict[str, Any]], dikecualikan: Iterable[int] = ()) -> Iterator[tuple[int, str]]:
     """(baris, teks) tiap paragraf isi tanpa satu pun catatan kaki. Isi = bab #F (bukan yang bernama مقدمة/خاتمة) dan
     #B/#M di bawahnya, atau #B/#M langsung sesudah #K المقدمة; #K dan المصادر (#R) bukan isi. `cek` tidak bisa
     menilai kalimat tanpa catatan kaki, jadi pemeriksa langkah 5 yang menilai apakah ada penisbatan atau fakta di
@@ -133,7 +137,7 @@ def _tanpa_catatan(blok, dikecualikan=()):
                 yield b["n"], teks
 
 
-def bukti(folder, dari=None, sampai=None):
+def bukti(folder: str | os.PathLike[str], dari: int | None = None, sampai: int | None = None) -> int:
     """`bukti`: untuk tiap catatan kaki berbukti <<sid|juz|hal…>> dan ayat {Q:} di baris dari..sampai (None = semua):
     paragraf matan dan isi catatan kaki utuh, lalu nama kitab, rantai judul, dan teks halaman kitab di sekitar letak
     kutipan; juga tiap paragraf isi tanpa catatan kaki (_tanpa_catatan), di urutan barisnya. Naskahnya diurai

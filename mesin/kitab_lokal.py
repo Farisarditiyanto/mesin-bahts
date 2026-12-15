@@ -78,7 +78,7 @@ def diunduh(sid):
     return (shamela.ROOT / str(sid) / "pages.jsonl.gz").exists()
 
 
-def salah_juz(sid, juz, hal):
+def _salah_juz(sid, juz, hal):
     """'' kalau kitab sid sudah diunduh dan punya juz itu; selain itu pesan kesalahannya."""
     if not diunduh(sid):
         return f"{BELUM_DIUNDUH.format(sid)} ({perintah(f'ambil {sid}')})"
@@ -104,7 +104,7 @@ def rentang_halaman(hal):
     return int(a), int(z or a)
 
 
-def salah_halaman(hal):
+def _salah_halaman(hal):
     """'' kalau halaman bukti «n» atau «n-m» masuk akal; selain itu pesan kesalahannya."""
     p1, p2 = rentang_halaman(hal)
     if p1 < 1:
@@ -148,7 +148,7 @@ class Bukti:
 
     def salah(self):
         """'' kalau juz dan halamannya ada di kitab itu; selain itu pesan kesalahannya."""
-        return salah_juz(self.sid, self.juz, self.hal) or salah_halaman(self.hal)
+        return _salah_juz(self.sid, self.juz, self.hal) or _salah_halaman(self.hal)
 
     def serentang(self):
         """Bukti yang sama dengan halaman ditulis «p1-p2» (bentuk pesan pemeriksaan ulang sebuah kutipan ke bukti ini)."""
@@ -318,7 +318,7 @@ def rangkaian_kitab(sid):
     return hasil
 
 
-def halaman_di(ruas, a, z):
+def _halaman_di(ruas, a, z):
     """Rentang halaman cetak (kecil-besar) potongan teks[a:z] rangkaian yang ruasnya `ruas` (lihat `rangkaian_kitab`):
     halaman awal ruas pertama yang berakhir sesudah a, halaman akhir ruas pertama yang berakhir di z atau sesudahnya."""
     padat_, s, awal, rek = ruas
@@ -341,7 +341,7 @@ def tempat_kitab(rangkaian, bagian):
     terbaik = None
     for juz, tanda, teks, ruas in rangkaian:
         for letak in susunan_bagian(teks, bagian):
-            h1, h2 = halaman_di(ruas, letak[0][0], letak[-1][1])
+            h1, h2 = _halaman_di(ruas, letak[0][0], letak[-1][1])
             lebar = (h2 or 0) - (h1 or 0)
             if lebar <= RENTANG_MAKS and (terbaik is None or lebar < terbaik[0]):
                 terbaik = lebar, shamela.nama_juz(juz), (h1, h2), tanda

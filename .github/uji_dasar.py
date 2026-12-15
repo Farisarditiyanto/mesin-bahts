@@ -51,11 +51,15 @@ def cek_bom_ps1(folder_mesin=MESIN):
 
 
 def utama():
-    sys.stdout.reconfigure(encoding="utf-8")
+    if hasattr(sys.stdout, 'reconfigure'): sys.stdout.reconfigure(encoding="utf-8")
     cek_impor_tanpa_siklus()
     cek_bom_ps1()
     print("lolos uji dasar: impor bebas siklus dan BOM .ps1")
 
+
+
+def test_uji_dasar():
+    utama()
 
 if __name__ == "__main__":
     utama()

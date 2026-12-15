@@ -1,28 +1,31 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Satu pintu mesin bahts: python mesin/bahts.py <perintah>. Tabel perintahnya (DAFTAR) = teks bantuan dan yang dijalankan."""
+from __future__ import annotations
+
 import os, re, sys
 # PYTHONDONTWRITEBYTECODE (dipasang banyak agen CLI) = modul mesin yang berubah sesudah `git pull` dikompilasi ulang tiap
 # perintah, selamanya (±100 ms tiap `cek`). mesin/__pycache__ tidak dilacak git.
 sys.dont_write_bytecode = False
-from collections.abc import Callable
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from dasar import HALAMAN_MAKS, SUBJUDUL, perintah, profil_format, versi_beda
 from huruf import FONT
 from produk import PERANGKAT_WINDOWS
 
 
-def _mod(nama):
+def _mod(nama: str) -> Any:
     return __import__(nama)
 
 
-def _http_error():
+def _http_error() -> type[Any]:
     import urllib.error
     return urllib.error.HTTPError
 
 
-def _gagal_jaringan():
+def _gagal_jaringan() -> tuple[type[BaseException], ...]:
     import jaringan
     return jaringan.GAGAL_JARINGAN
 
@@ -39,7 +42,7 @@ BUKAN_BAHTS = {"mesin", "kitab"}
 PUSTAKA = (("zstandard",) if sys.version_info < (3, 14) else ()) + ("pymupdf", "fontTools", "rapidfuzz")  # nama modul; pemasangannya di requirements.txt
 
 
-def siapkan():
+def siapkan() -> None:
     """Lengkapi yang tidak ikut repo: katalog kitab dan font mushaf. Aman diulang."""
     import hashlib
     import huruf, jaringan, shamela
@@ -73,13 +76,13 @@ def siapkan():
     print("Siap. Bahts baru: " + perintah('baru <folder> "<judul>"'))
 
 
-def periksa():
+def periksa() -> None:
     """Apa yang sudah siap di komputer ini, dan perintah untuk tiap yang belum. Tidak mengubah apa pun."""
     import importlib.util, sysconfig
     import huruf, shamela
     siap_cek, siap_rakit = True, True
 
-    def baris(ok, apa, kalau_belum, untuk_cek=True, untuk_rakit=True):
+    def baris(ok: bool, apa: str, kalau_belum: str, untuk_cek: bool = True, untuk_rakit: bool = True) -> None:
         nonlocal siap_cek, siap_rakit
         print(("SIAP   " if ok else "BELUM  ") + apa + ("" if ok else f"\n       -> {kalau_belum}"))
         siap_rakit &= ok or not untuk_rakit
@@ -127,14 +130,14 @@ def periksa():
     sys.exit(0 if siap_cek else 1)
 
 
-def semua_bahts():
+def semua_bahts() -> list[str]:
     """Jalur relatif tiap bahts, juga yang berada di bawah bahts/<orang>/."""
     ada = (n.parent.relative_to(AKAR) for pola in ("*/naskah.txt", "*/*/naskah.txt", "*/*/*/naskah.txt") for n in AKAR.glob(pola))
     return sorted(p.as_posix() for p in ada if p.parts[0] not in BUKAN_BAHTS)
 
 
-def folder_bahts(nama):
-    def folder(f):  # yang disebut berkas naskahnya, bukan foldernya
+def folder_bahts(nama: str) -> Path:
+    def folder(f: Path) -> Path:  # yang disebut berkas naskahnya, bukan foldernya
         return f.parent if f.name.lower() == "naskah.txt" else f
     f = folder((AKAR / nama).resolve())  # jalur lengkap («C:\\…\\mesin-bahts\\ikhlas») juga diterima
     # jalur relatif dibaca dulu dari folder tempat perintah dijalankan (mis. `cek .` di dalam folder bahts), lalu dari folder mesin
@@ -164,7 +167,7 @@ def folder_bahts(nama):
     sys.exit("\n".join(pesan))
 
 
-def baru(nama, judul):
+def baru(nama: str, judul: str) -> None:
     nama = nama.removeprefix("./").removeprefix(".\\").replace("\\", "/")
     if any(PERANGKAT_WINDOWS.fullmatch(x) for x in Path(nama).parts if x):
         sys.exit(f"Nama folder «{nama}»: nama perangkat Windows (CON, NUL, PRN, AUX, COM1-9, LPT1-9) tidak bisa dipakai.")
@@ -228,12 +231,12 @@ def baru(nama, judul):
               + ("\nContoh @jenis (huruf Arab, tercetak di sampul): بحث صفي للمستوى الرابع" if "jenis" in kosong else ""))
 
 
-def jalur_ketik(nama):
+def jalur_ketik(nama: str) -> str:
     """Bahts seperti diketik pemakai, untuk perintah yang disarankan."""
     return nama.rstrip("/\\") or nama  # «"folder\"»: garis miring menelan tanda petik penutupnya
 
 
-def cek(nama):
+def cek(nama: str) -> int:
     """Periksa naskah, tulis bahannya, cetak laporannya. Kembalikan jumlah galat."""
     import olah
     f = folder_bahts(nama)
@@ -243,7 +246,7 @@ def cek(nama):
     return len(hasil.ctx.galat)
 
 
-def ambil(nomor):
+def ambil(nomor: Sequence[str]) -> None:
     """Unduh tiap kitab; satu yang gagal tidak membatalkan yang lain. Keluar dengan kode 1 kalau ada yang belum terunduh.
     Nama folder bahts = semua kitab yang dirujuk bukti naskahnya (yang sudah ada dilewati)."""
     sid, bukan_folder = [], []
@@ -278,13 +281,14 @@ FASL = Bendera("--fasl", "--fasl perlu nomor #F, mis. --fasl 2", lambda x: x.sta
                "--fasl disebut lebih dari sekali; rentang ditulis --fasl 1-2")
 
 
-def urai(a, sah):
+def urai(a: Sequence[str], sah: Sequence[Any]) -> Iterator[tuple[str | None, Any]]:
     """Pengurai bendera semua perintah: tiap argumen jadi (nama bendera tanpa «--», nilai) atau (None, argumen), menurut
     urutan ketikannya. Bendera boleh di mana saja; yang salah pakai = ValueError saat sampai di situ."""
-    sah, a, tersebut = {b.nama: b for b in sah}, list(a), set()
-    while a:
-        x = a.pop(0)
-        b = sah.get(x)
+    peta = {b.nama: b for b in sah}
+    a_list, tersebut = list(a), set()
+    while a_list:
+        x = a_list.pop(0)
+        b = peta.get(x)
         if b is None or (x in tersebut and not b.ganda):
             yield None, x
         elif not b.kurang:
@@ -293,21 +297,21 @@ def urai(a, sah):
             tersebut.add(x)
             yield x[2:], True
         else:
-            if not a or b.bukan_nilai(a[0]):
+            if not a_list or b.bukan_nilai(a_list[0]):
                 raise ValueError(b.kurang)
             if x in tersebut:
                 raise ValueError(b.ganda)
             tersebut.add(x)
-            yield x[2:], a.pop(0)
+            yield x[2:], a_list.pop(0)
 
 
-def pisah(a, sah):
+def pisah(a: Sequence[str], sah: Sequence[Any]) -> tuple[list[str], dict[str, Any]]:
     """`urai` sampai habis: (argumen biasa, {bendera: nilai})."""
     urut = list(urai(a, sah))
     return [x for n, x in urut if n is None], {n: x for n, x in urut if n}
 
 
-def halaman(sid, juz, hal):
+def halaman(sid: str, juz: str, hal: str) -> bool:
     """`halaman` satu halaman atau rentang «10-14» (angka Arab boleh): agent tidak perlu memanggilnya berkali-kali."""
     import shamela
     m = re.fullmatch(r"(\d+)\s*-\s*(\d+)", str(hal))
@@ -330,7 +334,7 @@ def ketemu(n):
         sys.exit(1)
 
 
-def perintah_bukti(a):
+def perintah_bukti(a: Sequence[str]) -> None:
     """`bukti <folder> [baris|awal-akhir]`: penunjuk untuk pemeriksa (lihat penunjuk.bukti); 0 yang dicetak = kode keluar 1."""
     import penunjuk
     dari = sampai = None
@@ -342,7 +346,7 @@ def perintah_bukti(a):
     ketemu(penunjuk.bukti(folder_bahts(a[0]), dari, sampai))
 
 
-def _rakit(nama, fasl=None):
+def _rakit(nama: str, fasl: str | None = None) -> None:
     if os.name != "nt":
         galat = cek(nama)
         sys.exit(f"Belum dirakit: {galat} galat harus beres dulu." if galat else
@@ -350,7 +354,7 @@ def _rakit(nama, fasl=None):
     _mod("rakit").rakit(folder_bahts(nama), jalur_ketik(nama), fasl)
 
 
-def perintah_pratinjau(a):
+def perintah_pratinjau(a: Sequence[str]) -> None:
     """`pratinjau <folder> [halaman]`: halaman PDF hasil `rakit` jadi gambar PNG grid 2×2 di TEMP, untuk pemeriksa."""
     import pratinjau
     pratinjau.render(folder_bahts(a[0]), jalur_ketik(a[0]), *a[1:])
@@ -370,10 +374,10 @@ class Perintah:
     bendera: tuple = ()
 
     @property
-    def nama(self):
+    def nama(self) -> str:
         return self.bentuk.split()[0]
 
-    def bantuan(self):
+    def bantuan(self) -> str:
         awal, *lanjut = self.uraian.split("\n")
         kepala = self.bentuk if not awal else self.bentuk.ljust(KOLOM) if len(self.bentuk) < KOLOM else self.bentuk + "   "
         return "\n".join(["  " + kepala + awal] + [" " * (KOLOM + 2) + x for x in lanjut])
@@ -423,13 +427,13 @@ DAFTAR = (  # urutan dan judul kelompok = teks bantuan
 PERINTAH = {p.nama: p for p in DAFTAR if isinstance(p, Perintah) and p.jalankan}
 
 
-def bantuan():
+def bantuan() -> str:
     """Teks bantuan seluruhnya: tiap judul kelompok dan baris DAFTAR."""
     return "Satu pintu mesin bahts:  python mesin/bahts.py <perintah>\n" + "".join(
         f"\n{x}\n" if isinstance(x, str) else x.bantuan() + "\n" for x in DAFTAR)
 
 
-def tanda():
+def tanda() -> str:
     """Daftar tanda naskah: ditulis sekali di olah.py (pintu `cek`; penguraiannya di naskah.py), dicetak dari sana."""
     import olah
     return olah.TANDA

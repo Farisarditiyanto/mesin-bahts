@@ -10,7 +10,7 @@ import atexit, json, os, re, subprocess, sys, tempfile
 from pathlib import Path
 from unittest.mock import patch
 
-sys.stdout.reconfigure(encoding="utf-8")
+if hasattr(sys.stdout, 'reconfigure'): sys.stdout.reconfigure(encoding="utf-8")
 from uji_semua import kitab_ci
 from bantu import SAMPUL_UJI, cli_dalam_proses, salin_mesin
 REPO = Path(__file__).resolve().parent.parent
@@ -32,124 +32,134 @@ def jalankan(*a):
     return kode, out.replace("\r\n", "\n"), err.replace("\r\n", "\n")
 
 
-gagal = []
-kode, out, err = jalankan("halaman", "11223", "-", "3")
-if kode or "\r" in out:
-    gagal.append(f"halaman 11223 - 3: kode {kode}, «\\r» mentah {out.count(chr(13))}")
-if not any(b.startswith("الحمد لله، نحمده") for b in out.split("\n")):
-    gagal.append("halaman 11223 - 3: «الحمد لله، نحمده» tidak mulai di baris sendiri (tersambung ke «﷽»)")
+def utama():
+    gagal = []
+    kode, out, err = jalankan("halaman", "11223", "-", "3")
+    if kode or "\r" in out:
+        gagal.append(f"halaman 11223 - 3: kode {kode}, «\\r» mentah {out.count(chr(13))}")
+    if not any(b.startswith("الحمد لله، نحمده") for b in out.split("\n")):
+        gagal.append("halaman 11223 - 3: «الحمد لله، نحمده» tidak mulai di baris sendiri (tersambung ke «﷽»)")
 
-for a in (["halaman", "11223", "-", "3", "4"],
-          ["kartu", "11223", "2348"]):
-    kode, out, err = jalankan(*a)
-    if kode != 1 or out.strip() or "berlebih" not in err:
-        gagal.append(f"{' '.join(a)}: harus ditolak (kode 1, tanpa hasil); kode {kode}, keluaran {out[:80]!r}, galat {err[:80]!r}")
+    for a in (["halaman", "11223", "-", "3", "4"],
+              ["kartu", "11223", "2348"]):
+        kode, out, err = jalankan(*a)
+        if kode != 1 or out.strip() or "berlebih" not in err:
+            gagal.append(f"{' '.join(a)}: harus ditolak (kode 1, tanpa hasil); kode {kode}, keluaran {out[:80]!r}, galat {err[:80]!r}")
 
-# `kartu`: data cetak disalin apa adanya ke catatan kaki, jadi gelar di awal nama muhaqqiq dibuang («إلغاء الألقاب»،
-# أبو سليمان ص175-176); «الشيخ» di tengah nama adalah bagian nama («يوسف الشيخ محمد البقاعي», 11825)
-for sid, harus, jangan in (("2348", "تعليق وتحقيق: ماهر ياسين الفحل", "الدكتور ماهر"),
-                           ("11825", "راجعه: يوسف الشيخ محمد البقاعي", None)):
-    kode, out, err = jalankan("kartu", sid)
-    if kode or harus not in out or (jangan and jangan in out):
-        gagal.append(f"kartu {sid}: harus memuat «{harus}»" + (f" tanpa «{jangan}»" if jangan else "") + f"; keluaran {out[:300]!r}")
-# `kartu`: bukti siap pakai di baris terakhirnya memakai juz yang diterima `cek` (kitab berjilid tidak ditulis «-»,
-# juga yang halamannya bersambung) dan halaman yang terbaca
-(AKAR / "uji-kartu").mkdir()
-
-
-def cek_bukti(bukti):
-    (AKAR / "uji-kartu" / "naskah.txt").write_text(
-        f"@judul: اختبار\n{SAMPUL_UJI}@tanpa: pustaka\n#K مقدمة\nهذا معنى[^انظر: كتاب، ص5. {bukti}].\n", encoding="utf8")
-    return jalankan("cek", "uji-kartu")[1]
+    # `kartu`: data cetak disalin apa adanya ke catatan kaki, jadi gelar di awal nama muhaqqiq dibuang («إلغاء الألقاب»،
+    # أبو سليمان ص175-176); «الشيخ» di tengah nama adalah bagian nama («يوسف الشيخ محمد البقاعي», 11825)
+    for sid, harus, jangan in (("2348", "تعليق وتحقيق: ماهر ياسين الفحل", "الدكتور ماهر"),
+                               ("11825", "راجعه: يوسف الشيخ محمد البقاعي", None)):
+        kode, out, err = jalankan("kartu", sid)
+        if kode or harus not in out or (jangan and jangan in out):
+            gagal.append(f"kartu {sid}: harus memuat «{harus}»" + (f" tanpa «{jangan}»" if jangan else "") + f"; keluaran {out[:300]!r}")
+    # `kartu`: bukti siap pakai di baris terakhirnya memakai juz yang diterima `cek` (kitab berjilid tidak ditulis «-»,
+    # juga yang halamannya bersambung) dan halaman yang terbaca
+    (AKAR / "uji-kartu").mkdir()
 
 
-if "kitab 1082 berjilid: tulis juz-nya" not in cek_bukti("<<1082|-|5>>"):
-    gagal.append("cek: juz «-» di kitab berjilid (1082) tidak ditolak")
-for sid in kitab_ci():
-    bukti = jalankan("kartu", str(sid))[1].strip().splitlines()[-1]
-    m = (re.search(rf"<<{sid}\|([^|<>]+)\|(\d+)>>", bukti)
-         or re.search(rf"<<{sid}\|(-)\|<hal>>> \(kitab satu jilid: juz \"-\"; halaman (\d+)-", bukti))
-    if not m:
-        gagal.append(f"kartu {sid}: baris terakhir bukan bukti siap pakai: {bukti!r}")
-        continue
-    juz, hal = m.groups()
-    if jalankan("halaman", str(sid), juz, hal)[0]:
-        gagal.append(f"kartu {sid}: halaman {juz}/{hal} dari baris bukti tidak terbaca")
-    if "berjilid" in cek_bukti(f"<<{sid}|{juz}|{hal}>>"):
-        gagal.append(f"kartu {sid}: juz «{juz}» dari baris bukti ditolak `cek`: {bukti!r}")
-kode, out, err = jalankan("kartu", "11223", "--salah")
-if kode != 1 or "berlebih" not in err:
-    gagal.append(f"kartu 11223 --salah: harus ditolak; kode {kode}, galat {err[:80]!r}")
-if os.name == "nt":
-    # Nama huruf di daftar huruf Windows bisa berbentuk PostScript tanpa spasi («NotoNaskhArabic-Regular (TrueType)»):
-    # profil «Noto Naskh Arabic» tetap terbaca terpasang. Daftarnya ditiru (runner tanpa huruf itu), periksa sungguhan
-    sys.path.insert(0, str(AKAR / "mesin"))
-    import dasar, huruf
-    profil_jalur = AKAR / "mesin" / "format.json"
-    profil_asli = profil_jalur.read_bytes()
-    profil = json.loads(profil_asli)
-    profil["uji_noto"] = {**profil["imam_ayat16"], "huruf": "Noto Naskh Arabic"}
-    profil["uji_sakkal"] = {**profil["imam_ayat16"], "huruf_judul": "Sakkal Majalla"}
-    profil_jalur.write_text(json.dumps(profil, ensure_ascii=False), encoding="utf8")
-    tiruan = [("NotoNaskhArabic-Regular", Path("NotoNaskhArabic-Regular.ttf")), ("Traditional Arabic", Path("trado.ttf"))]
-    try:
-        dasar.profil_format.cache_clear()
-        with patch.object(huruf, "terdaftar", lambda: iter(tiruan)):
-            kode, out, err = cli_dalam_proses(AKAR, "periksa")
-    finally:
-        profil_jalur.write_bytes(profil_asli)
-        dasar.profil_format.cache_clear()
-    baris_noto = [b for b in out.splitlines() if "Noto Naskh Arabic" in b]
-    if not baris_noto or not baris_noto[0].startswith("SIAP"):
-        gagal.append(f"periksa: «Noto Naskh Arabic» terdaftar sebagai «NotoNaskhArabic-Regular» harus SIAP; dapat {baris_noto!r} {err[-300:]!r}")
-    baris_sm = [b for b in out.splitlines() if "Sakkal Majalla" in b]
-    if not baris_sm or not baris_sm[0].startswith("BELUM") or "uji_sakkal" not in baris_sm[0]:
-        gagal.append(f"periksa: Sakkal Majalla tidak ada di daftar tiruan, harus BELUM (uji_sakkal); dapat {baris_sm!r}")
+    def cek_bukti(bukti):
+        (AKAR / "uji-kartu" / "naskah.txt").write_text(
+            f"@judul: اختبار\n{SAMPUL_UJI}@tanpa: pustaka\n#K مقدمة\nهذا معنى[^انظر: كتاب، ص5. {bukti}].\n", encoding="utf8")
+        return jalankan("cek", "uji-kartu")[1]
 
-# Penolakan bendera duplikat/tak-dikenal, `baru` perangkat Windows, `--fasl --fasl`, `kartu` putus, `sumber_tertimpa` khulasah
-uji_cli = AKAR / "uji-cli"
-uji_cli.mkdir()
-dasar_contoh = (REPO / "contoh" / "naskah.txt").read_text(encoding="utf8")
-(uji_cli / "naskah.txt").write_text(dasar_contoh, encoding="utf8")
-(uji_cli / "riset.txt").write_text("tafsir 1:2\ncari توحيد الربوبية\n", encoding="utf8")
 
-for cmd_salah in (["cek", "--salah"], ["cek", "--salah", "uji-cli"],
-                  ["rakit", "uji-cli", "--fasl", "--fasl"], ["rakit", "uji-cli", "--fasl", "1", "--fasl", "2"]):
-    kode, out, err = jalankan(*cmd_salah)
-    if kode != 1 or out.strip() or "Traceback" in err:
-        gagal.append(f"{' '.join(cmd_salah)}: harus ditolak (kode 1, tanpa stdout): kode {kode}, out {out[:80]!r}, err {err[:80]!r}")
-    if "--salah" in cmd_salah and "'--salah'" not in err:
-        gagal.append(f"{' '.join(cmd_salah)}: pesan galat harus menyebut '--salah', bukan argumen folder: {err[:120]!r}")
+    if "kitab 1082 berjilid: tulis juz-nya" not in cek_bukti("<<1082|-|5>>"):
+        gagal.append("cek: juz «-» di kitab berjilid (1082) tidak ditolak")
+    for sid in kitab_ci():
+        bukti = jalankan("kartu", str(sid))[1].strip().splitlines()[-1]
+        m = (re.search(rf"<<{sid}\|([^|<>]+)\|(\d+)>>", bukti)
+             or re.search(rf"<<{sid}\|(-)\|<hal>>> \(kitab satu jilid: juz \"-\"; halaman (\d+)-", bukti))
+        if not m:
+            gagal.append(f"kartu {sid}: baris terakhir bukan bukti siap pakai: {bukti!r}")
+            continue
+        juz, hal = m.groups()
+        if jalankan("halaman", str(sid), juz, hal)[0]:
+            gagal.append(f"kartu {sid}: halaman {juz}/{hal} dari baris bukti tidak terbaca")
+        if "berjilid" in cek_bukti(f"<<{sid}|{juz}|{hal}>>"):
+            gagal.append(f"kartu {sid}: juz «{juz}» dari baris bukti ditolak `cek`: {bukti!r}")
+    kode, out, err = jalankan("kartu", "11223", "--salah")
+    if kode != 1 or "berlebih" not in err:
+        gagal.append(f"kartu 11223 --salah: harus ditolak; kode {kode}, galat {err[:80]!r}")
+    if os.name == "nt":
+        # Nama huruf di daftar huruf Windows bisa berbentuk PostScript tanpa spasi («NotoNaskhArabic-Regular (TrueType)»):
+        # profil «Noto Naskh Arabic» tetap terbaca terpasang. Daftarnya ditiru (runner tanpa huruf itu), periksa sungguhan
+        sys.path.insert(0, str(AKAR / "mesin"))
+        import dasar, huruf
+        profil_jalur = AKAR / "mesin" / "format.json"
+        profil_asli = profil_jalur.read_bytes()
+        profil = json.loads(profil_asli)
+        profil["uji_noto"] = {**profil["imam_ayat16"], "huruf": "Noto Naskh Arabic"}
+        profil["uji_sakkal"] = {**profil["imam_ayat16"], "huruf_judul": "Sakkal Majalla"}
+        profil_jalur.write_text(json.dumps(profil, ensure_ascii=False), encoding="utf8")
+        tiruan = [("NotoNaskhArabic-Regular", Path("NotoNaskhArabic-Regular.ttf")), ("Traditional Arabic", Path("trado.ttf"))]
+        try:
+            dasar.profil_format.cache_clear()
+            with patch.object(huruf, "_terdaftar", lambda: iter(tiruan)):
+                kode, out, err = cli_dalam_proses(AKAR, "periksa")
+        finally:
+            profil_jalur.write_bytes(profil_asli)
+            dasar.profil_format.cache_clear()
+        baris_noto = [b for b in out.splitlines() if "Noto Naskh Arabic" in b]
+        if not baris_noto or not baris_noto[0].startswith("SIAP"):
+            gagal.append(f"periksa: «Noto Naskh Arabic» terdaftar sebagai «NotoNaskhArabic-Regular» harus SIAP; dapat {baris_noto!r} {err[-300:]!r}")
+        baris_sm = [b for b in out.splitlines() if "Sakkal Majalla" in b]
+        if not baris_sm or not baris_sm[0].startswith("BELUM") or "uji_sakkal" not in baris_sm[0]:
+            gagal.append(f"periksa: Sakkal Majalla tidak ada di daftar tiruan, harus BELUM (uji_sakkal); dapat {baris_sm!r}")
 
-for dev in ("CON", "nul", "PRN", "AUX", "COM1", "LPT9", "bahts/ahmad/CON", "bahts/NUL/topik"):
-    kode, out, err = jalankan("baru", dev, "عنوان")
-    induk_uji = AKAR / Path(dev).parent
-    ada_folder = induk_uji.is_dir() and any(p.name.casefold() == Path(dev).name.casefold() for p in induk_uji.iterdir())
-    if kode != 1 or "perangkat Windows" not in err or ada_folder:
-        gagal.append(f"baru {dev}: nama perangkat Windows harus ditolak: kode {kode}, err {err[:120]!r}")
-kode, out, err = jalankan("baru", "COM10", "عنوان")
-if kode or not (AKAR / "COM10" / "naskah.txt").is_file():
-    gagal.append(f"baru COM10: nama sah ditolak: kode {kode}, err {err[:120]!r}")
+    # Penolakan bendera duplikat/tak-dikenal, `baru` perangkat Windows, `--fasl --fasl`, `kartu` putus, `sumber_tertimpa` khulasah
+    uji_cli = AKAR / "uji-cli"
+    uji_cli.mkdir()
+    dasar_contoh = (REPO / "contoh" / "naskah.txt").read_text(encoding="utf8")
+    (uji_cli / "naskah.txt").write_text(dasar_contoh, encoding="utf8")
+    (uji_cli / "riset.txt").write_text("tafsir 1:2\ncari توحيد الربوبية\n", encoding="utf8")
 
-# `kartu`: unduhan terpotong (hanya book_metadata.json tanpa pages.jsonl.gz) gagal ramah tanpa Traceback
-putus = AKAR / "kitab" / "990099"
-putus.mkdir()
-(putus / "book_metadata.json").write_text('{"betaka_text":"الكتاب: تجربة"}', encoding="utf8")
-kode, out, err = jalankan("kartu", "990099")
-if kode != 1 or "Traceback" in err or ("belum diunduh" not in err and "TIDAK ADA" not in err):
-    gagal.append(f"kartu putus: harus gagal ramah tanpa Traceback: kode {kode}, err {err[:120]!r}")
+    for cmd_salah in (["cek", "--salah"], ["cek", "--salah", "uji-cli"],
+                      ["rakit", "uji-cli", "--fasl", "--fasl"], ["rakit", "uji-cli", "--fasl", "1", "--fasl", "2"]):
+        kode, out, err = jalankan(*cmd_salah)
+        if kode != 1 or out.strip() or "Traceback" in err:
+            gagal.append(f"{' '.join(cmd_salah)}: harus ditolak (kode 1, tanpa stdout): kode {kode}, out {out[:80]!r}, err {err[:80]!r}")
+        if "--salah" in cmd_salah and "'--salah'" not in err:
+            gagal.append(f"{' '.join(cmd_salah)}: pesan galat harus menyebut '--salah', bukan argumen folder: {err[:120]!r}")
 
-# `olah.sumber_tertimpa` melindungi file khulasah
-(uji_cli / "naskah.txt").write_text(
-    "@berkas: hasil\n" + dasar_contoh.replace(
-        "#K الخاتمة", 'معنى[^انظر: دراسة، ص1. <<luar|hasil - الخلاصات.pdf|1>>].\n#K الخاتمة'
-    ), encoding="utf8",
-)
-kode, out, err = jalankan("cek", "uji-cli")
-if kode != 1 or "menimpa bahan sumber" not in (out + err):
-    gagal.append(f"sumber_tertimpa khulasah tidak ditolak: kode {kode}, out {out[:200]!r}")
+    for dev in ("CON", "nul", "PRN", "AUX", "COM1", "LPT9", "bahts/ahmad/CON", "bahts/NUL/topik"):
+        kode, out, err = jalankan("baru", dev, "عنوان")
+        induk_uji = AKAR / Path(dev).parent
+        ada_folder = induk_uji.is_dir() and any(p.name.casefold() == Path(dev).name.casefold() for p in induk_uji.iterdir())
+        if kode != 1 or "perangkat Windows" not in err or ada_folder:
+            gagal.append(f"baru {dev}: nama perangkat Windows harus ditolak: kode {kode}, err {err[:120]!r}")
+    kode, out, err = jalankan("baru", "COM10", "عنوان")
+    if kode or not (AKAR / "COM10" / "naskah.txt").is_file():
+        gagal.append(f"baru COM10: nama sah ditolak: kode {kode}, err {err[:120]!r}")
 
-for g in gagal:
-    print("✗ " + g)
-print(f"perintah: {len(gagal)} gagal")
-sys.exit(1 if gagal else 0)
+    # `kartu`: unduhan terpotong (hanya book_metadata.json tanpa pages.jsonl.gz) gagal ramah tanpa Traceback
+    putus = AKAR / "kitab" / "990099"
+    putus.mkdir()
+    (putus / "book_metadata.json").write_text('{"betaka_text":"الكتاب: تجربة"}', encoding="utf8")
+    kode, out, err = jalankan("kartu", "990099")
+    if kode != 1 or "Traceback" in err or ("belum diunduh" not in err and "TIDAK ADA" not in err):
+        gagal.append(f"kartu putus: harus gagal ramah tanpa Traceback: kode {kode}, err {err[:120]!r}")
+
+    # `olah.sumber_tertimpa` melindungi file khulasah
+    (uji_cli / "naskah.txt").write_text(
+        "@berkas: hasil\n" + dasar_contoh.replace(
+            "#K الخاتمة", 'معنى[^انظر: دراسة، ص1. <<luar|hasil - الخلاصات.pdf|1>>].\n#K الخاتمة'
+        ), encoding="utf8",
+    )
+    kode, out, err = jalankan("cek", "uji-cli")
+    if kode != 1 or "menimpa bahan sumber" not in (out + err):
+        gagal.append(f"sumber_tertimpa khulasah tidak ditolak: kode {kode}, out {out[:200]!r}")
+
+    for g in gagal:
+        print("✗ " + g)
+    print(f"perintah: {len(gagal)} gagal")
+    if gagal:
+        sys.exit(1)
+
+
+def test_uji_perintah():
+    utama()
+
+
+if __name__ == "__main__":
+    utama()

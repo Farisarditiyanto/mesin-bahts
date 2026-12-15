@@ -153,7 +153,7 @@ def _kosong(nilai):
     return "" if not nilai.strip(" -–") else nilai
 
 
-def format_baris(info_kartu, gaya="judul"):
+def _format_baris(info_kartu, gaya="judul"):
     """Susun satu baris `#R` siap tempel dari kamus `_ekstrak_kartu` sesuai `@pustaka_gaya` (`judul` atau `muallif`).
     Penerbit/kota/cetakan/tahun kosong = «د.ن/د.م/د.ط/د.ت» (TANPA); None = belum terbaca, tidak ditulis."""
     rinci = []
@@ -365,7 +365,7 @@ def cetak(folder):
         beda = _cocok(data, bentuk_judul(m), baris_r)
         terlihat.update(beda)
         sid_cocok[sid] = beda
-        draf.append(format_baris(data, gaya=gaya))
+        draf.append(_format_baris(data, gaya=gaya))
     pemilik = Counter(n for beda in sid_cocok.values() for n, b in beda.items() if b == [])
     for sid, beda in sid_cocok.items():
         if sah := [n for n, b in beda.items() if b == [] and pemilik[n] == 1]:

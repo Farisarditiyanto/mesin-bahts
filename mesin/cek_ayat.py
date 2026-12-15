@@ -105,13 +105,13 @@ def ayat_sama(spec, antara, rujukan):
         b = norma.padat(teks)
         for x, a in ((s, a) for s in spec for a in bentuk_ayat(ayat(s)[0])):
             # «والليل إذا يسر» (89:4) imla'i, «وَٱلَّيۡلِ إِذَا يَسۡرِ» di mushaf: kerangkanya terlalu pendek untuk ditandingkan
-            if b in a or tanpa_lam_sandang(b) in tanpa_lam_sandang(a):
+            if b in a or _tanpa_lam_sandang(b) in _tanpa_lam_sandang(a):
                 return True
             # ayat bertanda ﴿﴾ ditulis kitab dengan ejaan imla'i («الصراط»/«الصرط», «الصلاة»/«الصلوة»): dibandingkan
             # juga tanpa huruf alif, waw, ya, dan hamzah
             # kerangka 3-4 huruf («نهل» dari «إن هؤلاء») termuat di banyak ayat: paling sedikit 5 huruf, lalu ditandingkan
-            kb = kerangka(b)
-            cocok = len(kb) >= 5 and kb in kerangka(a) or sama(a, b, 10) or _kerangka_sama(a, b)
+            kb = _kerangka(b)
+            cocok = len(kb) >= 5 and kb in _kerangka(a) or sama(a, b, 10) or _kerangka_sama(a, b)
             ketik = not cocok and _salah_ketik(a, b)
             if not (cocok or ketik):
                 continue
@@ -167,8 +167,8 @@ def ayat_tercetak(spec, kitab, celah=""):
     rusak (jumlah ﴿ dan ﴾ di celah tidak sama: «﴿فإذا قرأته فاتبع قرءانه﴾ (١٨) ثم إن علينا بيانه﴾»): yang termuat di
     seluruh celah kitab (tanpa rujukan [سورة: n]) dianggap sama. Tanda yang utuh tidak: kata kitab sesudahnya («الآية»)
     bukan lanjutan ayat."""
-    k = kerangka(norma.padat(kitab))
-    hasil = [_tercetak(kerangka(p), k, celah) for p in bentuk_ayat(" ".join(ayat(x)[0] for x in spec))]
+    k = _kerangka(norma.padat(kitab))
+    hasil = [_tercetak(_kerangka(p), k, celah) for p in bentuk_ayat(" ".join(ayat(x)[0] for x in spec))]
     return min(hasil, key=("", "kurang", "lebih").index)
 
 
@@ -177,7 +177,7 @@ def _tercetak(p, k, celah):
     beda = _dalam(p, k) if k else None
     if beda is None or beda > max(BEDA_AYAT, len(p) // 5):
         rusak = celah.count("﴿") != celah.count("﴾") or celah.count("{") != celah.count("}")
-        luas = rusak and kerangka(norma.padat(RUJUKAN_AYAT.sub(" ", celah)))
+        luas = rusak and _kerangka(norma.padat(RUJUKAN_AYAT.sub(" ", celah)))
         beda = _dalam(p, luas) if luas else None
         return "" if beda is not None and beda <= max(BEDA_AYAT, len(p) // 5) else "lebih"
     return "kurang" if len(k) - len(p) > BEDA_AYAT + beda else ""
@@ -252,11 +252,11 @@ def _tanding_nomor(nomor, b):
     lain = next((k for k, x in _quran_padat_nomor() if k not in sendiri and b in x), None)
     if lain:  # «وقاتلوا في سبيل الله» (2:190) bukan {Q:2:154} «يقتل في سبيل الله», walau kerangkanya sama
         return "kalah", lain
-    kb = kerangka(b)
+    kb = _kerangka(b)
     if len(kb) < 5:  # kerangka 3-4 huruf termuat di banyak ayat: tidak bisa ditandingkan
         return "menang", None
     milik = None
-    for a in map(kerangka, bentuk_ayat(ayat(nomor)[0])):
+    for a in map(_kerangka, bentuk_ayat(ayat(nomor)[0])):
         for i in range(max(1, len(a) - len(kb) + 1)):
             w = a[i:i + len(kb)]
             n = (Levenshtein.distance(w, kb, score_cutoff=milik[0] if milik else None), w)
@@ -307,7 +307,7 @@ def _quran_bentuk_map():
 
 @functools.cache
 def _quran_kerangka_nomor():
-    return [(k, kerangka(x)) for k, x in _quran_padat_nomor()]
+    return [(k, _kerangka(x)) for k, x in _quran_padat_nomor()]
 
 
 @functools.cache
@@ -317,7 +317,7 @@ def _quran_padat_nomor():
 
 def _di_quran(b):
     """Teks `padat` b termuat di salah satu ayat mushaf (juga tanpa alif, waw, ya, dan hamzah: ejaan imla'i)."""
-    kb = kerangka(b)
+    kb = _kerangka(b)
     return any(b in x for _, x in _quran_padat_nomor()) or any(kb in x for _, x in _quran_kerangka_nomor())
 
 
@@ -325,7 +325,7 @@ def _kerangka_sama(a, b):
     """Tanpa alif, waw, ya, dan hamzah, 8 huruf berturut-turut gampang sama di ayat lain («مرضى أو على سفر» di 2:184
     dan 4:43): yang sama harus paling sedikit 8 huruf dan 4/5 kerangka yang lebih pendek; potongan kitab yang
     kerangkanya 5-7 huruf harus termuat utuh."""
-    ka, kb = kerangka(a), kerangka(b)
+    ka, kb = _kerangka(a), _kerangka(b)
     if not ka or not kb:
         return False
     n = difflib.SequenceMatcher(None, ka, kb, autojunk=False).find_longest_match(0, len(ka), 0, len(kb)).size
@@ -339,15 +339,15 @@ KERANGKA = re.compile(r"[اويىءأإآؤئ]")
 LAM_SANDANG = re.compile("الل(?!ه)")
 
 
-def tanpa_lam_sandang(s):
+def _tanpa_lam_sandang(s):
     """Teks `padat` dengan «الل» (bukan lafaz الجلالة) jadi «ال»: ejaan imla'i «الليل» = ejaan mushaf «ٱلَّيۡلِ»."""
     return LAM_SANDANG.sub("ال", s)
 
 
-def kerangka(s):
+def _kerangka(s):
     """Huruf `padat` tanpa alif, waw, ya, dan hamzah, dan tanpa lam kedua «الل» (tanpa_lam_sandang): ejaan mushaf dan
     imla'i yang hanya beda di huruf itu sama kerangkanya («الصلوة/الصلاة», «ٱلَّيۡلِ/الليل», «ٱلَّٰتِي/اللاتي»)."""
-    return KERANGKA.sub("", tanpa_lam_sandang(s))
+    return KERANGKA.sub("", _tanpa_lam_sandang(s))
 
 
 def ayat_persis(spec, teks):
@@ -357,7 +357,7 @@ def ayat_persis(spec, teks):
     if len(b) < 12:
         return False
     a = [a for x in spec for a in bentuk_ayat(ayat(x)[0])]
-    return any(b in x or kerangka(b) in kerangka(x) for x in a)
+    return any(b in x or _kerangka(b) in _kerangka(x) for x in a)
 
 
 def ayat(spec):

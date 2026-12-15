@@ -406,58 +406,9 @@ class Pengurai:
             self.ctx.penunjuk.append({"n": self.ctx.baris, "bukti": c.shamela + pdf_bukti, "runs": self.runs,
                                       "kutipan": c.mk, "catatan": c.isi})
 
-    def _cek_bukti_shamela(self, c):
-        """Tiap bukti <<sid|juz|hal(|potongan)>>: juz/halamannya ada, dan kutipan (atau potongannya) terbaca di sana."""
-        galat, perhatian, ctx = self.galat, self.perhatian, self.ctx
-        isi, mk = c.isi, c.mk
-        c.terbukti = terbukti = []  # tiap Bukti yang juz/halamannya ada, untuk dicocokkan dengan yang tercetak
-        disebut = []  # perhatian `cek` catatan kaki ini yang sudah masuk laporan
-        kutipan_4 = []  # hasil cek kutipan ke tiap bukti berpotongan sendiri: (bukti, galat, perhatian)
-        kutipan_3 = []  # hasil cek kutipan ke tiap bukti tanpa potongan: (bukti, galat)
-        tiga = any(b.count("|") == 2 for b in c.shamela)
-        # «… بتصرف.»: lafaz yang sedikit diubah penulis dicocokkan menurut kemiripan; nash takhrij selalu persis (ص112)
-        tasarruf = mk is not None and bertasarruf(isi) and not TAKHRIJ_AWAL.match(isi)
-        # kutipan bertanda petik di dalam catatan kaki itu sendiri (selain judul kitab; tiga kata atau kurang tanpa «قال …:» = istilah)
-        c.kc = [k for k in kutipan_semua(isi) if (len(k.split()) >= 4 or kutipan_pendek_diantar(isi, k))
-                and not any(shamela.nomor_judul(k.strip())) and not judul_kitab(k, c.sid_bukti)]
-        # teks naskah tepat sebelum kutipan («قال البهوتي:»): pembicaranya dicocokkan dengan kitab di `cek`
-        s = seragam(self.polos)
-        pengantar = re.split(r'[.،؛"«»\n]', s[:s.rfind(mk) - 1])[-1] if mk and mk in s else ""
-        for teks in c.shamela:
-            try:
-                b = Bukti.urai(teks)
-            except ValueError:
-                raise TandaRusak(f"<<{teks}>>: bentuknya <<sid|juz|hal>> atau <<sid|juz|hal|potongan>>") from None
-            e = b.salah()
-            if e:  # juz/halamannya belum bisa dibandingkan dengan yang tercetak: satu galat saja
-                galat.append(e + ekor(isi))
-                if not diunduh(b.sid):
-                    ctx.belum_diunduh.append(b.sid)
-                continue
-            terbukti.append(b)
-            if b.potongan is None:  # bukti saja: kutipan bertanda petik sebelum catatan kaki yang dicek
-                if mk is None:
-                    if c.kc:  # yang dicek kutipan di dalam catatan kaki (_cek_kutipan_di_catatan)
-                        continue
-                    galat.append(f"catatan kaki berbukti <<{teks}>> tanpa potongan dan tanpa kutipan bertanda petik "
-                                 f"sebelumnya: tambah potongan <<{teks}|lafaz>> atau beri tanda petik \"…\" pada "
-                                 f"kutipannya{ekor(isi)}"); continue
-                # diputus sesudah semua bukti catatan kaki ini dicek
-                kutipan_3.append((b, self._cek(b, mk, disebut, tasarruf, kutipan=True, pengantar=pengantar))); continue
-            nukilan = tandai_ayat(b.potongan)
-            e = self._cek(b, nukilan, disebut)
-            if not e and mk is not None and not tiga:
-                p = Catat()
-                kutipan_4.append((b, cek_tasarruf(b, mk, p) if tasarruf else cek(b, mk, p, kutipan=True, pengantar=pengantar), p))
-            if e:
-                galat.append(f"{e}{ekor(isi)}")
-        # Tiap bukti tanpa potongan harus memuat kutipannya, bukan cukup salah satunya: <<sid|juz|hal>> menyatakan
-        # «kutipan ini ada di sini», jadi kitab kedua yang tidak memuatnya (sumber salah, atau penisbatan palsu) tetap
-        # GAGAL. Kutipan yang terbukti di bukti lain catatan kaki ini: pesannya menunjuk bentuk untuk bukti takhrij
-        # berlafaz lain atau derajat dari kitab lain (<<sid|juz|hal|lafaz halaman itu>>), bukan «kutipannya salah».
+    def _putus_kutipan_3(self, isi, mk, terbukti, kutipan_3):
         ada_di = next((b.letak for b, e in kutipan_3 if not e), None)
         if ada_di is None and mk is not None and any(e for _, e in kutipan_3):
-            # bukti berpotongan yang juga memuat kutipannya (mis. Bukhari <<1681|1|6|#1>>): hanya mengubah pesannya
             for b in terbukti:
                 if all(b is not x for x, _ in kutipan_3) and terbaca(b, mk):
                     ada_di = f"{b.sid}|{b.juz}|{b.p1}" if b.p1 == b.p2 else f"{b.sid}|{b.juz}|{b.p1}-{b.p2}"
@@ -466,26 +417,65 @@ class Pengurai:
             if not e:
                 continue
             if ada_di:
-                galat.append(f"kutipan sebelum catatan kaki ada di <<{ada_di}>>, tetapi tidak di <<{b.letak}>> ({e.sebab}): "
-                             f"tiap bukti <<sid|juz|hal>> tanpa potongan harus memuat kutipan itu. Bukti lain di catatan kaki "
-                             f"takhrij (riwayat berlafaz lain, derajat dari kitab lain) → tulis berpotongan "
-                             f"<<{b.letak}|lafaz yang ada di halaman itu>>, mis. kalimat derajatnya{ekor(isi)}")
+                self.galat.append(
+                    f"kutipan sebelum catatan kaki ada di <<{ada_di}>>, tetapi tidak di <<{b.letak}>> ({e.sebab}): "
+                    f"tiap bukti <<sid|juz|hal>> tanpa potongan harus memuat kutipan itu. Bukti lain di catatan kaki "
+                    f"takhrij (riwayat berlafaz lain, derajat dari kitab lain) → tulis berpotongan "
+                    f"<<{b.letak}|lafaz yang ada di halaman itu>>, mis. kalimat derajatnya{ekor(isi)}")
+            else:
+                self.galat.append(f"{e}{ekor(isi)}")
+
+    def _cek_bukti_shamela(self, c):
+        """Tiap bukti <<sid|juz|hal(|potongan)>>: juz/halamannya ada, dan kutipan (atau potongannya) terbaca di sana."""
+        galat, perhatian, ctx = self.galat, self.perhatian, self.ctx
+        isi, mk = c.isi, c.mk
+        c.terbukti = terbukti = []
+        disebut, kutipan_4, kutipan_3 = [], [], []
+        tiga = any(b.count("|") == 2 for b in c.shamela)
+        tasarruf = mk is not None and bertasarruf(isi) and not TAKHRIJ_AWAL.match(isi)
+        c.kc = [k for k in kutipan_semua(isi) if (len(k.split()) >= 4 or kutipan_pendek_diantar(isi, k))
+                and not any(shamela.nomor_judul(k.strip())) and not judul_kitab(k, c.sid_bukti)]
+        s = seragam(self.polos)
+        pengantar = re.split(r'[.،؛"«»\n]', s[:s.rfind(mk) - 1])[-1] if mk and mk in s else ""
+        for teks in c.shamela:
+            try:
+                b = Bukti.urai(teks)
+            except ValueError:
+                raise TandaRusak(f"<<{teks}>>: bentuknya <<sid|juz|hal>> atau <<sid|juz|hal|potongan>>") from None
+            if (e := b.salah()):
+                galat.append(e + ekor(isi))
+                if not diunduh(b.sid):
+                    ctx.belum_diunduh.append(b.sid)
                 continue
-            galat.append(f"{e}{ekor(isi)}")
+            terbukti.append(b)
+            if b.potongan is None:
+                if mk is None:
+                    if not c.kc:
+                        galat.append(f"catatan kaki berbukti <<{teks}>> tanpa potongan dan tanpa kutipan bertanda petik "
+                                     f"sebelumnya: tambah potongan <<{teks}|lafaz>> atau beri tanda petik \"…\" pada "
+                                     f"kutipannya{ekor(isi)}")
+                    continue
+                kutipan_3.append((b, self._cek(b, mk, disebut, tasarruf, kutipan=True, pengantar=pengantar)))
+                continue
+            e = self._cek(b, tandai_ayat(b.potongan), disebut)
+            if e:
+                galat.append(f"{e}{ekor(isi)}")
+            elif mk is not None and not tiga:
+                p = Catat()
+                kutipan_4.append((b, cek_tasarruf(b, mk, p) if tasarruf else cek(b, mk, p, kutipan=True, pengantar=pengantar), p))
+        self._putus_kutipan_3(isi, mk, terbukti, kutipan_3)
         bernomor, janggal = periksa_takhrij(isi, terbukti, mk)
-        for pesan in janggal:  # nomor yang sama di beberapa bukti (atau catatan kaki kembar sebaris): sekali per baris
+        for pesan in janggal:
             kunci = ("takhrij", ctx.baris, isi[:45], pesan)
             if kunci not in ctx.sekali:
                 ctx.sekali.add(kunci); perhatian.append(pesan + ekor(isi))
         periksa_derajat(isi, terbukti, bernomor, galat, perhatian)
-        # kutipan bertanda petik tetap dicek walau buktinya membawa potongan sendiri: cukup ada di salah satu bukti itu
         if kutipan_4 and all(e for _, e, _ in kutipan_4):
             b, e, _ = kutipan_4[0]
             galat.append(f"kutipan sebelum catatan kaki: {e}; kutipan bertanda petik harus ada di halaman "
                          f"buktinya (potongan <<…|potongan>> hanya membuktikan potongannya; nukilan makna tanpa tanda "
                          f"petik, diawali انظر){ekor(isi)}")
         else:
-            # yang sudah disebut cek potongannya (bagian muhaqqiq, حاشية) tidak diulang untuk kutipannya
             sudah = {t.sebab for t in disebut}
             self._gabung(t for t in next((p for _, e, p in kutipan_4 if not e), []) if t.sebab not in sudah)
 
