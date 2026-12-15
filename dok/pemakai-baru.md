@@ -19,4 +19,4 @@ Lanjutan `AGENTS.md` bagian «Sebelum tiap bahts». Anggap pemakai baru belum me
      - **Hermes Agent:** `hermes mcp add shamela --url https://shamela.link/mcp --auth oauth`.
      - **Agent lain:** daftarkan alamat dari `.mcp.json` lewat pengaturan MCP agent itu.
    - Bila pemakai menolak atau belum bisa masuk `shamela`, jangan mulai mengumpulkan bahan; tunggu sampai tersambung.
-5. **Connector pelengkap di `.mcp.json`:** pasang sekaligus bersama `shamela` (minta izin sekali untuk semua): `qurangallery`, `turath`, `hadithunlocked`, `tafsir`, `quran` (tanpa akun), dan `qaf` (akun Qaf gratis; lewati bila tidak punya/menolak). Berbeda dari `shamela`, kegagalan connector ini tidak menahan pekerjaan — lanjut dan sebut di laporan akhir.
+5. **Connector pelengkap di `.mcp.json`:** pasang sekaligus bersama `shamela` (minta izin sekali untuk semua): `qurangallery`, `turath`, `hadithunlocked`, `tafsir`, `quran`, `aljam3`, `faqieh` (tanpa akun), dan `qaf` (akun Qaf gratis; lewati bila tidak punya/menolak). Berbeda dari `shamela`, kegagalan connector ini tidak menahan pekerjaan — lanjut dan sebut di laporan akhir.

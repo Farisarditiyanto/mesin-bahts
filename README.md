@@ -18,7 +18,7 @@ This README is a map for agents. The user only pastes this repository's link int
 | Working rules | [`AGENTS.md`](AGENTS.md) (in Indonesian) |
 | Command entry point | `python mesin/bahts.py <perintah>` |
 | Flow | `periksa` → `baru` → gather sources (MCP connectors) → `ambil` → write `naskah.txt` & `pustaka` → `cek` → `rakit` → reviewer (`bukti`, `pratinjau`) → `cek` and `rakit` again |
-| MCP connectors | `shamela` (required), `qurangallery`, `turath`, `hadithunlocked`, `tafsir`, `quran`, `qaf` |
+| MCP connectors | `shamela` (required), `qurangallery`, `turath`, `hadithunlocked`, `tafsir`, `quran`, `qaf`, `aljam3`, `faqieh` |
 | Requirements | listed by `python mesin/bahts.py periksa`; `rakit` needs Windows + Microsoft Word |
 | Version | [releases](https://github.com/Farisarditiyanto/mesin-bahts/releases), [`CHANGELOG.md`](CHANGELOG.md) |
 | License | AGPLv3 or later ([`LICENSE`](LICENSE)) |
@@ -54,7 +54,7 @@ Computer requirements and how to fix them are in one place: `python mesin/bahts.
 
 - Commands to register `shamela` and sign in, per agent: `dok/pemakai-baru.md` step 4 (the only place).
 - Free models take wrong steps more often, so the step 5 reviewer matters even more.
-- Connectors: `shamela` is required; `qurangallery`, `turath`, `hadithunlocked`, `tafsir`, `quran` need no account; `qaf` (search by meaning) needs a free Qaf account. What each is for, fallback order, and connector limits (including why the official shamela.ws MCP is not installed): `dok/pemakai-baru.md` steps 4-5 and [`dok/riset-alat.md`](dok/riset-alat.md).
+- Connectors: `shamela` is required; `qurangallery`, `turath`, `hadithunlocked`, `tafsir`, `quran`, `aljam3`, `faqieh` need no account; `qaf` (search by meaning) needs a free Qaf account. What each is for, fallback order, and connector limits (including why the official shamela.ws MCP is not installed): `dok/pemakai-baru.md` steps 4-5 and [`dok/riset-alat.md`](dok/riset-alat.md).
 - Every connector is only a signpost: the book is still downloaded with `ambil`, and the quotation must still pass `cek`.
 
 ### Tell the user
@@ -78,7 +78,7 @@ Computer requirements and how to fix them are in one place: `python mesin/bahts.
 | Step | Command | Result |
 |---|---|---|
 | Create the folder | `baru <folder> "<judul>"` | `naskah.txt` (outline), `riset.txt` |
-| Find sources | MCP connectors (`shamela_*`, `qurangallery`, `turath`, `hadithunlocked`, `tafsir`, `quran`, `qaf`) | book number + volume/page (a pointer) |
+| Find sources | MCP connectors (`shamela_*`, `qurangallery`, `turath`, `hadithunlocked`, `tafsir`, `quran`, `qaf`, `aljam3`, `faqieh`) | book number + volume/page (a pointer) |
 | Download a book | `ambil <id>` or `ambil <folder>` | `kitab/<id>/` |
 | Publication data | `kartu <id>`, `pustaka <folder>` | first reference and المصادر draft from cited books |
 | Read the text | `halaman <id> <juz> <hal>` (or range `10-14`), `kitab` | local text to copy exactly |

@@ -35,6 +35,10 @@
     "aljam3": {
       "type": "remote",
       "url": "https://aljam3.com/mcp"
+    },
+    "faqieh": {
+      "type": "remote",
+      "url": "https://faqieh.com/mcp"
     }
   }
 }
