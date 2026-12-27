@@ -1,16 +1,39 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Ayat {Q:}: teks mushaf yang dicetak, rujukan «سورة …، آية: n», ayat yang diketik sendiri, dan pencocokan ayat
 yang dikutip kitab dengan ayat yang tercetak (termasuk salah ketik dan ayat tanpa ﴿﴾ di kitab)."""
-import difflib, functools, re
+import difflib, enum, functools, re
 
 import norma
-from dasar import AD, ANGKA_LATIN, AYAT_KITAB, RUJUKAN_AYAT, SURAH, TandaRusak, mushaf, perintah
+from dasar import AD, ANGKA_LATIN, AYAT_KITAB, DIGIT, RENTANG_ANGKA, RUJUKAN_AYAT, SURAH, TandaRusak, mushaf, perintah
 
-try:
-    from rapidfuzz.distance import Levenshtein
-except ImportError:  # pustaka belum dipasang ulang sesudah `git pull`
-    raise SystemExit("Pustaka Python belum terpasang; cara memasangnya disebut oleh: " + perintah("periksa"))
 from petik import kutipan_semua
+
+
+class CocokAyat(enum.IntEnum):
+    """Perbandingan panjang/kecocokan ayat tercetak `{Q:}` terhadap ayat bertanda ﴿﴾ di kitab."""
+    SAMA = 0
+    KURANG = 1
+    LEBIH = 2
+
+
+class HasilTanding(enum.Enum):
+    MENANG = enum.auto()
+    SERI = enum.auto()
+    KALAH = enum.auto()
+
+
+@functools.cache
+def _levenshtein():
+    try:
+        from rapidfuzz.distance import Levenshtein
+    except ImportError:  # pustaka belum dipasang ulang sesudah `git pull`
+        raise SystemExit("Pustaka Python belum terpasang; cara memasangnya disebut oleh: " + perintah("periksa")) from None
+    return Levenshtein
+
+
+_ADA_ANGKA = re.compile(r"[0-9٠-٩۰-۹]")
+_Q_TOKEN = re.compile(r"\{Q:([^}]*)\}")
+_SPASI = re.compile(r"\s+")
 
 BEDA_AYAT = 2  # huruf kerangka ayat tercetak yang boleh tidak ada di ayat bertanda kitab (ayat_tercetak)
 # ﴿…﴾ (atau terbalik ﴾…﴿) berhuruf Arab yang diketik di naskah; {Q:} jadi «﴿2:255﴾» (angka), jadi ﴾ sesudah angka
@@ -57,7 +80,7 @@ def rujukan_ayat(isi):
     if nama is None or norma.padat(nama) not in SURAH_PADAT:
         m = AYAT_DARI_SURAH.match(isi)
         nama, angka = (m[2], m[1]) if m else (None, "")
-    if nama is None or norma.padat(nama) not in SURAH_PADAT or not re.search(r"[0-9٠-٩۰-۹]", angka):
+    if nama is None or norma.padat(nama) not in SURAH_PADAT or not _ADA_ANGKA.search(angka):
         return None
     return nama, angka.translate(ANGKA_LATIN)
 
@@ -117,11 +140,11 @@ def ayat_sama(spec, antara, rujukan):
                 continue
             # yang tidak termuat persis ditandingkan dengan ayat lain; kitab yang mengutip jauh lebih panjang dari {Q:}
             # (seluruh ayat untuk {Q:s:a:i-j}) tidak: ayat utuhnya pasti lebih mirip daripada potongan {Q:}
-            hasil, saingan = _tanding(x, b) if len(b) <= len(a) + 3 else ("menang", None)
-            if hasil == "kalah":  # «وإنا على آثارهم مهتدون» (43:22) bukan {Q:43:23} «…مقتدون»
+            hasil, saingan = _tanding(x, b) if len(b) <= len(a) + 3 else (HasilTanding.MENANG, None)
+            if hasil is HasilTanding.KALAH:  # «وإنا على آثارهم مهتدون» (43:22) bukan {Q:43:23} «…مقتدون»
                 kalah = True
                 continue
-            if hasil == "seri":
+            if hasil is HasilTanding.SERI:
                 return (f"ayat di kitab sama miripnya dengan {{Q:{x}}} dan {{Q:{saingan}}}: pastikan sendiri ayatnya "
                         "di scan cetakan, lalu nomornya ke mushaf")
             return SALAH_KETIK.format(x) if ketik else True
@@ -157,10 +180,11 @@ def _dalam(p, k):
     return None if beda == tak else beda
 
 
-def ayat_tercetak(spec, kitab, celah=""):
+def ayat_tercetak(spec, kitab, celah="") -> CocokAyat:
     """Ayat yang tercetak untuk {Q:spec} (kata ke-i s.d. j kalau ada) dibandingkan dengan ayat bertanda ﴿﴾ yang dikutip
-    kitab di tempat itu (isi tandanya, berurutan): «lebih» kalau yang tercetak tidak termuat di ayat kitab (lebih panjang,
-    atau lafaz lain), «kurang» kalau termuat tetapi kitab mengutip lebih panjang, "" kalau sama. Ejaan utsmani dan imla'i
+    kitab di tempat itu (isi tandanya, berurutan): `CocokAyat.LEBIH` kalau yang tercetak tidak termuat di ayat kitab
+    (lebih panjang, atau lafaz lain), `CocokAyat.KURANG` kalau termuat tetapi kitab mengutip lebih panjang,
+    `CocokAyat.SAMA` kalau sama. Ejaan utsmani dan imla'i
     tidak dihitung beda (kerangka: tanpa alif, waw, ya, dan hamzah). Salah ketik, salah baca OCR kitab, dan qiraat boleh:
     huruf yang diganti, paling banyak seperlima kerangka yang tercetak; huruf tercetak yang tidak ada di kitab (kata yang
     ditambah, ayat lain) paling banyak BEDA_AYAT. Tanda ﴿﴾ kitab yang
@@ -169,28 +193,28 @@ def ayat_tercetak(spec, kitab, celah=""):
     bukan lanjutan ayat."""
     k = _kerangka(norma.padat(kitab))
     hasil = [_tercetak(_kerangka(p), k, celah) for p in bentuk_ayat(" ".join(ayat(x)[0] for x in spec))]
-    return min(hasil, key=("", "kurang", "lebih").index)
+    return min(hasil)
 
 
-def _tercetak(p, k, celah):
+def _tercetak(p, k, celah) -> CocokAyat:
     """ayat_tercetak untuk satu bentuk kerangka ayat tercetak p dan kerangka ayat kitab k."""
     beda = _dalam(p, k) if k else None
     if beda is None or beda > max(BEDA_AYAT, len(p) // 5):
         rusak = celah.count("﴿") != celah.count("﴾") or celah.count("{") != celah.count("}")
         luas = rusak and _kerangka(norma.padat(RUJUKAN_AYAT.sub(" ", celah)))
         beda = _dalam(p, luas) if luas else None
-        return "" if beda is not None and beda <= max(BEDA_AYAT, len(p) // 5) else "lebih"
-    return "kurang" if len(k) - len(p) > BEDA_AYAT + beda else ""
+        return CocokAyat.SAMA if beda is not None and beda <= max(BEDA_AYAT, len(p) // 5) else CocokAyat.LEBIH
+    return CocokAyat.KURANG if len(k) - len(p) > BEDA_AYAT + beda else CocokAyat.SAMA
 
 
-def pesan_tercetak(hasil, spec, kitab):
+def pesan_tercetak(hasil: CocokAyat, spec, kitab) -> tuple[str, str]:
     """(galat, perhatian) untuk hasil ayat_tercetak."""
     q = "".join(f"{{Q:{x}}}" for x in spec)
-    dikutip = re.sub(r"\s+", " ", norma.HARAKAT.sub("", kitab)).strip()
-    if hasil == "lebih":
+    dikutip = _SPASI.sub(" ", norma.HARAKAT.sub("", kitab)).strip()
+    if hasil is CocokAyat.LEBIH:
         return (f"ayat yang tercetak untuk {q} tidak sama dengan ayat yang dikutip kitab di tempat itu («{dikutip[:60]}»): "
                 "cetak hanya lafaz yang dikutip kitab ({Q:surat:ayat:i-j} untuk kata ke-i s.d. j)"), ""
-    if hasil == "kurang":
+    if hasil is CocokAyat.KURANG:
         return "", (f"ayat dipotong: kitab mengutip lebih panjang («{dikutip[:60]}») daripada {q} yang tercetak: pastikan "
                     "potongannya tidak mengubah makna, atau cetak sebatas lafaz kitab")
     return "", ""
@@ -233,33 +257,27 @@ def _calon(x, b, beda):
     return [x[s:s + len(b)] for s in sorted(awal)]
 
 
-def _tanding(spec, b):
-    """Ayat bertanda di kitab b (`padat`) dibandingkan dengan ayat {Q:spec} dan semua ayat mushaf. Ayat lain yang
-    memuat b persis menang. Selain itu dibandingkan kerangkanya (tanpa alif, waw, ya, dan hamzah: ejaan imla'i dan
-    utsmani tidak dihitung beda) sepanjang kerangka b: jumlah huruf yang beda («القحيم» satu huruf dari «الرحيم», dua
-    dari «الحكيم»). ("kalah", nomor) kalau ada ayat lain yang lebih dekat, ("seri", nomor) kalau sama dekatnya,
-    ("menang", None) kalau tidak ada. Potongan {Q:} diambil dari ayat utuhnya (kitab yang menambah satu huruf di depan
-    potongan {Q:} yang pendek tidak boleh menang hanya karena potongannya pendek). Ayat {Q:} sendiri dan potongan
-    yang kerangkanya sama dengan potongan {Q:} (ayat yang berulang) bukan saingan."""
+def _tanding(spec, b) -> tuple[HasilTanding, str | None]:
     return _tanding_nomor(":".join(spec.split(":")[:2]), b)
 
 
 @functools.cache
-def _tanding_nomor(nomor, b):
+def _tanding_nomor(nomor, b) -> tuple[HasilTanding, str | None]:
     s, _, ayat_ = nomor.partition(":")
     x1, _, x2 = ayat_.partition("-")
     sendiri = {f"{s}:{n}" for n in range(int(x1), int(x2 or x1) + 1)}
     lain = next((k for k, x in _quran_padat_nomor() if k not in sendiri and b in x), None)
     if lain:  # «وقاتلوا في سبيل الله» (2:190) bukan {Q:2:154} «يقتل في سبيل الله», walau kerangkanya sama
-        return "kalah", lain
+        return HasilTanding.KALAH, lain
     kb = _kerangka(b)
     if len(kb) < 5:  # kerangka 3-4 huruf termuat di banyak ayat: tidak bisa ditandingkan
-        return "menang", None
+        return HasilTanding.MENANG, None
+    lev = _levenshtein()
     milik = None
     for a in map(_kerangka, bentuk_ayat(ayat(nomor)[0])):
         for i in range(max(1, len(a) - len(kb) + 1)):
             w = a[i:i + len(kb)]
-            n = (Levenshtein.distance(w, kb, score_cutoff=milik[0] if milik else None), w)
+            n = (lev.distance(w, kb, score_cutoff=milik[0] if milik else None), w)
             milik = min(milik, n) if milik else n
     assert milik is not None
     beda, saingan = milik[0], None
@@ -269,8 +287,8 @@ def _tanding_nomor(nomor, b):
     if beda == 0:
         for k, x in _quran_kerangka_nomor():
             if k not in sendiri and kb in x and jarak(k) < jauh():
-                return "seri", k
-        return "menang", None
+                return HasilTanding.SERI, k
+        return HasilTanding.MENANG, None
     for k, x in _quran_kerangka_nomor():
         for w in _calon(x, kb, beda) if k not in sendiri else ():
             if w == milik[1]:
@@ -279,23 +297,24 @@ def _tanding_nomor(nomor, b):
                 if saingan is None and jarak(k) < jauh():
                     saingan = k
                 continue
-            n = Levenshtein.distance(w, kb, score_cutoff=beda)
+            n = lev.distance(w, kb, score_cutoff=beda)
             if n < beda:
                 # salah ketik huruf mati bisa mendekatkan kerangka ke ayat lain: kalah hanya kalau ayat lain itu juga
                 # lebih dekat dalam huruf lengkap («الرسل حلا»: 1 huruf dari 46:35 dan dari 16:35); selain itu seri
                 if jarak(k) < jauh():
-                    return "kalah", k
+                    return HasilTanding.KALAH, k
                 saingan = saingan or k
             elif n == beda and saingan is None and jarak(k) <= jauh():  # seri di keduanya
                 saingan = k
-    return ("seri", saingan) if saingan else ("menang", None)
+    return (HasilTanding.SERI, saingan) if saingan else (HasilTanding.MENANG, None)
 
 
 def _jarak_ayat(a, b):
     """Jumlah huruf beda terkecil antara b dan potongan ayat a (`padat`) sepanjang b."""
+    lev = _levenshtein()
     terbaik = None
     for i in range(max(1, len(a) - len(b) + 1)):
-        n = Levenshtein.distance(a[i:i + len(b)], b, score_cutoff=terbaik)
+        n = lev.distance(a[i:i + len(b)], b, score_cutoff=terbaik)
         terbaik = n if terbaik is None else min(terbaik, n)
     return terbaik
 
@@ -315,10 +334,21 @@ def _quran_padat_nomor():
     return [(k, x) for k, v in mushaf().items() for x in bentuk_ayat(v)]
 
 
+@functools.cache
+def _quran_padat_gabung():
+    return "\x00".join(x for _, x in _quran_padat_nomor())
+
+
+@functools.cache
+def _quran_kerangka_gabung():
+    return "\x00".join(x for _, x in _quran_kerangka_nomor())
+
+
 def _di_quran(b):
     """Teks `padat` b termuat di salah satu ayat mushaf (juga tanpa alif, waw, ya, dan hamzah: ejaan imla'i)."""
-    kb = _kerangka(b)
-    return any(b in x for _, x in _quran_padat_nomor()) or any(kb in x for _, x in _quran_kerangka_nomor())
+    if not b:
+        return True
+    return b in _quran_padat_gabung() or _kerangka(b) in _quran_kerangka_gabung()
 
 
 def _kerangka_sama(a, b):
@@ -363,7 +393,7 @@ def ayat_persis(spec, teks):
 def ayat(spec):
     """'s:a' | 's:a-b' | 's:a:i-j' -> (teks_utsmani, surah, 'a' atau 'a-b')."""
     p = spec.split(":")
-    if len(p) not in (2, 3) or not re.fullmatch(r"\d+", p[0]) or not all(re.fullmatch(r"\d+(-\d+)?", x) for x in p[1:]):
+    if len(p) not in (2, 3) or not DIGIT.fullmatch(p[0]) or not all(RENTANG_ANGKA.fullmatch(x) for x in p[1:]):
         raise TandaRusak(f"{{Q:{spec}}}: bentuknya {{Q:surat:ayat}}, {{Q:surat:a-b}}, atau {{Q:surat:ayat:i-j}}")
     if len(p) == 3 and "-" in p[1]:
         raise TandaRusak(f"{{Q:{spec}}}: kata ke-i s.d. j hanya untuk satu ayat ({{Q:surat:ayat:i-j}})")
@@ -404,7 +434,7 @@ def penanda_ayat(spec):
 
 def tandai_ayat(teks):
     """Teks dengan tiap {Q:spec} diganti penanda_ayat-nya: begitu kutipan dan potongan bukti dicek ke kitab."""
-    return re.sub(r"\{Q:([^}]*)\}", lambda m: penanda_ayat(m.group(1)), teks)
+    return _Q_TOKEN.sub(lambda m: penanda_ayat(m.group(1)), teks) if "{Q:" in teks else teks
 
 
 def ayat_ketik(teks):

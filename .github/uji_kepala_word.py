@@ -9,7 +9,7 @@ halaman depan (الإهداء) dan belakang (فهرس) tanpa kepala dengan nomor
 ada halaman kosong sisipan Word (ganjil/genap atau pemisah bagian), tanpa PERINGATAN nomor halaman, bintang kecil
 setinggi baris judul dengan nomor di tengahnya, dan garis pemisah catatan kaki 4,5 cm di kanan. `@kepala: kotak`
 dirakit sekali lagi dengan الإهداء, judul panjang, dan persamaan #E yang turun ke baris kedua (diperkecil MuatRumus
-sesudah gaya kepala kepala_kotak.docx disalin): rakit jadi, الإهداء tanpa kotak, judul rata kanan tanpa kasyidah dan
+sesudah gaya kepala kepala_kotak.xml.gz disalin): rakit jadi, الإهداء tanpa kotak, judul rata kanan tanpa kasyidah dan
 tidak menimpa kotak nomor, dan PERINGATAN @kepala_judul. Semua bahan di TEMP."""
 import sys, tempfile
 from pathlib import Path

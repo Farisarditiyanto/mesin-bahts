@@ -12,7 +12,7 @@ from berkas import sementara
 from blok import (BAWAAN_FORMAT, DATA, FORMAT, GAYA, HANYA_CEK, IKUT_FORMAT, LATIN, LEMBAGA_TENGAH, MUQADDIMAH,
                   PUSTAKA_JUDUL_DULU, TANPA, TAUTAN, TIMPA, awal_halaman, hindi, sel_angka)
 from cek_ayat import ayat
-from cek_dokumen import PISAH_SUB, judul_dua_baris, kunci_urut, pilih, pustaka_asing, pustaka_judul_tebal
+from cek_dokumen import judul_dua_baris, kunci_urut, pilih, pustaka_asing, pustaka_judul_tebal
 from dasar import ANGKA_LATIN, HORMAT_CETAK, JUDUL_BAB, JUDUL_FIHRIS, MULAKHAS, MULAKHAS_ASING, SUBJUDUL, TandaRusak, daftar
 from naskah import Pemeriksaan
 
@@ -63,7 +63,6 @@ def potong(d: BahanRakit, fasl: str) -> str:
         meta.pop("nomor", None)
     if sampai < len(awal_f):
         meta["tanpa"] = ", ".join(TANPA)
-        meta.pop("tamma", None)
 
     def runs(rr: Any) -> list[dict[str, Any]]:
         return [r for x in rr for r in x["runs"]]
@@ -374,7 +373,6 @@ def rencana_cetak(d: Mapping[str, Any]) -> dict[str, Any]:
             "awal_isi": awal_isi, "maudhuat_awal": maudhuat_awal,
             "judul_kanan": [t for t in daftar(meta, "judul_kanan") if t != GAYA["judul_kanan"][0]],
             "susun": _sampul_susun(meta, sub, judul) if sampul == "tengah" else None,
-            "judul_fasl": meta.get("judul_fasl"),
             "judul_dua_baris": judul_dua_baris(blok) if meta.get("judul_fasl") == "dua_baris" else {},
             "pustaka_tebal": [pustaka_judul_tebal(p) for p in d.get("pustaka", [])]
             if meta.get("pustaka_gaya") in PUSTAKA_JUDUL_DULU else None,
@@ -413,6 +411,7 @@ def _jarak_sub(blok: list[dict[str, Any]], fmt: Mapping[str, Any] | None) -> dic
 
 
 TAHUN_SAMPUL = "{tahun}"
+PISAH_SUB = re.compile(r"^\s*[-–—]\s+|\s+[-–—]\s*$")
 
 
 def _isi(meta: Mapping[str, Any], k: str) -> str:
@@ -435,7 +434,7 @@ def _sampul_susun(meta: Mapping[str, Any], sub: re.Match[str] | None, judul: str
              b(f"{talib}: {meta.get('nama', '')}", 18, 6), *([b(f"إشراف: {musyrif}", 18, 6)] if musyrif else []),
              b(TAHUN_SAMPUL, 18, 6)]
     baris[1] = {**baris[1], "atas": 6 + 33.6, "celah": True}
-    return {"logo": True, "baris": baris}
+    return {"baris": baris}
 
 
 def buat_bahan(
@@ -469,7 +468,7 @@ _TMP_SIMPAN = 10
 _TMP_UMUR = 24 * 3600
 
 
-def _pangkas_tmp(folder: Path, simpan: int = _TMP_SIMPAN, umur: float = _TMP_UMUR) -> None:
+def pangkas_tmp(folder: Path, simpan: int = _TMP_SIMPAN, umur: float = _TMP_UMUR) -> None:
     """Hapus berkas sementara usang (.json/.txt/save-*.docx >24 jam) di mesin/_tmp sambil menyimpan `simpan` .json
     terbaru dan tidak pernah menyentuh berkas kunci `rakit.*`."""
     try:
@@ -494,6 +493,10 @@ def _pangkas_tmp(folder: Path, simpan: int = _TMP_SIMPAN, umur: float = _TMP_UMU
                     p.unlink()
                 except OSError:
                     pass
+        revisi = folder / "revisi"
+        if revisi.is_dir():
+            import shutil
+            shutil.rmtree(revisi, ignore_errors=True)
     except OSError:
         pass
 
@@ -504,4 +507,4 @@ def tulis_bahan(d: BahanRakit, keluar: str | os.PathLike[str]) -> None:
     with sementara(tujuan) as part:
         part.write_text(json.dumps(d, ensure_ascii=False), encoding="utf8")
     if tujuan.parent == Path(__file__).parent / "_tmp":
-        _pangkas_tmp(tujuan.parent)
+        pangkas_tmp(tujuan.parent)

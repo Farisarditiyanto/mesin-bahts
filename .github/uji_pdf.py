@@ -4,7 +4,7 @@
 ditangkap: PDF tercetak 0123 tanpa @angka, sampul templat «بيع العربون» padahal @judul «حكم بيع العربون», sampul
 templat mencetak «المجموعة (......)», dan pengantar «أدلة القول الأول:» sendirian di dasar halaman. Teks PDF Word tidak
 tersalin persis, jadi yang diuji juga bahwa PDF yang benar tidak diperingatkan."""
-import json, re, sys, tempfile
+import json, os, re, struct, sys, tempfile
 from pathlib import Path
 
 AKAR = Path(__file__).resolve().parent.parent
@@ -138,8 +138,201 @@ def utama():
 
 
 
+def _kemas_sfnt(tabel: dict[bytes, bytes]) -> bytes:
+    urut = sorted(tabel.items())
+    n = len(urut)
+    p2 = 1 << (n.bit_length() - 1) if n else 0
+    kepala = struct.pack(">4sHHHH", b"\x00\x01\x00\x00", n, p2 * 16, p2.bit_length() - 1 if p2 else 0, n * 16 - p2 * 16)
+    rekord, badan = bytearray(), bytearray()
+    off = 12 + n * 16
+    for tag, isi in urut:
+        rekord += struct.pack(">4sIII", tag, 0, off, len(isi))
+        pad = (-len(isi)) & 3
+        badan += isi + b"\x00" * pad
+        off += len(isi) + pad
+    return kepala + bytes(rekord) + bytes(badan)
+
+
+def _tabel_name(nama_ps: str, *, mac_roman: bool = False) -> bytes:
+    if mac_roman:
+        pid, eid, lid, enc = 1, 0, 0, "mac_roman"
+    else:
+        pid, eid, lid, enc = 3, 1, 0x0409, "utf-16-be"
+    entri = [(1, nama_ps.split("-")[0].encode(enc)), (6, nama_ps.encode(enc))]
+    rek, str_buf = bytearray(), bytearray()
+    for nid, data in entri:
+        rek += struct.pack(">HHHHHH", pid, eid, lid, nid, len(data), len(str_buf))
+        str_buf += data
+    return struct.pack(">HHH", 0, len(entri), 6 + len(rek)) + bytes(rek) + bytes(str_buf)
+
+
+def _tabel_cmap_fmt4(peta: dict[int, int], *, pakai_range_offset: set[int] | frozenset[int] = frozenset()) -> bytes:
+    items = sorted(peta.items())
+    nseg = len(items) + 1
+    ends = [cp for cp, _ in items] + [0xFFFF]
+    starts = [cp for cp, _ in items] + [0xFFFF]
+    deltas, ranges, ga = [], [], []
+    for idx, (cp, gid) in enumerate(items):
+        if cp in pakai_range_offset:
+            deltas.append(0)
+            ranges.append((nseg - idx + len(ga)) * 2)
+            ga.append(gid)
+        else:
+            deltas.append((gid - cp) & 0xFFFF)
+            ranges.append(0)
+    deltas.append(1)
+    ranges.append(0)
+    panjang = 16 + nseg * 8 + len(ga) * 2
+    sub = (
+        struct.pack(">HHHHHHH", 4, panjang, 0, nseg * 2, 2, 0, max(0, nseg * 2 - 2))
+        + struct.pack(f">{nseg}H", *ends)
+        + struct.pack(">H", 0)
+        + struct.pack(f">{nseg}H", *starts)
+        + struct.pack(f">{nseg}H", *deltas)
+        + struct.pack(f">{nseg}H", *ranges)
+        + (struct.pack(f">{len(ga)}H", *ga) if ga else b"")
+    )
+    return struct.pack(">HHHHI", 0, 1, 3, 1, 12) + sub
+
+
+def _tabel_cmap_fmt12(grup: list[tuple[int, int, int]]) -> bytes:
+    sub = struct.pack(">HHIII", 12, 0, 16 + 12 * len(grup), 0, len(grup)) + b"".join(
+        struct.pack(">III", s, e, g) for s, e, g in grup
+    )
+    return struct.pack(">HHHHI", 0, 1, 3, 10, 12) + sub
+
+
+def _tabel_gsub_sintetis() -> bytes:
+    cov0 = struct.pack(">HH3H", 1, 3, 10, 11, 12)
+    st0 = struct.pack(">HHH3H", 2, 12, 3, 20, 21, 13) + cov0
+    lk0 = struct.pack(">HHHH", 1, 0, 1, 8) + st0
+    cov1 = struct.pack(">HHHHH", 2, 1, 12, 12, 0)
+    st1 = struct.pack(">HHh", 1, 6, 10) + cov1
+    lk1 = struct.pack(">HHHH", 1, 0, 1, 8) + st1
+    cov2 = struct.pack(">HHHH", 1, 2, 10, 20)
+    ls0 = struct.pack(">HHHHH", 1, 4, 31, 2, 22)
+    ls1 = struct.pack(">HHHHH", 1, 4, 30, 2, 21)
+    lig_st = struct.pack(">HHHHH", 1, 10, 2, 18, 28) + cov2 + ls0 + ls1
+    ext_st = struct.pack(">HHI", 1, 4, 8) + lig_st
+    lk2 = struct.pack(">HHHH", 7, 0, 1, 8) + ext_st
+    lookups = (lk0, lk1, lk2)
+    off = 2 + 2 * len(lookups)
+    offs = []
+    for lk in lookups:
+        offs.append(off)
+        off += len(lk)
+    ll = struct.pack(f">H{len(lookups)}H", len(lookups), *offs) + b"".join(lookups)
+    return struct.pack(">HHHHH", 1, 0, 10, 12, 14) + struct.pack(">HH", 0, 0) + ll
+
+
+def _font_lokal_nyata() -> Path | None:
+    calon = [AKAR / "mesin" / "UthmanicHafs_V22.ttf"]
+    if os.name == "nt":
+        win_fonts = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"
+        calon += [win_fonts / "trado.ttf", win_fonts / "arial.ttf"]
+    else:
+        calon += [
+            Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+            Path("/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"),
+            Path("/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf"),
+            Path("/usr/share/fonts/truetype/freefont/FreeSans.ttf"),
+        ]
+    return next((p for p in calon if p.is_file()), None)
+
+
+def test_sfnt_pembaca_glyph() -> None:
+    with tempfile.TemporaryDirectory(prefix="bahts-sfnt-") as td:
+        tmp = Path(td)
+        font4 = tmp / "bahts_fmt4.ttf"
+        font4.write_bytes(_kemas_sfnt({
+            b"name": _tabel_name("BahtsTest-Regular"),
+            b"cmap": _tabel_cmap_fmt4({0x0644: 10, 0x0627: 11, 0x0628: 12, 0xFEFB: 13}, pakai_range_offset={0x0628}),
+            b"GSUB": _tabel_gsub_sintetis(),
+        }))
+        st4 = font4.stat()
+        info4 = teks_pdf._peta_berkas_ttf(str(font4), st4.st_mtime_ns, st4.st_size)
+        assert info4 is not None
+        ps4, peta4 = info4
+        assert ps4 == "BahtsTest-Regular"
+        assert (peta4[10], peta4[11], peta4[12], peta4[13]) == ("ل", "ا", "ب", "لا")
+        assert (peta4[20], peta4[21], peta4[22]) == ("ل", "ا", "ب")
+        assert (peta4[30], peta4[31]) == ("لا", "لب")
+        assert teks_pdf._isi_glyph("ABCDE+BahtsTest-Regular", {"BahtsTest": font4}) == peta4
+        assert teks_pdf._isi_glyph("ABCDE+BahtsTest-Reg", {"BahtsTest": font4}) == peta4
+        assert teks_pdf._isi_glyph("ABCDE+HurufLain-Regular", {"BahtsTest": font4}) == {}
+
+        font12 = tmp / "bahts_fmt12.ttf"
+        font12.write_bytes(_kemas_sfnt({
+            b"name": _tabel_name("BahtsFmt12-Bold", mac_roman=True),
+            b"cmap": _tabel_cmap_fmt12([(0x0645, 0x0646, 5), (0x10400, 0x10400, 7)]),
+        }))
+        st12 = font12.stat()
+        info12 = teks_pdf._peta_berkas_ttf(str(font12), st12.st_mtime_ns, st12.st_size)
+        assert info12 is not None
+        ps12, peta12 = info12
+        assert ps12 == "BahtsFmt12-Bold"
+        assert (peta12[5], peta12[6], peta12[7]) == ("م", "ن", "\U00010400")
+
+    nyata = _font_lokal_nyata()
+    if nyata is not None:
+        st_n = nyata.stat()
+        info_n = teks_pdf._peta_berkas_ttf(str(nyata), st_n.st_mtime_ns, st_n.st_size)
+        assert info_n is not None
+        ps_n, peta_n = info_n
+        assert ps_n and peta_n
+        keluarga = ps_n.split("-")[0]
+        assert teks_pdf._isi_glyph(f"XYZAB+{ps_n}", {keluarga: nyata}) == peta_n
+        if nyata.name == "UthmanicHafs_V22.ttf":
+            assert "ا" in peta_n.values()
+            assert any(len(v) > 1 for v in peta_n.values())
+
+
+def test_sfnt_font_rusak() -> None:
+    with tempfile.TemporaryDirectory(prefix="bahts-sfnt-rusak-") as td:
+        tmp = Path(td)
+        kosong = tmp / "kosong.ttf"
+        kosong.write_bytes(b"")
+        sampah = tmp / "sampah.ttf"
+        sampah.write_bytes(b"bukan-font-sfnt-sama-sekali")
+        tanpa_name = tmp / "tanpa_name.ttf"
+        tanpa_name.write_bytes(_kemas_sfnt({b"cmap": _tabel_cmap_fmt4({0x0627: 5})}))
+        dir_potong = tmp / "dir_potong.ttf"
+        dir_potong.write_bytes(struct.pack(">4sHHHH", b"\x00\x01\x00\x00", 8, 64, 3, 64) + b"\x00" * 10)
+        tabel_potong = tmp / "tabel_potong.ttf"
+        tabel_potong.write_bytes(
+            struct.pack(">4sHHHH", b"\x00\x01\x00\x00", 2, 32, 1, 0)
+            + struct.pack(">4sIII", b"name", 0, 9999, 40)
+            + struct.pack(">4sIII", b"GSUB", 0, 9999, 40)
+        )
+        gsub_potong = tmp / "gsub_potong.ttf"
+        gsub_potong.write_bytes(_kemas_sfnt({
+            b"name": _tabel_name("BahtsFallback-Regular"),
+            b"cmap": _tabel_cmap_fmt4({0x0627: 9}),
+            b"GSUB": b"\x00\x01\x00\x00\x00\x0a",
+        }))
+        utuh = tmp / "utuh.ttf"
+        utuh.write_bytes(_kemas_sfnt({
+            b"name": _tabel_name("BahtsFallback-Regular"),
+            b"cmap": _tabel_cmap_fmt4({0x0627: 9}),
+        }))
+
+        st_tn = tanpa_name.stat()
+        assert teks_pdf._peta_berkas_ttf(str(tanpa_name), st_tn.st_mtime_ns, st_tn.st_size) is None
+
+        semua_rusak = {
+            f"BahtsFallback-{i}": p
+            for i, p in enumerate((kosong, sampah, tanpa_name, dir_potong, tabel_potong, gsub_potong))
+        }
+        assert teks_pdf._isi_glyph("ABCDE+BahtsFallback-Regular", semua_rusak) == {}
+        campur = {**semua_rusak, "BahtsFallback-Utuh": utuh}
+        assert teks_pdf._isi_glyph("ABCDE+BahtsFallback-Regular", campur) == {9: "ا"}
+
+
 def test_uji_pdf():
     utama()
 
+
 if __name__ == "__main__":
     utama()
+    test_sfnt_pembaca_glyph()
+    test_sfnt_font_rusak()

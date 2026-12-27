@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from dasar import HALAMAN_MAKS, SUBJUDUL, perintah, profil_format, versi_beda
+from dasar import HALAMAN_MAKS, SUBJUDUL, GalatShamela, perintah, profil_format, teks_tanda, versi_beda
 from huruf import FONT
 from produk import PERANGKAT_WINDOWS
 
@@ -39,7 +39,7 @@ SAMPUL_SAYA = AKAR / "sampul_saya.txt"  # data sampul pemakai (@kunci: nilai); m
 DATA_DIRI = ("nama", "nim", "jenis", "fasl", "thalibah", "sampul")  # milik satu orang (sampul = kampusnya): tidak disalin dari SAMPUL_SAYA ke bahts/<orang>/…
 NAMA_FOLDER = r"[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+){0,2}"  # nama folder bahts yang diterima `baru`: «ikhlas» atau «bahts/<orang>/<topik>»
 BUKAN_BAHTS = {"mesin", "kitab"}
-PUSTAKA = (("zstandard",) if sys.version_info < (3, 14) else ()) + ("pymupdf", "fontTools", "rapidfuzz")  # nama modul; pemasangannya di requirements.txt
+PUSTAKA = (("zstandard",) if sys.version_info < (3, 14) else ()) + ("pymupdf", "rapidfuzz")  # nama modul; pemasangannya di requirements.txt
 
 
 def siapkan() -> None:
@@ -434,9 +434,8 @@ def bantuan() -> str:
 
 
 def tanda() -> str:
-    """Daftar tanda naskah: ditulis sekali di olah.py (pintu `cek`; penguraiannya di naskah.py), dicetak dari sana."""
-    import olah
-    return olah.TANDA
+    """Daftar tanda naskah: dibaca langsung dari dok/tanda.md + format.json tanpa memuat `olah` dan `rapidfuzz`."""
+    return teks_tanda()
 
 
 if __name__ == "__main__":
@@ -471,6 +470,8 @@ if __name__ == "__main__":
         p.jalankan(a, **k)
     except SystemExit:  # keluar biasa (mis. `cek` GAGAL): jangan sampai menilai `_gagal_jaringan()` (memuat http.client)
         raise
+    except GalatShamela as e:
+        sys.exit(str(e))
     except MemoryError:
         sys.exit(f"Perintah '{cmd}': memori komputer habis. Tutup aplikasi lain, lalu ulangi.")
     except BrokenPipeError:  # keluarannya dipotong pembaca (mis. `| head`): bukan masalah internet

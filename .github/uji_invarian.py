@@ -9,13 +9,13 @@ atau jadi putusan, dan jumlah masukannya (jutaan) tidak terjangkau lewat proses 
 
 `python .github/uji_invarian.py --penuh` = domain faraid besar (52.907.903 masalah, satu proses per inti CPU):
 bukan bagian CI, angka dan lamanya ditulis di PR."""
-import itertools, re, sys, tempfile, unittest
+import itertools, json, re, struct, sys, tempfile, unittest
 from pathlib import Path
 
 from hypothesis import HealthCheck, given, seed, settings, strategies as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "mesin"))
-import cek_ayat, cek_rujukan, cocok, dasar, norma, olah, petik, rakit
+import blok, cek_ayat, cek_rujukan, cek_tautsiq, cocok, dasar, kitab_lokal, norma, olah, parquet_mini, penunjuk, petik, rakit, shamela
 
 # ----------------------------------------------------------------------------------------------------------- teks Arab
 ACAK = settings(max_examples=1500, deadline=None, database=None, suppress_health_check=list(HealthCheck))
@@ -220,6 +220,205 @@ class FolderKerja(unittest.TestCase):
                         self.assertEqual((d / "isi.docx").read_text(encoding="utf8"), "isi")
                 n += 1
         print(f"\nfolder kerja: {n} gabungan diperiksa", file=sys.stderr)
+
+
+def _varint(n: int) -> bytes:
+    out = bytearray()
+    while True:
+        b = n & 0x7F
+        n >>= 7
+        if n:
+            out.append(b | 0x80)
+        else:
+            out.append(b)
+            return bytes(out)
+
+
+def _schema_elem(nama: str, *, tipe: int | None = None, rep: int | None = None, anak: int | None = None) -> bytes:
+    buf, fid = bytearray(), 0
+
+    def tambah(target: int, jenis: int, isi: bytes) -> None:
+        nonlocal fid
+        delta = target - fid
+        buf.append((delta << 4) | jenis)
+        buf.extend(isi)
+        fid = target
+
+    if tipe is not None:
+        tambah(1, 5, _varint(tipe << 1))
+    if rep is not None:
+        tambah(3, 5, _varint(rep << 1))
+    raw_nama = nama.encode("utf-8")
+    tambah(4, 8, _varint(len(raw_nama)) + raw_nama)
+    if anak is not None:
+        tambah(5, 5, _varint(anak << 1))
+    buf.append(0)
+    return bytes(buf)
+
+
+def _parquet_skema(elemen: list[bytes]) -> bytes:
+    footer = (
+        bytes([0x15]) + _varint(1 << 1)
+        + bytes([0x19, (len(elemen) << 4) | 12]) + b"".join(elemen)
+        + bytes([0x16, 0])
+        + bytes([0x19, 0x0C])
+        + b"\x00"
+    )
+    return b"PAR1" + footer + struct.pack("<I", len(footer)) + b"PAR1"
+
+
+class ParquetMini(unittest.TestCase):
+    def test_tolak_skema_bersarang_dan_berulang(self):
+        with tempfile.TemporaryDirectory(prefix="bahts-parquet-") as td:
+            tmp = Path(td)
+            datar = tmp / "datar.parquet"
+            datar.write_bytes(_parquet_skema([
+                _schema_elem("root", anak=1),
+                _schema_elem("id", tipe=1, rep=1),
+            ]))
+            self.assertEqual(parquet_mini.baca_baris(datar), [])
+
+            bersarang = tmp / "bersarang.parquet"
+            bersarang.write_bytes(_parquet_skema([
+                _schema_elem("root", anak=1),
+                _schema_elem("grp", rep=1, anak=1),
+                _schema_elem("x", tipe=1, rep=1),
+            ]))
+            with self.assertRaises(ValueError):
+                parquet_mini.baca_baris(bersarang)
+
+            berulang = tmp / "berulang.parquet"
+            berulang.write_bytes(_parquet_skema([
+                _schema_elem("root", anak=1),
+                _schema_elem("tags", tipe=6, rep=2),
+            ]))
+            with self.assertRaises(ValueError):
+                parquet_mini.baca_baris(berulang)
+
+
+class MushafDanKeandalan(unittest.TestCase):
+    def test_mushaf_lengkap_xz(self):
+        self.assertTrue((dasar.HERE / "quran_hafs_v22.txt.xz").is_file())
+        m = dasar.mushaf()
+        kunci = list(m)
+        self.assertEqual(len(m), 6236)
+        self.assertEqual(kunci[0], "1:1")
+        self.assertEqual(kunci[-1], "114:6")
+        self.assertEqual(m["1:1"], "بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ")
+        self.assertEqual(m["114:6"], "مِنَ ٱلۡجِنَّةِ وَٱلنَّاسِ")
+        self.assertEqual(len({int(k.split(":")[0]) for k in kunci}), 114)
+        self.assertTrue(all(v.strip() for v in m.values()))
+
+    def test_galat_shamela_tanpa_metadata(self):
+        root_lama = shamela.ROOT
+        with tempfile.TemporaryDirectory(prefix="bahts-shamela-meta-") as td:
+            tmp = Path(td)
+            (tmp / "999999").mkdir()
+            (tmp / "999998").mkdir()
+            (tmp / "999998" / "book_metadata.json").write_text(json.dumps({
+                "shamela_id": 999998,
+                "category_id": 2,
+                "title_ar": "المغني",
+                "main_author_death_hijri": 620,
+                "betaka_text": "الكتاب: المغني\nالناشر: دار عالم الكتب، الرياض، 1420هـ\n",
+            }, ensure_ascii=False), encoding="utf-8")
+            shamela.ROOT = tmp
+            shamela.lepas()
+            try:
+                with self.assertRaises(dasar.GalatShamela):
+                    shamela.info(999999)
+                self.assertEqual(cek_tautsiq.jejak_kartu(999999), (frozenset(), frozenset()))
+                self.assertIsNone(kitab_lokal.kitab_meta(999999))
+
+                pasangan, tahun = cek_tautsiq.jejak_kartu(999998)
+                self.assertTrue(pasangan)
+                self.assertIn("1420", tahun)
+                self.assertEqual(kitab_lokal.kitab_meta(999998), {"wafat": 620, "kategori": 2, "judul": "المغني"})
+            finally:
+                shamela.ROOT = root_lama
+                shamela.lepas()
+
+
+class MesinKeadaan(unittest.TestCase):
+    def test_awal_halaman_fase(self):
+        b1 = [{"k": "H"}, {"k": "K", "judul": "المقدمة"}, {"k": "P"}]
+        self.assertEqual(blok.awal_halaman(b1, {}), ([], None))
+
+        b2 = [{"k": "K", "judul": "المقدمة"}, {"k": "P"}, {"k": "H"}, {"k": "P"}, {"k": "P"}]
+        self.assertEqual(blok.awal_halaman(b2, {}), ([3], None))
+
+        b3 = [{"k": "K", "judul": "المقدمة"}, {"k": "P"}, {"k": "H"}, {"k": "R", "judul": "المصادر"}, {"k": "P"}]
+        self.assertEqual(blok.awal_halaman(b3, {}), ([4], None))
+
+        b4 = [{"k": "R", "judul": "المصادر"}, {"k": "H"}, {"k": "P"}]
+        self.assertEqual(blok.awal_halaman(b4, {}), ([2], None))
+
+        b5 = [
+            {"k": "K", "judul": "الإهداء"},
+            {"k": "K", "judul": "المُقَدِّمَة"},
+            {"k": "F", "judul": "الفصل الأول"},
+            {"k": "B", "judul": "المبحث الأول"},
+        ]
+        self.assertEqual(blok.awal_halaman(b5, {"nomor": "mukadimah", "halaman_baru": ["B"]}), ([1, 2, 3], 1))
+        self.assertEqual(blok.awal_halaman(b5, {"nomor": "abjad"}), ([1, 2], 2))
+
+    def test_tanpa_catatan_zona_isi(self):
+        p = lambda n, teks, fn=False: {"k": "P", "n": n, "runs": [{"t": teks}, *([{"fn": 0}] if fn else [])]}
+        susunan = [
+            {"k": "K", "judul": "المقدمة", "n": 1},
+            p(2, "فقرة تحت #K المقدمة"),
+            {"k": "B", "judul": "المبحث التمهيدي", "n": 3},
+            p(4, "فقرة تحت #B بعد #K"),
+            {"k": "F", "judul": "مقدمة البحث", "n": 5},
+            p(6, "فقرة تحت #F مقدمة"),
+            {"k": "B", "judul": "مبحث في المقدمة", "n": 7},
+            p(8, "فقرة تحت #B داخل #F مقدمة"),
+            {"k": "M", "judul": "مطلب في المقدمة", "n": 9},
+            p(10, "فقرة تحت #M داخل #F مقدمة"),
+            {"k": "F", "judul": "الفصل الأول", "n": 11},
+            p(12, "فقرة isi tanpa catatan"),
+            p(13, "فقرة isi bercatatan", fn=True),
+            p(14, "فقرة isi dikecualikan"),
+            {"k": "B", "judul": "المبحث الأول", "n": 15},
+            p(16, "فقرة تحت #B داخل #F isi"),
+            {"k": "K", "judul": "الخاتمة", "n": 17},
+            p(18, "فقرة تحت #K الخاتمة"),
+            {"k": "F", "judul": "خَاتِمَة البحث", "n": 19},
+            {"k": "B", "judul": "نتائج الخاتمة", "n": 20},
+            p(21, "فقرة تحت #B داخل #F خاتمة"),
+            {"k": "R", "judul": "المصادر والمراجع", "n": 22},
+            {"k": "F", "judul": "فصل بعد المصادر", "n": 23},
+            p(24, "لا يقرأ بعد #R"),
+        ]
+        hasil = list(penunjuk._tanpa_catatan(susunan, dikecualikan={14}))
+        self.assertEqual(hasil, [
+            (4, "فقرة تحت #B بعد #K"),
+            (12, "فقرة isi tanpa catatan"),
+            (16, "فقرة تحت #B داخل #F isi"),
+        ])
+
+    def test_cocok_ayat_urutan_dan_perilaku(self):
+        CA = cek_ayat.CocokAyat
+        self.assertLess(CA.SAMA, CA.KURANG)
+        self.assertLess(CA.KURANG, CA.LEBIH)
+        self.assertIs(min(CA.LEBIH, CA.KURANG), CA.KURANG)
+        self.assertIs(min(CA.KURANG, CA.SAMA), CA.SAMA)
+
+        self.assertIs(cek_ayat.ayat_tercetak(["1:2"], "الحمد لله رب العالمين"), CA.SAMA)
+        self.assertEqual(cek_ayat.pesan_tercetak(CA.SAMA, ["1:2"], "الحمد لله رب العالمين"), ("", ""))
+
+        self.assertIs(cek_ayat.ayat_tercetak(["1:2:1-2"], "الحمد لله رب العالمين"), CA.KURANG)
+        galat_k, perh_k = cek_ayat.pesan_tercetak(CA.KURANG, ["1:2:1-2"], "الحمد لله رب العالمين")
+        self.assertEqual(galat_k, "")
+        self.assertTrue(perh_k)
+
+        self.assertIs(cek_ayat.ayat_tercetak(["1:2"], "الحمد لله"), CA.LEBIH)
+        galat_l, perh_l = cek_ayat.pesan_tercetak(CA.LEBIH, ["1:2"], "الحمد لله")
+        self.assertTrue(galat_l)
+        self.assertEqual(perh_l, "")
+
+        self.assertIs(cek_ayat.ayat_tercetak(["16:1"], "أتى أمر الله فلا تستعجلوه سبحانه وتعالى عما يشركون"), CA.SAMA)
+        self.assertIs(cek_ayat.ayat_tercetak(["16:1"], "أتى أمر الله فلا تستعجلوه عما يشركون"), CA.SAMA)
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Konstanta dan alat kecil yang dipakai lebih dari satu bagian `cek`: letak mesin, nama surat, pola angka, pola
 kutipan, pesan GAGAL bersama, dan TandaRusak (salah tulis naskah, bukan galat mesin)."""
-import functools, gzip, json, os, re, shutil, sys
+import functools, json, lzma, os, re, shutil, struct, sys
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
@@ -13,14 +13,49 @@ SURAH = json.loads((HERE / "nama_surah.json").read_text(encoding="utf8"))
 @functools.cache
 def mushaf() -> dict[str, str]:
     """{«surat:ayat»: teks ayat} (riwayat Hafs), urut mushaf; dibaca saat pertama dipakai."""
-    with gzip.open(HERE / "quran_hafs_v22.json.gz", "rt", encoding="utf8") as f:
-        return json.load(f)
+    with lzma.open(HERE / "quran_hafs_v22.txt.xz", "rt", encoding="utf8") as f:
+        return dict(baris.rstrip("\n").split("\t", 1) for baris in f if baris.strip())
 
 
 @functools.cache
 def profil_format() -> dict[str, Any]:
     """Profil bentuk halaman dari format.json (dipilih @format di naskah); dibaca sekali saat pertama dipakai."""
     return json.loads((HERE / "format.json").read_text(encoding="utf8"))
+
+
+def teks_tanda() -> str:
+    """Daftar tanda naskah: dibaca langsung dari dok/tanda.md + format.json tanpa memuat `olah` dan `rapidfuzz`."""
+    dok = HERE.parent / "dok" / "tanda.md"
+    format_ = profil_format()
+    tanda_fmt = "Profil @format (mesin/format.json; bawaan imam_ayat16, kerangka bahts baru baku):\n" + "\n".join(
+        f"  {nama:<24}{p['huruf']}, matan {p['matan']}, catatan {p['catatan']}, ayat {p.get('ayat', p['matan'])}, "
+        f"judul {p['judul']}, spasi {p.get('spasi', 1)}, "
+        f"{'ulang/hal' if p['catatan_ulang_tiap_halaman'] else 'bersambung'}"
+        for nama, p in format_.items()
+    )
+    return (dok.read_text(encoding="utf8").rstrip() if dok.is_file() else "") + "\n\n" + tanda_fmt
+
+
+DIGIT = re.compile(r"\d+")
+RENTANG_ANGKA = re.compile(r"(\d+)(?:-(\d+))?")
+ARAB = re.compile(r"[\u0600-\u06ff]")
+REF_PDF = re.compile(r"(\d+)\s+\d+\s+R")
+
+
+@functools.cache
+def galat_pdf() -> tuple[type[BaseException], ...]:
+    """Tuple eksepsi yang diharapkan saat membaca/memperbaiki PDF rusak lewat PyMuPDF."""
+    dasar_err: list[type[BaseException]] = [
+        OSError, RuntimeError, ValueError, IndexError, struct.error, UnicodeError,
+    ]
+    try:
+        import pymupdf
+        fz = getattr(getattr(pymupdf, "mupdf", None), "FzErrorBase", None)
+        if isinstance(fz, type) and issubclass(fz, BaseException):
+            dasar_err.insert(0, fz)
+    except ImportError:
+        pass
+    return tuple(dasar_err)
 
 
 # Pemisah judul utama dan sub-judul sampul «… - …» (dipakai `baru` dan `olah.rencana_cetak`)
@@ -40,6 +75,10 @@ class TandaRusak(ValueError):
     pembeda ini, galat mesin di baris jebakan «#S GAGAL» terhitung sebagai galat yang diharapkan dan tidak ketahuan."""
 
 
+class GalatShamela(LookupError):
+    """Bahan atau katalog Shamela tidak tersedia/tidak sah; diterjemahkan ke `sys.exit` di batas CLI `bahts.py`."""
+
+
 # Tanda dan @data naskah kitab/muqarrar yang sudah tidak ada: GAGAL dengan jalan keluarnya, bukan «data tidak dikenal»,
 # «judul harus …», atau teks biasa yang tercetak apa adanya. Kunci = bentuk tulisnya di naskah.
 MUQARRAR = "mesin ini khusus bahts; naskah kitab/muqarrar dirakit dengan versi mesin b4dbc50 (atau rilis v14.0.0)"
@@ -47,29 +86,35 @@ DICABUT = {"@bentuk": MUQARRAR, "@rumuz": MUQARRAR, "@warna": MUQARRAR,
            "((…))": MUQARRAR + "; kutipan di bahts ditulis \"…\" atau «…»"}
 
 
+_TOKEN_CATATAN = re.compile(r"\[\^|<<|[\[\]]")
+_DAFTAR_PISAH = re.compile(r"[,، ]+")
+_ANZ_BERSIH = re.compile(r"[ً-ْ\s:]")
+
+
 def akhir_catatan(teks: str, i: int) -> int:
     """Letak «]» penutup catatan kaki yang isinya mulai di teks[i] (sesudah «[^»). Isi bukti <<…>> dilewati
     (potongannya boleh memuat «]»), dan kurung siku biasa di dalamnya («[هكذا]», kata pembetul) berpasangan, jadi
     tidak menutup catatan kakinya."""
-    dalam, ada, j = 0, False, i
+    dalam, ada, pos = 0, False, i
     sebab = lambda: (" (kurung siku [ di dalamnya berpasangan dengan ] sesudahnya: tutup tiap [ dengan ], lalu catatan "
                      "kakinya)" if ada else "")
-    while j < len(teks):
-        if teks.startswith("[^", j):
+    while (m := _TOKEN_CATATAN.search(teks, pos)) is not None:
+        tok = m.group()
+        if tok == "[^":
             raise TandaRusak("catatan kaki tidak boleh di dalam catatan kaki: tutup yang pertama dengan ] dulu" + sebab())
-        if teks.startswith("<<", j):
-            tutup = teks.find(">>", j + 2)
+        if tok == "<<":
+            tutup = teks.find(">>", m.end())
             if tutup < 0:
                 raise TandaRusak("bukti << di catatan kaki tidak ditutup dengan >>")
-            j = tutup + 2
+            pos = tutup + 2
             continue
-        if teks[j] == "[":
+        if tok == "[":
             dalam, ada = dalam + 1, True
-        elif teks[j] == "]":
+        else:
             if not dalam:
-                return j
+                return m.start()
             dalam -= 1
-        j += 1
+        pos = m.end()
     raise TandaRusak("catatan kaki [^ tidak ditutup dengan ]" + sebab())
 
 
@@ -99,7 +144,7 @@ GANTI_ANZHUR = re.compile(rf"(?P<pra>^\s*|[؛.]\s*|،\s*(?=و))(?P<wa>و?)(?:{ME
 
 def daftar(meta: Mapping[str, Any], kunci: str) -> list[str]:
     """Butir @kunci yang nilainya daftar («ayat, hadits»: dipisah koma atau spasi)."""
-    return [t for t in re.split(r"[,، ]+", meta.get(kunci, "")) if t]
+    return [t for t in _DAFTAR_PISAH.split(meta.get(kunci, "")) if t]
 
 
 ANZHUR = ("انظر", "ينظر", "راجع")  # nilai @anzhur: kata nukilan makna yang dicetak di catatan kaki
@@ -107,7 +152,7 @@ ANZHUR = ("انظر", "ينظر", "راجع")  # nilai @anzhur: kata nukilan mak
 
 def baca_anzhur(nilai: str) -> str:
     """Nilai @anzhur seperti ditulis («ينظرُ:») -> bentuk yang dicocokkan dengan ANZHUR."""
-    return re.sub(r"[ً-ْ\s:]", "", nilai)
+    return _ANZ_BERSIH.sub("", nilai)
 
 
 def anzhur_cetak(meta: Mapping[str, Any]) -> str | None:

@@ -77,48 +77,95 @@ function Seimbang($p, $uk, $kecil) {
     while ($uk -gt $kecil -and $p.Range.ComputeStatistics(1) -gt 1) { $uk -= 2; Huruf $p.Range.Font $null $uk }
     $n = $p.Range.ComputeStatistics(1); if ($n -le 1) { return }
     $pf = $p.Range.ParagraphFormat
-    for ($tepi = 6; $tepi -le 180; $tepi += 6) {
-        $pf.LeftIndent = [single]$tepi; $pf.RightIndent = [single]$tepi
-        if ($p.Range.ComputeStatistics(1) -gt $n) { $pf.LeftIndent = [single]($tepi - 6); $pf.RightIndent = [single]($tepi - 6); break }
+    $lo = 0; $hi = 30
+    while ($lo -lt $hi) {
+        $mid = [int][Math]::Ceiling(($lo + $hi) / 2)
+        $t = [single]($mid * 6); $pf.LeftIndent = $t; $pf.RightIndent = $t
+        if ($p.Range.ComputeStatistics(1) -gt $n) { $hi = $mid - 1 } else { $lo = $mid }
+    }
+    $t = [single]($lo * 6); $pf.LeftIndent = $t; $pf.RightIndent = $t
+}
+function TambalBookmarkXml($xml, $nm, $ubahBm) {
+    $ns = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+    $bms = $xml.SelectNodes('//w:bookmarkStart', $nm)
+    for ($idx = 0; $idx -lt $bms.Count; $idx++) {
+        $bm = $bms.Item($idx)
+        $nama = $bm.GetAttribute('name', $ns)
+        if (-not $ubahBm.ContainsKey($nama)) { continue }
+        $bid = $bm.GetAttribute('id', $ns)
+        $teksBaru = [string]$ubahBm[$nama]
+        $terisi = $false
+        $sib = $bm.NextSibling
+        while ($sib) {
+            if ($sib.LocalName -eq 'bookmarkEnd' -and $sib.GetAttribute('id', $ns) -eq $bid) { break }
+            if ($sib.LocalName -eq 'r') {
+                $tNode = $sib.SelectSingleNode('w:t', $nm)
+                if ($tNode) {
+                    if (-not $terisi) {
+                        $tNode.InnerText = $teksBaru
+                        if ($teksBaru.Length -gt 0 -and ($teksBaru[0] -eq ' ' -or $teksBaru[$teksBaru.Length - 1] -eq ' ' -or $teksBaru.Contains('  '))) {
+                            $tNode.SetAttribute('space', 'http://www.w3.org/XML/1998/namespace', 'preserve')
+                        }
+                        $terisi = $true
+                    } else {
+                        $tNode.InnerText = ''
+                    }
+                }
+            }
+            $sib = $sib.NextSibling
+        }
     }
 }
-function TambalNomorCatatanZip($jalurZip, $ubahPeta) {
+function TambalZipGabungan($jalurZip, $ubahFn, $ubahBm, $ubahRuj) {
     $ns = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
     $zip = [IO.Compression.ZipFile]::Open($jalurZip, [IO.Compression.ZipArchiveMode]::Update)
     try {
-        $entDoc = $zip.GetEntry('word/document.xml')
-        $sr = New-Object IO.StreamReader($entDoc.Open(), [Text.Encoding]::UTF8); $xmlDoc = [xml]$sr.ReadToEnd(); $sr.Close()
-        $nm = New-Object Xml.XmlNamespaceManager($xmlDoc.NameTable); $nm.AddNamespace('w', $ns)
-        $refs = $xmlDoc.SelectNodes('//w:footnoteReference', $nm)
         $idKeTeks = @{}
-        for ($idx = 0; $idx -lt $refs.Count; $idx++) {
-            $urutan = $idx + 1
-            if (-not $ubahPeta.ContainsKey($urutan)) { continue }
-            $refNode = $refs.Item($idx)
-            $baru = [string]$ubahPeta[$urutan]
-            $fid = $refNode.GetAttribute('id', $ns)
-            $idKeTeks[$fid] = $baru
-            $tNode = $refNode.ParentNode.SelectSingleNode('w:t', $nm)
-            if ($tNode) { $tNode.InnerText = $baru }
+        if ($ubahFn.Count -gt 0 -or $ubahBm.Count -gt 0) {
+            $entDoc = $zip.GetEntry('word/document.xml')
+            $sr = New-Object IO.StreamReader($entDoc.Open(), [Text.Encoding]::UTF8); $xmlDoc = [xml]$sr.ReadToEnd(); $sr.Close()
+            $nm = New-Object Xml.XmlNamespaceManager($xmlDoc.NameTable); $nm.AddNamespace('w', $ns)
+            if ($ubahFn.Count -gt 0) {
+                $refs = $xmlDoc.SelectNodes('//w:footnoteReference', $nm)
+                for ($idx = 0; $idx -lt $refs.Count; $idx++) {
+                    $urutan = $idx + 1
+                    if (-not $ubahFn.ContainsKey($urutan)) { continue }
+                    $refNode = $refs.Item($idx)
+                    $baru = [string]$ubahFn[$urutan]
+                    $fid = $refNode.GetAttribute('id', $ns)
+                    $idKeTeks[$fid] = $baru
+                    $tNode = $refNode.ParentNode.SelectSingleNode('w:t', $nm)
+                    if ($tNode) { $tNode.InnerText = $baru }
+                }
+            }
+            if ($ubahBm.Count -gt 0) { TambalBookmarkXml $xmlDoc $nm $ubahBm }
+            $entDoc.Delete()
+            $entDocBaru = $zip.CreateEntry('word/document.xml')
+            $sw = New-Object IO.StreamWriter($entDocBaru.Open(), (New-Object Text.UTF8Encoding $false))
+            $xmlDoc.Save($sw); $sw.Close()
         }
-        $entDoc.Delete()
-        $entDocBaru = $zip.CreateEntry('word/document.xml')
-        $sw = New-Object IO.StreamWriter($entDocBaru.Open(), (New-Object Text.UTF8Encoding $false))
-        $xmlDoc.Save($sw); $sw.Close()
-
-        $entFn = $zip.GetEntry('word/footnotes.xml')
-        $sr2 = New-Object IO.StreamReader($entFn.Open(), [Text.Encoding]::UTF8); $xmlFn = [xml]$sr2.ReadToEnd(); $sr2.Close()
-        $nm2 = New-Object Xml.XmlNamespaceManager($xmlFn.NameTable); $nm2.AddNamespace('w', $ns)
-        foreach ($fid in $idKeTeks.Keys) {
-            $fnNode = $xmlFn.SelectSingleNode("//w:footnote[@w:id='$fid']", $nm2)
-            if (-not $fnNode) { continue }
-            $rRef = $fnNode.SelectSingleNode(".//w:r[w:rPr/w:rStyle[@w:val='FootnoteReference']]/w:t", $nm2)
-            if ($rRef) { $rRef.InnerText = $idKeTeks[$fid] }
+        if ($idKeTeks.Count -gt 0 -or $ubahRuj.Count -gt 0) {
+            $entFn = $zip.GetEntry('word/footnotes.xml')
+            if ($entFn) {
+                $sr2 = New-Object IO.StreamReader($entFn.Open(), [Text.Encoding]::UTF8); $xmlFn = [xml]$sr2.ReadToEnd(); $sr2.Close()
+                $nm2 = New-Object Xml.XmlNamespaceManager($xmlFn.NameTable); $nm2.AddNamespace('w', $ns)
+                if ($idKeTeks.Count -gt 0) {
+                    $fnNodes = @{}
+                    foreach ($fnN in $xmlFn.SelectNodes('//w:footnote', $nm2)) { $fnNodes[$fnN.GetAttribute('id', $ns)] = $fnN }
+                    foreach ($fid in $idKeTeks.Keys) {
+                        $fnNode = $fnNodes[$fid]
+                        if (-not $fnNode) { continue }
+                        $rRef = $fnNode.SelectSingleNode(".//w:r[w:rPr/w:rStyle[@w:val='FootnoteReference']]/w:t", $nm2)
+                        if ($rRef) { $rRef.InnerText = $idKeTeks[$fid] }
+                    }
+                }
+                if ($ubahRuj.Count -gt 0) { TambalBookmarkXml $xmlFn $nm2 $ubahRuj }
+                $entFn.Delete()
+                $entFnBaru = $zip.CreateEntry('word/footnotes.xml')
+                $sw2 = New-Object IO.StreamWriter($entFnBaru.Open(), (New-Object Text.UTF8Encoding $false))
+                $xmlFn.Save($sw2); $sw2.Close()
+            }
         }
-        $entFn.Delete()
-        $entFnBaru = $zip.CreateEntry('word/footnotes.xml')
-        $sw2 = New-Object IO.StreamWriter($entFnBaru.Open(), (New-Object Text.UTF8Encoding $false))
-        $xmlFn.Save($sw2); $sw2.Close()
     }
     finally { $zip.Dispose() }
 }
@@ -145,15 +192,6 @@ try {
     $NUMERAL = if ($HINDI) { 2 } else { 0 }; $word.Options.ArabicNumeral = $NUMERAL
     $spellLama = $word.Options.CheckSpellingAsYouType; $gramLama = $word.Options.CheckGrammarAsYouType; $pagLama = $word.Options.Pagination
     $word.Options.CheckSpellingAsYouType = $false; $word.Options.CheckGrammarAsYouType = $false; $word.Options.Pagination = $false
-    $daftarFont = @($word.FontNames)
-    if ($daftarFont -notcontains $TA) { throw "Huruf [$TA] belum terpasang di Windows. Jalankan: python mesin/bahts.py periksa" }
-    if ($daftarFont -notcontains $TJ) { Write-Output "PERINGATAN: huruf judul $TJ belum terpasang di Windows: judul dicetak $TA." }
-    if (-not $PP.buang_sampul -and $PP.sampul -eq 'qism' -and $daftarFont -notcontains 'PT Bold Heading') {
-        Write-Output "PERINGATAN: huruf sampul PT Bold Heading belum terpasang di Windows: sampul bisa bergeser. Jalankan: python mesin/bahts.py siapkan"
-    }
-    if (-not $PP.buang_sampul -and $PP.basmalah -and -not $PP.basmalah_utsmani -and $daftarFont -notcontains 'Arabic Typesetting') {
-        Write-Output "PERINGATAN: huruf Arabic Typesetting belum terpasang di Windows: halaman basmalah mungkin tidak tampil. Pasang Arabic Typesetting di Windows, atau tulis @basmalah: tidak."
-    }
 
     $doc = $word.Documents.Open($tmp, $false, $false)
     $doc.Activate(); $doc.ActiveWindow.View.Type = 3
@@ -265,18 +303,27 @@ try {
             $bawahLama = [single]$p1Setup.BottomMargin
             $p1Setup.BottomMargin = [single]($bawahLama + 28)
             try {
-                $uk = [single]$pJudulT[0].Range.Font.SizeBi; $kecil = $false
-                while ($uk -gt 14 -and (& $hitungSampul) -gt $targetHal) {
-                    $uk--; $kecil = $true
-                    foreach ($q in $pJudulT) { if ($q.Range.Font.SizeBi -gt $uk) { Huruf $q.Range.Font $null $uk } }
-                }
-                if ($kecil) {
-                    foreach ($q in $pJudulT) { $q.LeftIndent = 0; $q.RightIndent = 0; $u = $q.Range.Font.SizeBi; Seimbang $q $u $u }
-                }
-                $celahMin = if ($PP.sampul -eq 'tengah') { 6 } else { 0 }
-                foreach ($p in $celah) { if ((& $hitungSampul) -gt $targetHal) { $p.SpaceBefore = $celahMin } }
-                if ((& $hitungSampul) -gt $targetHal) {
-                    Write-Output "PERINGATAN: judul terlalu panjang untuk sampul $($PP.sampul): sampulnya jadi dua halaman. Pendekkan @judul."
+                $hSampul = & $hitungSampul
+                if ($hSampul -gt $targetHal) {
+                    $uk = [single]$pJudulT[0].Range.Font.SizeBi; $kecil = $false
+                    while ($uk -gt 14 -and $hSampul -gt $targetHal) {
+                        $uk--; $kecil = $true
+                        foreach ($q in $pJudulT) { if ($q.Range.Font.SizeBi -gt $uk) { Huruf $q.Range.Font $null $uk } }
+                        $hSampul = & $hitungSampul
+                    }
+                    if ($kecil) {
+                        foreach ($q in $pJudulT) { $q.LeftIndent = 0; $q.RightIndent = 0; $u = $q.Range.Font.SizeBi; Seimbang $q $u $u }
+                        $hSampul = & $hitungSampul
+                    }
+                    $celahMin = if ($PP.sampul -eq 'tengah') { 6 } else { 0 }
+                    foreach ($p in $celah) {
+                        if ($hSampul -le $targetHal) { break }
+                        $p.SpaceBefore = $celahMin
+                        $hSampul = & $hitungSampul
+                    }
+                    if ($hSampul -gt $targetHal) {
+                        Write-Output "PERINGATAN: judul terlalu panjang untuk sampul $($PP.sampul): sampulnya jadi dua halaman. Pendekkan @judul."
+                    }
                 }
             } finally {
                 $p1Setup.BottomMargin = $bawahLama
@@ -286,130 +333,199 @@ try {
         foreach ($sc in @($PP.sampul_celah)) { if ($doc.Bookmarks.Exists($sc)) { $doc.Bookmarks.Item($sc).Delete() } }
     }
 
-    # ---------- 3. Nomor catatan kaki tiap halaman & BarisPendek ----------
-    function AwalHalaman { $n = $doc.ComputeStatistics(2); return , @(for ($k = 1; $k -le $n; $k++) { $doc.GoTo(1, 1, $k).Start }) }
-    function HalamanDi($awal, $pos) {
+    $reKata = [regex]'[\p{L}\p{M}\p{Nd}]+'
+    function AkhirKataKetiga([string]$teks) {
+        $ms = $reKata.Matches($teks)
+        $n = 0
+        for ($k = $ms.Count - 1; $k -ge 0; $k--) {
+            if ($ms[$k].Value -match '\p{L}') {
+                $n++
+                if ($n -eq 3) { return $ms[$k].Index + $ms[$k].Length }
+            }
+        }
+        return -1
+    }
+    function BarisPendek {
+        $doc.ActiveWindow.View.Type = 3; $doc.Repaginate()
+        $rentang = if (-not $PP.buang_sampul -and $doc.Sections.Count -ge 2) {
+            $doc.Range($doc.Sections(2).Range.Start, $doc.Content.End)
+        } else { $doc.Content }
+        foreach ($p in $rentang.Paragraphs) {
+            if ($p.Alignment -ne 3) { continue }
+            $r = $p.Range
+            $st = $r.Start; $en = $r.End
+            if ($en - $st -lt 40) { continue }
+            if ($r.Information(12) -or $r.Font.Bold -eq -1) { continue }
+            $all = $r.ComputeStatistics(1)
+            if ($all -lt 2) { continue }
+            $txt = $r.Text
+            $batasAkhir = -1
+            if ($txt.Length -eq ($en - $st)) {
+                $off = AkhirKataKetiga $txt
+                if ($off -ge 1) { $batasAkhir = $st + $off }
+            } else {
+                $ws = $r.Words; $wi = $ws.Count; $wn = 0
+                while ($wi -ge 1) {
+                    $wd = $ws.Item($wi); $wi--
+                    if ($wd.Text -notmatch '\p{L}') { continue }
+                    $wn++; if ($wn -eq 3) { $batasAkhir = $wd.End; break }
+                }
+            }
+            if ($batasAkhir -le $st) { continue }
+            $awalR = $doc.Range($st, $batasAkhir)
+            if ($awalR.ComputeStatistics(1) -lt $all) {
+                $ok = $false
+                foreach ($sp in -0.1, -0.2, -0.3) {
+                    $r.Font.Spacing = $sp
+                    $allSp = $r.ComputeStatistics(1)
+                    if ($allSp -lt 2 -or $awalR.ComputeStatistics(1) -ge $allSp) { $ok = $true; break }
+                }
+                if (-not $ok) { $r.Font.Spacing = 0 }
+            }
+        }
+    }
+    BarisPendek
+
+    function BangunPetaHalaman {
+        $doc.Repaginate()
+        $nP = $doc.ComputeStatistics(2)
+        $awal = @(for ($k = 1; $k -le $nP; $k++) { $doc.GoTo(1, 1, $k).Start })
+        $urut = $true
+        for ($k = 1; $k -lt $awal.Count; $k++) {
+            if ($awal[$k] -le $awal[$k - 1]) { $urut = $false; break }
+        }
+        $secs = @()
+        for ($s = 1; $s -le $doc.Sections.Count; $s++) {
+            $sr = $doc.Sections($s).Range
+            $rs = $doc.Range($sr.Start, $sr.Start)
+            $secs += [pscustomobject]@{
+                Start = $sr.Start
+                Phys  = $rs.Information(3)
+                Log   = $rs.Information(1)
+                Style = $doc.Sections($s).Footers(1).PageNumbers.NumberStyle
+            }
+        }
+        $bmStarts = @{}
+        foreach ($bm in $doc.Bookmarks) { $bmStarts[$bm.Name] = $bm.Start }
+        return [pscustomobject]@{ Pages = $nP; Awal = $awal; Urut = $urut; Secs = $secs; Bm = $bmStarts }
+    }
+    function PhysDiPos($peta, $pos) {
+        if (-not $peta.Urut) { return $doc.Range($pos, $pos).Information(3) }
+        $awal = $peta.Awal
         $lo = 0; $hi = $awal.Count - 1
-        while ($lo -lt $hi) { $mid = [int][Math]::Floor(($lo + $hi + 1) / 2); if ($awal[$mid] -le $pos) { $lo = $mid } else { $hi = $mid - 1 } }
+        while ($lo -lt $hi) {
+            $mid = [int][Math]::Floor(($lo + $hi + 1) / 2)
+            if ($awal[$mid] -le $pos) { $lo = $mid } else { $hi = $mid - 1 }
+        }
         return $lo + 1
     }
-    $fnTeks = @{}
-    for ($k = 1; $k -le [int]$PP.n_catatan; $k++) { $fnTeks[$k] = Angka $k }
-    function NomorCatatan {
-        if ($ULANG -ne 2 -or $doc.Footnotes.Count -eq 0) { return }
-        $geser = @{}; $salahLalu = @{}
-        for ($putaran = 1; $putaran -le 12; $putaran++) {
-            $doc.Repaginate()
-            $awal = AwalHalaman
-            $ubah = @{}; $hal = -1; $n = 0; $i = 0
+    function HalDiPos($peta, $pos) {
+        $phys = PhysDiPos $peta $pos
+        $sec = $peta.Secs[0]
+        foreach ($s in $peta.Secs) { if ($s.Start -le $pos) { $sec = $s } else { break } }
+        $n = $sec.Log + ($phys - $sec.Phys)
+        if ($ABJAD -and $sec.Style -eq 46) { return [string]$HURUF_NOMOR[$n - 1] }
+        return $n
+    }
+    function HalDariPeta($peta, $bmName) {
+        if ($peta.Bm.ContainsKey($bmName)) { return HalDiPos $peta $peta.Bm[$bmName] }
+        $r = $doc.Bookmarks.Item($bmName).Range; $n = $r.Information(1)
+        if ($ABJAD -and $r.Sections(1).Footers(1).PageNumbers.NumberStyle -eq 46) { return [string]$HURUF_NOMOR[$n - 1] }
+        return $n
+    }
+    function PhysDariPeta($peta, $bmName) {
+        if ($peta.Bm.ContainsKey($bmName)) { return PhysDiPos $peta $peta.Bm[$bmName] }
+        return $doc.Bookmarks.Item($bmName).Range.Information(3)
+    }
+
+    $konv = [pscustomobject]@{
+        FnTeks    = @{}
+        BmTeks    = @{}
+        RujTeks   = @{}
+        Geser     = @{}
+        SalahLalu = @{}
+        RapatFa   = 1.0
+    }
+    $awalFn = if ($ULANG -eq 2) { Angka 1 } else { $null }
+    for ($k = 1; $k -le [int]$PP.n_catatan; $k++) { $konv.FnTeks[$k] = if ($awalFn) { $awalFn } else { Angka $k } }
+    $rujKeys = @($PP.rujukan_hal.PSObject.Properties | ForEach-Object { $_.Name })
+    $awal00 = Angka '00'
+    foreach ($nama in $rujKeys) { $konv.RujTeks[$nama] = $awal00 }
+    foreach ($e in @($PP.isian)) { $konv.BmTeks[$e.bm] = $awal00 }
+
+    function RapatFihrisAwal {
+        $bmEkor = [string]$PP.fihris_awal_ekor
+        if (-not $bmEkor -or $konv.RapatFa -le 0.8 -or -not $doc.Bookmarks.Exists($bmEkor) -or -not $doc.Bookmarks.Exists('t_maudhuat')) { return $false }
+        $pe = $doc.Bookmarks.Item($bmEkor).Range.Paragraphs(1)
+        $hAkhir = $doc.Range($pe.Range.Start - 1, $pe.Range.Start - 1).Information(3)
+        if ($pe.Range.Information(3) -le $hAkhir) { return $false }
+        $konv.RapatFa = [Math]::Round($konv.RapatFa - 0.05, 2)
+        $rFa = $doc.Range($doc.Bookmarks.Item('t_maudhuat').Range.End, $pe.Range.Start)
+        if ($PP.fihris_awal_tabel -and $rFa.Tables.Count -gt 0) {
+            $rf = $rFa.Tables(1).Range.ParagraphFormat; $rf.LineSpacingRule = 5; $rf.LineSpacing = $word.LinesToPoints($konv.RapatFa)
+        } else {
+            $rFa.ParagraphFormat.SpaceAfter = [single](6 * $konv.RapatFa - 2)
+        }
+        return $true
+    }
+
+    $peta = $null
+    $ubahFn = @{}; $ubahRuj = @{}; $ubahBm = @{}
+    for ($putaran = 1; $putaran -le 12; $putaran++) {
+        $peta = BangunPetaHalaman
+        $rapatUbah = RapatFihrisAwal
+        $ubahFn = @{}; $ubahRuj = @{}; $ubahBm = @{}
+        if ($ULANG -eq 2 -and $doc.Footnotes.Count -gt 0) {
+            $hal = -1; $n = 0; $i = 0
             foreach ($fn in $doc.Footnotes) {
                 $i++
-                $p = HalamanDi $awal $fn.Reference.Start
+                $p = PhysDiPos $peta $fn.Reference.Start
                 if ($p -ne $hal) { $n = 0; $hal = $p }
                 $n++; $nomorN = Angka $n
-                if ($fnTeks[$i] -ne $nomorN) { $ubah[$i] = $nomorN }
+                if ($konv.FnTeks[$i] -ne $nomorN) { $ubahFn[$i] = $nomorN }
             }
-            if ($ubah.Count -eq 0) { return }
+        }
+        foreach ($nama in $rujKeys) {
+            $pg = Angka (HalDariPeta $peta ([string]$PP.rujukan_hal.$nama))
+            if ($konv.RujTeks[$nama] -ne $pg) { $ubahRuj[$nama] = $pg }
+        }
+        foreach ($e in @($PP.isian)) {
+            $hs = @()
+            foreach ($k in $e.k) { $h = HalDariPeta $peta ([string]$k); if ($hs -notcontains $h) { $hs += $h } }
+            $pg = Angka ($hs -join '، ')
+            if ($konv.BmTeks[$e.bm] -ne $pg) { $ubahBm[$e.bm] = $pg }
+        }
+        if ($ubahFn.Count -eq 0 -and $ubahRuj.Count -eq 0 -and $ubahBm.Count -eq 0 -and -not $rapatUbah) { break }
+        if ($ubahFn.Count -gt 0) {
             $kini = @{}
-            foreach ($idx in $ubah.Keys) {
+            foreach ($idx in $ubahFn.Keys) {
                 $kini[$idx] = 1
-                if ($salahLalu.ContainsKey($idx)) {
-                    $k = [int]$geser[$idx]
+                if ($konv.SalahLalu.ContainsKey($idx)) {
+                    $k = [int]$konv.Geser[$idx]
                     if ($k -lt $GESER_CATATAN.Count) {
-                        $geser[$idx] = $k + 1
+                        $konv.Geser[$idx] = $k + 1
                         $doc.Footnotes.Item($idx).Reference.Paragraphs(1).Range.Font.Spacing = $GESER_CATATAN[$k]
                     }
                 }
             }
-            $salahLalu = $kini
-            $doc.Save(); $doc.Close($false)
-            TambalNomorCatatanZip $tmp $ubah
-            foreach ($idx in $ubah.Keys) { $fnTeks[$idx] = $ubah[$idx] }
-            $script:doc = $word.Documents.Open($tmp, $false, $false)
+            $konv.SalahLalu = $kini
+        } else {
+            $konv.SalahLalu = @{}
+        }
+        if ($ubahFn.Count -gt 0 -or $ubahRuj.Count -gt 0 -or $ubahBm.Count -gt 0) {
+            $doc.Save(); $doc.Close($false); $doc = $null
+            TambalZipGabungan $tmp $ubahFn $ubahBm $ubahRuj
+            foreach ($idx in $ubahFn.Keys) { $konv.FnTeks[$idx] = $ubahFn[$idx] }
+            foreach ($k in $ubahRuj.Keys) { $konv.RujTeks[$k] = $ubahRuj[$k] }
+            foreach ($k in $ubahBm.Keys) { $konv.BmTeks[$k] = $ubahBm[$k] }
+            $doc = $word.Documents.Open($tmp, $false, $false)
             $doc.Activate(); $doc.ActiveWindow.View.Type = 3
         }
-        throw "Nomor catatan kaki belum tetap sesudah 12 putaran penyusunan halaman."
     }
-    function BarisPendek {
-        $doc.ActiveWindow.View.Type = 3; $doc.Repaginate()
-        function Runt($r) {
-            $ws = $r.Words; $i = $ws.Count; $n = 0
-            while ($i -ge 1) {
-                $wd = $ws.Item($i); $i--
-                if ($wd.Text -notmatch '\p{L}') { continue }
-                $n++; if ($n -eq 3) { return ($doc.Range($r.Start, $wd.End).ComputeStatistics(1) -lt $r.ComputeStatistics(1)) }
-            }
-            return $false
-        }
-        $calon = @(foreach ($p in $doc.Paragraphs) {
-            $r = $p.Range
-            if ($p.Alignment -ne 3 -or $r.Information(12) -or $r.Font.Bold -eq -1 -or $r.ComputeStatistics(1) -lt 2) { continue }
-            if (Runt $r) { $p }
-        })
-        foreach ($p in $calon) {
-            $r = $p.Range; $ok = $false
-            foreach ($sp in -0.1, -0.2, -0.3) { $r.Font.Spacing = $sp; if (-not (Runt $r)) { $ok = $true; break } }
-            if (-not $ok) { $r.Font.Spacing = 0 }
-        }
+    if ($ubahFn.Count -gt 0 -or $ubahRuj.Count -gt 0) {
+        throw "Nomor halaman {P:...} atau nomor catatan kaki belum tetap sesudah 12 putaran."
     }
-
-    NomorCatatan
-    BarisPendek
-    NomorCatatan
-
-    # ---------- 4. Pembaruan {P:...} dan فهرس ----------
-    $doc.Repaginate()
-    function Hal($bm) {
-        $r = $doc.Bookmarks.Item($bm).Range; $n = $r.Information(1)
-        if ($ABJAD -and $r.Sections(1).Footers(1).PageNumbers.NumberStyle -eq 46) { return [string]$HURUF_NOMOR[$n - 1] }
-        return $n
-    }
-    $rujKeys = @($PP.rujukan_hal.PSObject.Properties | ForEach-Object { $_.Name })
-    for ($putaran = 1; $putaran -le 12; $putaran++) {
-        if ($putaran -gt 1) { NomorCatatan }
-        $ubah = 0
-        foreach ($nama in $rujKeys) {
-            if (-not $doc.Bookmarks.Exists($nama)) { continue }
-            $rg = $doc.Bookmarks.Item($nama).Range; $pg = Angka (Hal ([string]$PP.rujukan_hal.$nama))
-            if ($rg.Text -ne $pg) { $rg.Text = $pg; [void]$doc.Bookmarks.Add($nama, $rg); $ubah++ }
-        }
-        $doc.Repaginate()
-        if (-not $ubah) { break }
-    }
-    if ($putaran -gt 12) { throw "Nomor halaman {P:...} atau nomor catatan kaki belum tetap sesudah 12 putaran." }
-
-    $rapatFa = 1.0
-    function RapatFihrisAwal {
-        $bmEkor = [string]$PP.fihris_awal_ekor
-        if (-not $bmEkor -or $rapatFa -le 0.8 -or -not $doc.Bookmarks.Exists($bmEkor) -or -not $doc.Bookmarks.Exists('t_maudhuat')) { return 0 }
-        $pe = $doc.Bookmarks.Item($bmEkor).Range.Paragraphs(1)
-        $hAkhir = $doc.Range($pe.Range.Start - 1, $pe.Range.Start - 1).Information(3)
-        if ($pe.Range.Information(3) -le $hAkhir) { return 0 }
-        $script:rapatFa -= 0.05
-        $rFa = $doc.Range($doc.Bookmarks.Item('t_maudhuat').Range.End, $pe.Range.Start)
-        if ($PP.fihris_awal_tabel -and $rFa.Tables.Count -gt 0) {
-            $rf = $rFa.Tables(1).Range.ParagraphFormat; $rf.LineSpacingRule = 5; $rf.LineSpacing = $word.LinesToPoints($rapatFa)
-        } else {
-            $rFa.ParagraphFormat.SpaceAfter = [single](6 * $rapatFa - 2)
-        }
-        return 1
-    }
-    $isianLama = @{}
-    for ($putaran = 1; $putaran -le 5; $putaran++) {
-        $ubah = RapatFihrisAwal
-        foreach ($e in @($PP.isian)) {
-            $hal = @($e.k | ForEach-Object { Hal ([string]$_) } | Select-Object -Unique)
-            $pg = Angka ($hal -join '، ')
-            if ($isianLama[$e.bm] -eq $pg) { continue }
-            $isianLama[$e.bm] = $pg; $ubah++
-            if ($doc.Bookmarks.Exists($e.bm)) {
-                $x = $doc.Bookmarks.Item($e.bm).Range; $x.Text = $pg; [void]$doc.Bookmarks.Add($e.bm, $x)
-            }
-        }
-        $doc.Repaginate()
-        if (-not $ubah) { break }
-    }
-    if ($ubah) { Write-Output "PERINGATAN: nomor halaman فهرس belum tetap sesudah 5 putaran" }
+    if ($ubahBm.Count -gt 0) { Write-Output "PERINGATAN: nomor halaman فهرس belum tetap sesudah 12 putaran" }
     if ($PP.fihris_awal_ekor -and $doc.Bookmarks.Exists([string]$PP.fihris_awal_ekor)) {
         $doc.Bookmarks.Item([string]$PP.fihris_awal_ekor).Delete()
     }
@@ -448,22 +564,24 @@ try {
         }
     }
     $ekor = $doc.Paragraphs.Last
+    $ekorDiubah = $false
     $tanda = if ($ekor.Range.Start -gt 0) { $doc.Range($ekor.Range.Start - 1, $ekor.Range.Start) }
     if ($ekor.Range.Text.Trim().Length -eq 0 -and $tanda -and $tanda.Text -eq "`r" -and -not $tanda.Information(12)) {
-        [void]$tanda.Delete()
+        [void]$tanda.Delete(); $ekorDiubah = $true
     } elseif ($ekor.Range.Text.Trim().Length -eq 0) {
-        Kecilkan-Paragraf $ekor $false
+        Kecilkan-Paragraf $ekor $false; $ekorDiubah = $true
     }
-    $pages = $doc.ComputeStatistics(2)
+    if ($ekorDiubah -or $null -eq $peta) { $peta = BangunPetaHalaman }
+    $pages = $peta.Pages
     $bmMuq = [string]$PP.bm_muqaddimah; $bmSes = [string]$PP.bm_sesudah_isi
     if ($ABJAD -or $bmMuq) {
-        $hAwal = if ($bmMuq -and $doc.Bookmarks.Exists($bmMuq)) { $doc.Bookmarks.Item($bmMuq).Range.Information(3) } else { 1 }
-        $hAkhir = if ($bmSes -and $doc.Bookmarks.Exists($bmSes)) { $doc.Bookmarks.Item($bmSes).Range.Information(3) } else { $pages + 1 }
+        $hAwal = if ($bmMuq -and $doc.Bookmarks.Exists($bmMuq)) { PhysDariPeta $peta $bmMuq } else { 1 }
+        $hAkhir = if ($bmSes -and $doc.Bookmarks.Exists($bmSes)) { PhysDariPeta $peta $bmSes } else { $pages + 1 }
         $isi = $hAkhir - $hAwal
-    } elseif ($bmSes -and $doc.Bookmarks.Exists($bmSes)) { $isi = (Hal $bmSes) - 1 }
-    else { $akhir = $doc.Content.End - 1; $isi = $doc.Range($akhir, $akhir).Information(1) }
+    } elseif ($bmSes -and $doc.Bookmarks.Exists($bmSes)) { $isi = (HalDariPeta $peta $bmSes) - 1 }
+    else { $akhir = $doc.Content.End - 1; $isi = HalDiPos $peta $akhir }
     $lap = @("HALAMAN=$pages", "HALAMAN_ISI=$isi", "CATATAN_KAKI=$($doc.Footnotes.Count)", "KATA(termasuk catatan kaki)=$($doc.ComputeStatistics(0, $true))")
-    foreach ($e in @($PP.toc)) { $lap += ("hal {0}: {1}" -f (Hal ([string]$e.bm)), $e.t) }
+    foreach ($e in @($PP.toc)) { $lap += ("hal {0}: {1}" -f (HalDariPeta $peta ([string]$e.bm)), $e.t) }
     [IO.File]::AppendAllLines($Laporan, [string[]]$lap)
 
     $doc.EmbedTrueTypeFonts = $true; $doc.SaveSubsetFonts = $false; $doc.DoNotEmbedSystemFonts = $false
@@ -485,9 +603,10 @@ try {
         $doc.ExportAsFixedFormat($PdfKhulasah, 17)
         [IO.File]::AppendAllLines($Laporan, [string[]]@("KHULASAH=" + ($khulasah -join ',')))
     }
-    $doc.Close($false)
+    $doc.Close($false); $doc = $null
 }
 finally {
+    try { if ($word) { $word.NormalTemplate.Saved = $true } } catch {}
     try { foreach ($d in @($word.Documents)) { $d.Close($false) } } catch {}
     try { if ($null -ne $numeralLama) { $word.Options.ArabicNumeral = $numeralLama } } catch {}
     try { if ($null -ne $spellLama) { $word.Options.CheckSpellingAsYouType = $spellLama } } catch {}
@@ -500,7 +619,7 @@ finally {
             try { $v.Value = $null } catch {}
         }
     }
-    foreach ($nama in 'pJudulT', 'celah', 'xBm', 'ka', 'kt') { Remove-Variable -Name $nama -ErrorAction SilentlyContinue }
+    foreach ($nama in 'pJudulT', 'celah', 'xBm', 'ka', 'kt', 'peta') { Remove-Variable -Name $nama -ErrorAction SilentlyContinue }
     [GC]::Collect(); [GC]::WaitForPendingFinalizers(); [GC]::Collect()
     try { Bersihkan-WordRakit $CATATAN_WORD 3000 } catch { Write-Output "PERINGATAN: Word milik rakit belum berhenti; catatannya disimpan: $($_.Exception.Message)" }
     try { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue } catch {}

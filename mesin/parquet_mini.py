@@ -128,27 +128,42 @@ def _baca_rle_hybrid(buf: memoryview, pos: int, batas: int, lebar_bit: int, juml
     if lebar_bit == 0:
         return [0] * jumlah, batas
     out: list[int] = []
+    append, extend = out.append, out.extend
     mask = (1 << lebar_bit) - 1
     lebar_byte = (lebar_bit + 7) // 8
+    from_bytes = int.from_bytes
     while len(out) < jumlah and pos < batas:
         header, pos = _baca_varint(buf, pos)
         if header & 1:
-            # Bit-packed run: (header >> 1) grup berisi 8 nilai
             n_grup = header >> 1
-            n_nilai = n_grup * 8
-            n_byte = n_grup * lebar_bit
-            acc = int.from_bytes(buf[pos:pos + n_byte], "little")
-            pos += n_byte
-            sisa = min(n_nilai, jumlah - len(out))
-            for _ in range(sisa):
-                out.append(acc & mask)
-                acc >>= lebar_bit
+            sisa = jumlah - len(out)
+            for _ in range(n_grup):
+                acc = from_bytes(buf[pos:pos + lebar_bit], "little")
+                pos += lebar_bit
+                if sisa >= 8:
+                    extend((
+                        acc & mask,
+                        (acc >> lebar_bit) & mask,
+                        (acc >> (lebar_bit * 2)) & mask,
+                        (acc >> (lebar_bit * 3)) & mask,
+                        (acc >> (lebar_bit * 4)) & mask,
+                        (acc >> (lebar_bit * 5)) & mask,
+                        (acc >> (lebar_bit * 6)) & mask,
+                        (acc >> (lebar_bit * 7)) & mask,
+                    ))
+                    sisa -= 8
+                else:
+                    for _k in range(sisa):
+                        append(acc & mask)
+                        acc >>= lebar_bit
+                    sisa = 0
+                    break
         else:
             # RLE run: (header >> 1) pengulangan satu nilai LE sepanjang lebar_byte
             ulang = min(header >> 1, jumlah - len(out))
-            val = int.from_bytes(buf[pos:pos + lebar_byte], "little")
+            val = from_bytes(buf[pos:pos + lebar_byte], "little")
             pos += lebar_byte
-            out.extend([val] * ulang)
+            extend([val] * ulang)
     if len(out) != jumlah:
         raise ValueError(f"Aliran RLE Parquet kurang nilai ({len(out)} < {jumlah})")
     return out, pos
@@ -284,16 +299,29 @@ def _urai_nilai_halaman(
     raise ValueError(f"Penyandian Parquet tidak didukung: {enc}")
 
 
+_FIELD_REPETITION_TYPE = 3
+_FIELD_NAME = 4
+_FIELD_NUM_CHILDREN = 5
+_FIELD_CONVERTED_TYPE = 6
+_FIELD_LOGICAL_TYPE = 10
+_REPETITION_REQUIRED = 0
+_REPETITION_REPEATED = 2
+_CONVERTED_UTF8 = 0
+_LOGICAL_STRING = 1
+
+
 def _info_skema(footer: dict[int, Any]) -> dict[str, tuple[bool, bool]]:
     """{nama_kolom: (opsional?, teks_utf8?)} untuk kolom daun skema datar Parquet."""
     out: dict[str, tuple[bool, bool]] = {}
     for elem in footer.get(2, [])[1:]:
-        if elem.get(5):  # punya anak -> grup, bukan daun
-            continue
-        nama = elem[4].decode("utf-8")
-        opsional = elem.get(3, 1) != 0  # 0=REQUIRED, 1=OPTIONAL
-        # converted_type 0 = UTF8; logicalType field 10 berisi {1: {}} untuk STRING
-        teks = elem.get(6) == 0 or (isinstance(elem.get(10), dict) and 1 in elem[10])
+        if elem.get(_FIELD_NUM_CHILDREN) or elem.get(_FIELD_REPETITION_TYPE) == _REPETITION_REPEATED:
+            raise ValueError("Skema Parquet bersarang/berulang tidak didukung")
+        nama = elem[_FIELD_NAME].decode("utf-8")
+        opsional = elem.get(_FIELD_REPETITION_TYPE, 1) != _REPETITION_REQUIRED
+        teks = (
+            elem.get(_FIELD_CONVERTED_TYPE) == _CONVERTED_UTF8
+            or (isinstance(elem.get(_FIELD_LOGICAL_TYPE), dict) and _LOGICAL_STRING in elem[_FIELD_LOGICAL_TYPE])
+        )
         out[nama] = (opsional, teks)
     return out
 

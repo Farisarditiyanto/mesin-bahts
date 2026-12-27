@@ -10,11 +10,11 @@ import shamela
 import sumber_pdf
 from cek_ayat import ayat_persis, ayat_sama, ayat_tercetak, mirip_ayat, pesan_tercetak
 from dasar import (
-    ekor,
+    ekor, galat_pdf,
     ANGKA_LATIN, AYAT_DI_KUTIPAN, AYAT_KITAB, DIPOTONG, ELIPSIS, KUTIPAN_MIN, LUAR, POTONGAN_MIN, QAUL,
     RUJUKAN_AYAT, TIDAK_KETEMU)
 from kitab_lokal import (
-    nomor_hadits,
+    LetakTemuan, nomor_hadits,
     cari_di, gabung, halaman_janggal, kitab, rangkaian_kitab, rekaman, rekaman_dulu, rekaman_urut, rentang_halaman,
     susunan_bagian, tempat_kitab, urut_juz)
 
@@ -125,7 +125,7 @@ def cek_pdf(folder, berkas, hal, kutipan, galat, perhatian, isi):
         di_rentang = sumber_pdf.ada_di_rentang(teks, bagian, a, z)
         ketemu = None if di_rentang else sumber_pdf.cari(teks, bagian)
         scan = not di_rentang and not ketemu and all(sumber_pdf.tanpa_teks(teks, n) for n in range(a, z + 1))
-    except Exception as e:  # noqa: BLE001 — pymupdf: PDF rusak, bersandi, atau bentuk yang tidak dikenalnya
+    except galat_pdf() as e:
         perhatian.append(f"PDF «{berkas}» tidak bisa dibaca mesin ({type(e).__name__}): cocokkan sendiri lafaz dan "
                          f"halamannya{ekor(isi)}")
         return
@@ -185,14 +185,14 @@ def _cek_bagian(b, teks, utuh, perhatian, rinci):
     sid, juz, hal, p1, p2 = b.sid, b.juz, b.hal, b.p1, b.p2
     q = norma.padat(teks)
     jenis, lain = cari_di(sid, juz, p1, p2, q, utuh, cocok.kata_dalam(teks))
-    if jenis in ("hasyiah", "hasyiah?"):
-        perhatian.tambah(_temuan_hasyiah(b, teks, jenis == "hasyiah?"))
-    if jenis:
+    if jenis is not None:
+        if jenis.di_hasyiah:
+            perhatian.tambah(_temuan_hasyiah(b, teks, jenis is LetakTemuan.HASYIAH_SAMAR))
         return None
     if not rinci:
         return Temuan("tidak cocok")
-    if utuh and cari_di(sid, juz, p1, p2, q, False)[0]:
-        if cari_di(sid, juz, p1, p2, q, True)[0]:  # ujungnya utuh, yang bergeser batas kata di dalamnya
+    if utuh and cari_di(sid, juz, p1, p2, q, False)[0] is not None:
+        if cari_di(sid, juz, p1, p2, q, True)[0] is not None:  # ujungnya utuh, yang bergeser batas kata di dalamnya
             return Temuan(f"pembagian kata kutipan beda dengan kitab {sid} {juz}/{hal} (mis. «بل أشك» ≠ «بلا شك»): salin "
                           f"spasinya seperti di kitab, lihat `halaman {sid} {juz} {hal}`", teks[:40])
         return Temuan(f"kutipan mulai atau berakhir di tengah kata (kitab {sid} {juz}/{hal}): salin kata pertama dan "
@@ -452,7 +452,7 @@ def _cek_susunan_dan_ragu(b, pot, rr, bagian, celah, ujung, kutipan, pengantar, 
         if not jarak:
             return Temuan(f"bagian kutipan yang dipisah ... tidak berurutan seperti di kitab {sid} {juz}/{hal}", pot[:40])
     angka = kutipan and re.search(r"\d", AYAT_DI_KUTIPAN.sub(" ", pot).translate(ANGKA_LATIN))
-    diperiksa = False
+    diperiksa: LetakTemuan | None = None
     tempat = f"({sid} {juz}/{hal})"
     if kutipan and (angka or re.search(r"[\[\]]", pot) or AYAT_DI_KUTIPAN.search(pot)):
         e, catat, diperiksa = _susunan_kitab(rr, bagian, celah, ujung, (p1, p2), (sid, juz, p1, p2))
@@ -460,8 +460,8 @@ def _cek_susunan_dan_ragu(b, pot, rr, bagian, celah, ujung, kutipan, pengantar, 
             return (Temuan(f"{e.sebab} {tempat}", pot[:40]) if e.teks is None
                     else Temuan(e.sebab, f"{e.teks} {tempat} :: {pot[:40]}"))
         perhatian += [Temuan(f"{p} {tempat}", pot[:40]) for p in catat]
-        if diperiksa in ("footnotes", "footnotes?") and not any(t.jenis is Jenis.HASYIAH for t in perhatian[p0:]):
-            perhatian.tambah(_temuan_hasyiah(b, pot, diperiksa == "footnotes?"))
+        if diperiksa is not None and diperiksa.di_hasyiah and not any(t.jenis is Jenis.HASYIAH for t in perhatian[p0:]):
+            perhatian.tambah(_temuan_hasyiah(b, pot, diperiksa is LetakTemuan.HASYIAH_SAMAR))
     if len(bagian) > 1 and min(jarak) and DIPOTONG.search(pot):
         kepala = SISIPAN_PERHATIAN[0] if bersisipan else "kutipan dipotong ... atau dipisah ayat"
         perhatian.tambah(Temuan(f"{kepala} ({min(jarak)} huruf kitab dilompati) {sid} {juz}/{hal}: "
@@ -471,10 +471,10 @@ def _cek_susunan_dan_ragu(b, pot, rr, bagian, celah, ujung, kutipan, pengantar, 
         nama = norma.padat(shamela.info(sid).get("main_author_name_ar") or "")
         qaul = QAUL.search(pengantar)
         sesudah = (qaul.group().split(maxsplit=1) + [""])[1] if qaul else ""
-        pengarang = nama if nama and norma.padat(GELAR.sub("", sesudah)).startswith(nama) else None
+        pengarang = nama if nama and norma.padat(_GELAR_PENGANTAR.sub("", sesudah)).startswith(nama) else None
         perhatian += [Temuan(f"{p} {tempat}", pot[:40])
-                      for p in _ragu_kutipan(rr, bagian[0], pot, angka and not diperiksa, lambda: rekaman_dulu(sid, juz, p1, p2),
-                                            pengarang)
+                      for p in _ragu_kutipan(rr, bagian[0], pot, bool(angka and diperiksa is None),
+                                             lambda: rekaman_dulu(sid, juz, p1, p2), pengarang)
                       + _ragu_akhir(rr, bagian[-1])]
     return None
 
@@ -576,7 +576,7 @@ def _susunan_cached(sid, juz, p1, p2):
     return _bangun_susunan(rekaman_urut(sid, juz, p1, p2), (p1, p2))
 
 
-def _susunan_kitab(rr, bagian, celah, ujung, dalam, kunci_cache=None):
+def _susunan_kitab(rr, bagian, celah, ujung, dalam, kunci_cache=None) -> tuple[Temuan | None, list[str], LetakTemuan | None]:
     """Yang tidak terbaca pencocokan huruf `padat`, diperiksa di teks asli kitab (matan, lalu حاشية) tempat bagian-bagian
     kutipan berada: celah {Q:} harus memang ayat (bertanda ﴿﴾; nomornya sama kalau kitab menulis [سورة: n]), dan angka
     tiap bagian harus sama dengan angka kitab di tempatnya. Calon susunan hanya dari halaman bukti (`dalam`),
@@ -610,14 +610,15 @@ def _susunan_kitab(rr, bagian, celah, ujung, dalam, kunci_cache=None):
         for letak in susunan_bagian(pd, q, lolos=lolos):
             hasil = _nilai_susunan(raw, angka, letak, bagian, celah, ujung, mulai, akhir, di_halaman)
             kunci = (bool(hasil[0]), len(hasil[1]))
-            jenis = ("footnotes?" if any(a <= mulai(j) < z for a, z in tak_pasti for j, _ in letak) else
-                     "footnotes" if any(a < akhir(k) and mulai(j) < z for a, z in catatan for j, k in letak) else sisi)
+            jenis = (LetakTemuan.HASYIAH_SAMAR if any(a <= mulai(j) < z for a, z in tak_pasti for j, _ in letak) else
+                     LetakTemuan.HASYIAH if sisi == "footnotes" or any(a < akhir(k) and mulai(j) < z for a, z in catatan for j, k in letak)
+                     else LetakTemuan.MATAN)
             if terbaik is None or kunci < terbaik[0]:
                 terbaik = kunci, hasil, jenis
             if kunci == (False, 0):
                 return None, [], jenis
     return (*terbaik[1], terbaik[2]) if terbaik else (
-        Temuan("susunan kutipan berangka atau berayat tidak ditemukan di halaman bukti dengan kata utuh"), [], False)
+        Temuan("susunan kutipan berangka atau berayat tidak ditemukan di halaman bukti dengan kata utuh"), [], None)
 
 
 def _nomor_lain(spec, rujukan):
@@ -889,7 +890,7 @@ def _ragu_kutipan(rr, awal, pot, periksa_angka, dulu, pengarang):
     return ragu
 
 
-GELAR = re.compile(r"^(?:(?:الإمام|الشيخ|العلامة|الحافظ|القاضي)\s+)+")  # «قال الإمام البهوتي:» -> البهوتي
+_GELAR_PENGANTAR = re.compile(r"^(?:(?:الإمام|الشيخ|العلامة|الحافظ|القاضي)\s+)+")  # «قال الإمام البهوتي:» -> البهوتي
 PENGANTAR_KATA = 6 # kata kitab tepat sebelum kutipan yang dibaca untuk mencari pengantar ucapan «قال الشافعي:»
 PENGANTAR = frozenset(map(norma.padat, "قال وقال فقال قاله وقاله ونقل نقل وعن عن".split()))
 # kata sesudah pengantar yang bukan nama orang lain: doa («رحمه الله تعالى»), «قال في المغني» (-> المغني), dan

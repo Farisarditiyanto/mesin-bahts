@@ -16,7 +16,7 @@ You should have received a copy of the GNU Affero General Public License
 along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 The AGPL (version 3 or later) covers the scripts in mesin/ (.py, .ps1, format.json, nama_surah.json,
-naskah_baru.txt, riset_baru.txt), contoh/, and the documentation of this repository.
+naskah_baru.txt, riset_baru.txt, kepala_kotak.xml.gz), contoh/, and the documentation of this repository.
 Every version before this license change (up to commit 94d62d3, including release
 7.0.0) was published under the MIT license; copies of those versions keep that license.
 
@@ -27,8 +27,8 @@ may be used, changed, and shared in that bahts without any condition.
 
 It does NOT cover the following. Their rights stay with their owners.
 
-1. mesin/quran_hafs_v22.json.gz: the mushaf text (riwayat Hafs, rasm Uthmani), one
-   entry per ayah, as published by King Fahd Glorious Quran Printing Complex
+1. mesin/quran_hafs_v22.txt.xz: the mushaf text (riwayat Hafs, rasm Uthmani), one
+   line per ayah, as published by King Fahd Glorious Quran Printing Complex
    (KFGQPC, https://qurancomplex.gov.sa).
 
 2. The font "KFGQPC HAFS Uthmanic Script" (UthmanicHafs_V22.ttf).

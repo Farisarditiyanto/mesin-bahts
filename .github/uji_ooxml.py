@@ -7,7 +7,7 @@ catatan kaki (garis pemisah 4,5 cm, tanda kustom, ayat, Latin LTR), tabel `#J`, 
 daftar `#-`, bait `#V`, `#L`, `المصادر`, `الملاحق`, dan seluruh bentuk `فهرس`."""
 from __future__ import annotations
 
-import re, sys, tempfile, zipfile
+import os, re, subprocess, sys, tempfile, zipfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -197,10 +197,102 @@ def test_ooxml_blok_lengkap_dan_fihris() -> None:
         # الملاحق dan الفهارس masuk dokumen
         teks = _teks_xml(doc)
         assert "الملاحق" in teks and "فهرس الآيات" in teks and "فهرس الموضوعات" in teks
+    import blok, ooxml
+    assert set(ooxml._KOTAK_GARIS) == set(blok.KOTAK)
+
+
+def test_kosongkan_penulis_raw_copy_dan_idempoten() -> None:
+    if str(MESIN) not in sys.path:
+        sys.path.insert(0, str(MESIN))
+    import rakit
+
+    core_xml = (
+        b'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        b'<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties"'
+        b' xmlns:dc="http://purl.org/dc/elements/1.1/">'
+        b"<dc:title>Bahts Uji</dc:title>"
+        b"<dc:creator>Author</dc:creator>"
+        b"<cp:lastModifiedBy>Reviewer</cp:lastModifiedBy>"
+        b"</cp:coreProperties>"
+    )
+    doc_xml = b'<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"/>'
+
+    with tempfile.TemporaryDirectory(prefix="bahts-zip-patch-") as td:
+        docx = Path(td) / "uji.docx"
+        with zipfile.ZipFile(docx, "w", compression=zipfile.ZIP_DEFLATED) as z:
+            z.writestr("docProps/core.xml", core_xml, compress_type=zipfile.ZIP_DEFLATED)
+            z.writestr("word/document.xml", doc_xml, compress_type=zipfile.ZIP_DEFLATED)
+            z.writestr("word/media/logo.png", _PNG_1X1, compress_type=zipfile.ZIP_STORED)
+
+        rakit._kosongkan_penulis(docx)
+
+        with zipfile.ZipFile(docx, "r") as z:
+            assert z.testzip() is None
+            core_baru = z.read("docProps/core.xml")
+            root = ET.fromstring(core_baru)
+            dc_ns = "{http://purl.org/dc/elements/1.1/}"
+            cp_ns = "{http://schemas.openxmlformats.org/package/2006/metadata/core-properties}"
+            assert (root.findtext(dc_ns + "creator") or "") == ""
+            assert (root.findtext(cp_ns + "lastModifiedBy") or "") == ""
+            assert root.findtext(dc_ns + "title") == "Bahts Uji"
+            png_info = z.getinfo("word/media/logo.png")
+            assert png_info.compress_type == zipfile.ZIP_STORED
+            assert z.read("word/media/logo.png") == _PNG_1X1
+            assert z.read("word/document.xml") == doc_xml
+
+        awal_t = docx.stat().st_mtime - 60
+        os.utime(docx, (awal_t, awal_t))
+        mtime_sebelum = docx.stat().st_mtime_ns
+        raw_sebelum = docx.read_bytes()
+        rakit._kosongkan_penulis(docx)
+        assert docx.stat().st_mtime_ns == mtime_sebelum
+        assert docx.read_bytes() == raw_sebelum
+
+        tanpa_core = Path(td) / "tanpa_core.docx"
+        with zipfile.ZipFile(tanpa_core, "w", compression=zipfile.ZIP_DEFLATED) as z:
+            z.writestr("word/document.xml", doc_xml)
+        sebelum_tc = tanpa_core.read_bytes()
+        rakit._kosongkan_penulis(tanpa_core)
+        assert tanpa_core.read_bytes() == sebelum_tc
+
+
+def test_ambil_kepala_kotak() -> None:
+    if str(MESIN) not in sys.path:
+        sys.path.insert(0, str(MESIN))
+    import ooxml_xml
+
+    judul = "عنوان تجريبي"
+    raw = ooxml_xml.ambil_kepala_kotak(judul)
+    root = ET.fromstring(raw)
+    teks = _teks_xml(root)
+    assert judul in teks
+    assert "عنوان البحث" not in teks
+    hdr_ps = [
+        p for p in root.findall(W + "p")
+        if (ps := p.find(f"{W}pPr/{W}pStyle")) is not None and ps.get(W + "val") == "Header"
+    ]
+    assert hdr_ps
+    bottoms = [p.find(f"{W}pPr/{W}pBdr/{W}bottom") for p in hdr_ps]
+    assert all(b is not None for b in bottoms)
+    assert any(b is not None and b.get(W + "val") == "double" for b in bottoms)
+
+
+def test_ooxml_terlepas_dari_blok_naskah_shamela() -> None:
+    kode = (
+        f"import sys; sys.path.insert(0, {str(MESIN)!r}); "
+        "import ooxml; "
+        "terlarang = sorted({'blok', 'naskah', 'shamela'} & set(sys.modules)); "
+        "assert not terlarang, f'modul terlarang ikut termuat: {terlarang}'"
+    )
+    hasil = subprocess.run([sys.executable, "-c", kode], capture_output=True, text=True, check=False)
+    assert hasil.returncode == 0, hasil.stderr or hasil.stdout
 
 
 if __name__ == "__main__":
     test_ooxml_contoh_dan_catatan()
     test_ooxml_ragam_sampul_dan_kepala()
     test_ooxml_blok_lengkap_dan_fihris()
+    test_kosongkan_penulis_raw_copy_dan_idempoten()
+    test_ambil_kepala_kotak()
+    test_ooxml_terlepas_dari_blok_naskah_shamela()
     print("uji_ooxml: semua lolos")

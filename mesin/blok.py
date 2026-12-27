@@ -2,26 +2,20 @@
 """Konstanta format/gaya, pengurai blok `#…` dan `@data`, serta utilitas teks/gambar naskah."""
 from __future__ import annotations
 
-import dataclasses, difflib, hashlib, io, os, re
+import dataclasses, difflib, enum, hashlib, io, os, re
 from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
 import norma, produk
+from berkas import ukuran_gambar
 from cek_sumber import standar_baris
 from cek_tautsiq import gelar
-from dasar import (AD, ANZHUR, DICABUT, HERE, HURUF_LATIN, JUDUL_BAB, JUDUL_FIHRIS, JUDUL_ISI, MUQARRAR,
+from dasar import (AD, ANZHUR, DICABUT, HURUF_LATIN, JUDUL_BAB, JUDUL_FIHRIS, JUDUL_ISI, MUQARRAR,
                    TINGKAT_JUDUL, TandaRusak, akhir_catatan, baca_anzhur, profil_format)
-from naskah import Pemeriksaan, urai
+from naskah import FaseNaskah, Pemeriksaan, urai
 
 FORMAT: dict[str, dict[str, Any]] = profil_format()  # huruf & ukuran tiap pedoman; dipilih dengan @format
-TANDA_FORMAT = "Profil @format (mesin/format.json; bawaan imam_ayat16, kerangka bahts baru baku):\n" + "\n".join(
-    f"  {nama:<24}{p['huruf']}, matan {p['matan']}, catatan {p['catatan']}, ayat {p.get('ayat', p['matan'])}, "
-    f"judul {p['judul']}, spasi {p.get('spasi', 1)}, "
-    f"{'ulang/hal' if p['catatan_ulang_tiap_halaman'] else 'bersambung'}"
-    for nama, p in FORMAT.items())
-_TANDA_DOK = HERE.parent / "dok" / "tanda.md"
-TANDA = (_TANDA_DOK.read_text(encoding="utf8").rstrip() if _TANDA_DOK.is_file() else "") + "\n\n" + TANDA_FORMAT
 # Kunci profil yang boleh tidak ditulis di format.json: nilai bawaannya, atau (IKUT_FORMAT) kunci lain yang nilainya dipakai.
 BAWAAN_FORMAT: dict[str, Any] = {
     "latin": 12, "spasi": 1, "mulakhas_berjarak": False, "jarak_paragraf": 0, "jarak_judul": 0, "tepi_kanan": 3.5,
@@ -76,20 +70,28 @@ LATIN = re.compile(rf"{TAUTAN.pattern}|[{_PETIK_BUKA}]*(?:(?<![0-9])[0-9]+(?=[{_
 GABUNG_PARUH = re.compile(r"\s*\.\.\.~\s*")  # «...~» di #V: dua paruh bait berbagi satu kata, disambung sebelum dicek dan dicetak
 BUKTI_SID = re.compile(r"<<(\d+)\|")
 AWAL_BAGIAN = re.compile(rf"^(?:\*\*)?(?:#[{''.join(TINGKAT_JUDUL)}](?![^\s])|القول|الرأي|المذهب)")
+GROUNDING_MCP = re.compile(r"(?i)\b(?:qurangallery\.com|quran\.ai|grounding_nonce)\b|grounding\s+rules")
 
 
 def _galat_mesin(e: BaseException) -> str:
     return f"GALAT MESIN ({type(e).__name__}: {e}) — bukan salah naskah; laporkan barisnya ke pengurus mesin bahts"
 
 
+_DIGIT = re.compile(r"[0-9]+")
+_AWAL_LATIN = re.compile(rf"[{HURUF_LATIN}]")
+_KATA_ARAB = re.compile(r"[؀-ۿ]+")
+
+
 def hindi(s: str) -> str:
     """Angka 0-9 -> ٠-٩, kecuali angka yang huruf atau tanda baca Arab terdekat sebelumnya (atau sesudahnya, kalau tidak
     ada) huruf Latin: judul berbahasa Latin tetap 0-9; «مجلة X، 2020» tetap ٢٠٢٠. Angka di dalam tautan/DOI (TAUTAN) selalu
     0-9, juga DOI tanpa huruf di depannya («انظر: 10.1016/…»). Satu lintasan linear."""
+    if not _DIGIT.search(s):
+        return s
     keluar, pos, terakhir = [], 0, ""
     tautan = iter([t.span() for t in TAUTAN.finditer(s)] + [(len(s) + 1, len(s) + 1)])
     t = next(tautan)
-    for m in re.finditer(r"[0-9]+", s):
+    for m in _DIGIT.finditer(s):
         while t[1] <= m.start():
             t = next(tautan)
         keluar.append(s[pos:m.start()])
@@ -97,7 +99,7 @@ def hindi(s: str) -> str:
             terakhir = k.group()
         k = next(KUAT.finditer(s, m.end()), None)
         c = terakhir or (k.group() if k else "")
-        latin = t[0] <= m.start() or re.match(f"[{HURUF_LATIN}]", c)
+        latin = t[0] <= m.start() or bool(_AWAL_LATIN.match(c))
         keluar.append(m.group() if latin else m.group().translate(AD))
         pos = m.end()
     keluar.append(s[pos:])
@@ -113,7 +115,7 @@ def kitab_dirujuk(folder: str | os.PathLike[str]) -> list[str]:
 
 def kata(runs: Iterable[Mapping[str, Any]]) -> int:
     """Jumlah kata Arab di runs naskah (untuk perkiraan jumlah halaman)."""
-    return sum(len(re.findall(r"[؀-ۿ]+", r.get("t") or "")) for r in runs)
+    return sum(len(_KATA_ARAB.findall(r.get("t") or "")) for r in runs)
 
 
 def sumber_tertimpa(folder: Path, berkas: str, sumber: Iterable[str], laporan: str = produk.LAPORAN) -> list[str]:
@@ -139,40 +141,6 @@ def baca_naskah(folder: Path) -> tuple[bytes, list[tuple[int, str]]]:
 
 
 GAMBAR = (".png", ".jpg", ".jpeg")  # yang dimasukkan Word apa adanya
-PNG_AKHIR = b"\x00\x00\x00\x00IEND\xaeB`\x82"  # potongan IEND: penutup tiap PNG utuh
-
-
-def ukuran_gambar(p: Path) -> tuple[int, int] | None:
-    """(lebar, tinggi) piksel PNG/JPEG dari kepala berkasnya; None kalau bukan gambar yang terbaca, berdimensi nol,
-    atau terpotong (PNG tanpa potongan IEND, JPEG tanpa penanda akhir FFD9 sesudah kepalanya)."""
-    data = p.read_bytes()
-    ukuran: tuple[int, int] | None = None
-    if data[:8] == b"\x89PNG\r\n\x1a\n" and data[12:16] == b"IHDR" and PNG_AKHIR in data[33:]:
-        ukuran = int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
-    elif data[:2] == b"\xff\xd8":
-        i = 2
-        while i < len(data) and data[i] == 0xFF:
-            while i < len(data) and data[i] == 0xFF:
-                i += 1
-            if i >= len(data):
-                break
-            tanda = data[i]
-            if tanda in (0x00, 0xD9):
-                break
-            if tanda == 0x01 or 0xD0 <= tanda <= 0xD8:
-                i += 1
-                continue
-            if i + 3 > len(data):
-                break
-            panjang = int.from_bytes(data[i + 1:i + 3], "big")
-            if panjang < 2 or i + 1 + panjang > len(data):
-                break
-            if 0xC0 <= tanda <= 0xCF and tanda not in (0xC4, 0xC8, 0xCC):
-                if panjang >= 7 and data.rfind(b"\xff\xd9") >= i + 1 + panjang:
-                    ukuran = int.from_bytes(data[i + 6:i + 8], "big"), int.from_bytes(data[i + 4:i + 6], "big")
-                break
-            i += 1 + panjang
-    return ukuran if ukuran and all(ukuran) else None
 
 
 KETERANGAN_RUSAK = re.compile(r"\[\^|<<|\{")  # catatan kaki, bukti, {Q:/{H:/{E: di keterangan #G/#D/#L/#P
@@ -388,11 +356,7 @@ def _baris_daftar(ctx: Pemeriksaan, n: int, k: str, t: str) -> None:
 
 def _baris_bait(ctx: Pemeriksaan, n: int, k: str, t: str) -> None:
     """«#V teks» (bait syair): paragraf biasa (boleh bercatatan kaki); kata yang dipecah «...~» dicek dan dicetak utuh."""
-    ctx.bait = True
-    try:
-        runs = _urai_aman(ctx, GABUNG_PARUH.sub("", t))
-    finally:
-        ctx.bait = False
+    runs = _urai_aman(ctx, GABUNG_PARUH.sub("", t), bait=True)
     if runs is not None:
         ctx.blok.append({"k": k, "runs": runs, "n": n})
 
@@ -404,7 +368,7 @@ def _baris_judul(ctx: Pemeriksaan, n: int, k: str, t: str) -> None:
                          f"pindahkan ke paragraf sesudahnya :: {f'#{k} {t}'[:40]}")
         return
     if k == "R":
-        ctx.di_baris["#R"] = n
+        ctx.masuk_pustaka(n)
     ctx.blok.append({"k": k, "runs": [{"t": t, "b": True}], "judul": t, "n": n})
 
 
@@ -415,10 +379,10 @@ TANDA_BARIS: dict[str, Callable[[Pemeriksaan, int, str, str], None]] = {
 }
 
 
-def _urai_aman(ctx: Pemeriksaan, teks: str) -> list[dict[str, Any]] | None:
+def _urai_aman(ctx: Pemeriksaan, teks: str, *, bait: bool = False) -> list[dict[str, Any]] | None:
     """Runs `teks` (naskah.urai), atau None kalau barisnya tidak terurai: galatnya dicatat di sini."""
     try:
-        return urai(teks, ctx)
+        return urai(teks, ctx, bait=bait)
     except TandaRusak as e:
         ctx.galat.append(f"tanda rusak — {e}")
     except (KeyError, IndexError, ValueError) as e:
@@ -436,33 +400,36 @@ def urai_baris(ctx: Pemeriksaan, baris: list[tuple[int, str]]) -> None:
 
 
 def _satu_baris(ctx: Pemeriksaan, n: int, b: str) -> None:
-    """Satu baris naskah: @data, tanda baris #… (TANDA_BARIS), rujukan sesudah #R, atau paragraf."""
-    di_baris, blok, pustaka, galat, perhatian = ctx.di_baris, ctx.blok, ctx.pustaka, ctx.galat, ctx.perhatian
     if b.startswith("@"):
         _baca_data(ctx, n, b)
-    elif "#R" in di_baris and b.lstrip().startswith("#"):
-        galat.append(f"{b.split()[0]} sesudah #R di baris {di_baris['#R']} tidak dirakit: "
-                     "pindahkan bagian isi sebelum #R; sesudah #R hanya satu rujukan per baris")
-    elif b.strip() == "#H":
-        blok.append({"k": "H", "runs": [], "n": n})
+        return
+    if ctx.fase is FaseNaskah.PUSTAKA:
+        if b.lstrip().startswith("#"):
+            ctx.galat.append(f"{b.split()[0]} sesudah #R di baris {ctx.baris_pustaka} tidak dirakit: "
+                             "pindahkan bagian isi sebelum #R; sesudah #R hanya satu rujukan per baris")
+            return
+        teks_r = b.strip()
+        ctx.pustaka.append(teks_r)
+        ctx.pustaka_baris.append((n, teks_r))
+        g = gelar(b, "pustaka")
+        if g:
+            ctx.perhatian.append(g)
+        return
+    if GROUNDING_MCP.search(b):
+        ctx.galat.append("teks grounding/kredit connector (quran.ai/qurangallery) ikut tersalin ke naskah: hapus")
+    if b.strip() == "#H":
+        ctx.blok.append({"k": "H", "runs": [], "n": n})
     elif b.startswith("#"):
         k, _, t = b[1:].partition(" ")
         t = t.strip()
         if k not in TANDA_BARIS or not t:
-            galat.append(f"judul harus «{'/'.join('#' + x for x in TANDA_BARIS)} teks» :: {b[:40]}")
+            ctx.galat.append(f"judul harus «{'/'.join('#' + x for x in TANDA_BARIS)} teks» :: {b[:40]}")
         else:
             TANDA_BARIS[k](ctx, n, k, t)
-    elif "#R" in di_baris:
-        teks_r = b.strip()
-        pustaka.append(teks_r)
-        ctx.pustaka_baris.append((n, teks_r))
-        g = gelar(b, "pustaka")
-        if g:
-            perhatian.append(g)
     else:
         runs = _urai_aman(ctx, b)
         if runs is not None:
-            blok.append({"k": "P", "runs": runs, "n": n})
+            ctx.blok.append({"k": "P", "runs": runs, "n": n})
 
 
 def _baca_data(ctx: Pemeriksaan, n: int, b: str) -> None:
@@ -521,25 +488,34 @@ DATA: dict[str, Data] = {
 HANYA_CEK = frozenset(k for k, sifat in DATA.items() if sifat.hanya_cek)
 
 
+class _FaseHalaman(enum.Enum):
+    SEBELUM_JUDUL = enum.auto()
+    DI_ISI = enum.auto()
+    TUNDA_HALAMAN_BARU = enum.auto()
+
+
 def awal_halaman(blok: list[dict[str, Any]], meta: Mapping[str, Any]) -> tuple[list[int], int | None]:
     """(indeks blok yang diawali pindah halaman, indeks judul tempat nomor halaman kembali ١ atau None)."""
     nomor, pilihan = meta.get("nomor"), meta.get("halaman_baru", [])
-    baru, nomor_satu, pertama, sesudah_h = [], None, True, False
+    baru, nomor_satu, fase = [], None, _FaseHalaman.SEBELUM_JUDUL
     for i, b in enumerate(blok):
         k = b["k"]
         if k == "R":
-            pertama = False
+            if fase is _FaseHalaman.SEBELUM_JUDUL:
+                fase = _FaseHalaman.DI_ISI
         elif k == "H":
-            sesudah_h = not pertama
+            if fase is not _FaseHalaman.SEBELUM_JUDUL:
+                fase = _FaseHalaman.TUNDA_HALAMAN_BARU
         else:
-            pb = sesudah_h
+            pb = fase is _FaseHalaman.TUNDA_HALAMAN_BARU
             if k in JUDUL_FIHRIS:
-                pb = pb or (not pertama and (k in pilihan or k in JUDUL_BAB))
+                pb = pb or (fase is not _FaseHalaman.SEBELUM_JUDUL and (k in pilihan or k in JUDUL_BAB))
                 awal_nomor = k == "K" and norma.HARAKAT.sub("", b["judul"]) == MUQADDIMAH if nomor == "mukadimah" else k == "F"
                 if nomor in ("abjad", "mukadimah") and awal_nomor and nomor_satu is None:
                     nomor_satu = i
-                pertama = False
-            sesudah_h = False
+                fase = _FaseHalaman.DI_ISI
+            elif fase is _FaseHalaman.TUNDA_HALAMAN_BARU:
+                fase = _FaseHalaman.DI_ISI
             if pb:
                 baru.append(i)
     return baru, nomor_satu

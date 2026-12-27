@@ -2,11 +2,11 @@
 """`pratinjau <folder> [halaman]`: halaman PDF hasil `rakit` yang terakhir (seluruh naskah atau potongan --fasl) jadi
 gambar PNG di folder baru di TEMP: grid 2×2 (urut kanan-ke-kiri), atau satu halaman penuh kalau satu nomor diminta.
 Untuk pemeriksa langkah 5 menilai tata letak (sampul, tepi, tabel #J, gambar #G, halaman hampir kosong)."""
-import contextlib, re, shutil, sys, tempfile, time
+import contextlib, shutil, sys, tempfile, time
 from pathlib import Path
 
 import produk
-from dasar import perintah
+from dasar import RENTANG_ANGKA, perintah
 
 TEPI = 24  # pt: bingkai luar dan celah antarhalaman di grid
 KEPALA = 22  # pt: ruang label «hal N / total» di atas tiap halaman
@@ -47,7 +47,7 @@ def _halaman(rentang: str | None, total: int) -> list[int]:
     """«3» atau «2-5» -> indeks halaman (mulai 0); None = semua."""
     if rentang is None:
         return list(range(total))
-    m = re.fullmatch(r"(\d+)(?:-(\d+))?", rentang)
+    m = RENTANG_ANGKA.fullmatch(rentang)
     if not m:
         raise ValueError(f"halaman ditulis angka (mis. 3) atau rentang awal-akhir (mis. 1-4), bukan «{rentang}»")
     a, z = int(m[1]), int(m[2] or m[1])

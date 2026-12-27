@@ -5,15 +5,15 @@ AuthenticIlm/Shamela4_Full_DB ke folder kitab/, lalu baca halaman dan bukti seca
 """
 from __future__ import annotations
 
-import bisect, functools, gzip, hashlib, itertools, json, operator, os, re, sqlite3, sys, threading, zlib
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-from contextlib import closing
+import bisect, dataclasses, functools, gzip, hashlib, itertools, json, operator, os, re, sqlite3, sys, threading, zlib
+from collections.abc import Callable, Generator, Iterable, Iterator, Mapping, Sequence
+from contextlib import closing, contextmanager
 from pathlib import Path
 from typing import Any
 
 import gelar, norma, parquet_mini
 from berkas import baca_biner, diingat, sementara, tulis_biner as tulis_cache_biner
-from dasar import angka, perintah
+from dasar import GalatShamela, angka, perintah
 from norma import HARAKAT, PENANDA, TAGS, per_halaman, ruas_halaman, norm, padat
 
 MESIN = Path(__file__).parent
@@ -97,6 +97,12 @@ _KATALOG_WAJIB = frozenset(("shamela_id", "book_id", "category_id"))
 _KATALOG_BAGIAN = ("baris", "judul_padat", "judul_pokok", "pengarang", "asal")
 
 
+_META_USANG = (
+    "waqfeya.tsv", "root_dictionary.parquet", "narrators.parquet",
+    "tafsir_xrefs.parquet", "tafsir_xrefs.bin", "hadith_xrefs.parquet",
+)
+
+
 def siapkan() -> None:
     """Unduh katalog kitab (judul, pengarang, letak tiap kitab di dataset) kalau belum ada."""
     f = ROOT / KATALOG
@@ -107,6 +113,13 @@ def siapkan() -> None:
         jaringan.unduh(f"{RAW}/{KATALOG}", f, jaringan.tulis_biner)
     print(f"katalog kitab: {len(isi_katalog())} judul")
     _bersihkan_padat_lama()
+    for nama in _META_USANG:
+        p = ROOT / "_meta" / nama
+        if p.is_file():
+            try:
+                p.unlink()
+            except OSError:
+                pass
 
 
 def _bersihkan_padat_lama() -> None:
@@ -127,7 +140,7 @@ def _baca_katalog_parquet(f: Path) -> list[dict[str, Any]]:
         # Katalog hanya perlu kolom ini; kartu lengkap dibaca dari kitab lokal.
         return parquet_mini.baca_baris(f, list(KATALOG_KOLOM))
     except ImportError:
-        raise SystemExit("Pustaka Python belum terpasang; cara memasangnya disebut oleh: " + perintah("periksa"))
+        raise GalatShamela("Pustaka Python belum terpasang; cara memasangnya disebut oleh: " + perintah("periksa")) from None
 
 
 def _hitung_judul_padat(daftar: Sequence[dict[str, Any]]) -> tuple[dict[str, list[int]], tuple[str, ...], tuple[tuple[int, list[int]], ...]]:
@@ -173,12 +186,12 @@ def _hitung_asal(daftar: Sequence[dict[str, Any]]) -> dict[int, tuple[str, Any]]
     return {int(r["shamela_id"]): (str(r["main_author_id"]), r["group_id"]) for r in daftar}
 
 
-def _baca_katalog_bin(f_cache: Path, sumber: str) -> dict[str, Any] | None:
+def _baca_katalog_bin(f_cache: Path, sumber: str) -> dict[str, bytes] | None:
     hasil = baca_biner(f_cache, len(_KATALOG_BAGIAN), versi=KATALOG_VERSI, norma_versi=norma.VERSI, sumber=sumber)
     if hasil is None:
         return None
     _, mentah, pos, panjang = hasil
-    potong = {}
+    potong: dict[str, bytes] = {}
     for nama, n in zip(_KATALOG_BAGIAN, panjang):
         potong[nama] = mentah[pos:pos + n]
         pos += n
@@ -217,31 +230,47 @@ def _bangun_katalog(f_cache: Path, sumber: str, daftar: Sequence[dict[str, Any]]
     return {"baris": daftar, "judul_padat": jp, "judul_pokok": jpp, "pengarang": pk, "asal": asal_}
 
 
+@dataclasses.dataclass(frozen=True)
+class _KatalogBin:
+    sumber_parquet: Path
+    berkas_cache: Path
+    sidik_sumber: str
+    potong: Mapping[str, bytes]
+
+
+@dataclasses.dataclass(frozen=True)
+class _KatalogSiap:
+    bagian: Mapping[str, Any]
+
+
+type _SumberKatalog = _KatalogBin | _KatalogSiap
+
+
 @functools.cache
-def _katalog_sumber(root: Path) -> tuple[Any, ...]:
+def _katalog_sumber(root: Path) -> _SumberKatalog:
     f_src = root / KATALOG
     if not f_src.exists():
-        raise SystemExit("Katalog kitab belum ada: " + perintah("siapkan"))
+        raise GalatShamela("Katalog kitab belum ada: " + perintah("siapkan"))
     sumber = norma.sidik(f_src)
     f_cache = root / "_meta" / f"katalog-{norma.VERSI}.bin"
     potong = _baca_katalog_bin(f_cache, sumber)
     if potong is not None:
-        return "bin", f_src, f_cache, sumber, potong
+        return _KatalogBin(f_src, f_cache, sumber, potong)
     daftar = _baca_katalog_parquet(f_src)
-    return "siap", _bangun_katalog(f_cache, sumber, daftar)
+    return _KatalogSiap(_bangun_katalog(f_cache, sumber, daftar))
 
 
 @functools.cache
 def _ambil_katalog(root: Path, bagian: str, urai: Callable[[Any], Any]) -> Any:
     s = _katalog_sumber(root)
-    if s[0] == "siap":
-        return s[1][bagian]
+    if isinstance(s, _KatalogSiap):
+        return s.bagian[bagian]
     try:
-        return urai(json.loads(s[4][bagian]))
+        return urai(json.loads(s.potong[bagian]))
     except (ValueError, KeyError, TypeError):
-        daftar = _baca_katalog_parquet(s[1])
+        daftar = _baca_katalog_parquet(s.sumber_parquet)
         _katalog_sumber.cache_clear()
-        return _bangun_katalog(s[2], s[3], daftar)[bagian]
+        return _bangun_katalog(s.berkas_cache, s.sidik_sumber, daftar)[bagian]
 
 
 def _urai_baris(raw: Any) -> list[dict[str, Any]]:
@@ -316,7 +345,7 @@ def _judul_padat() -> tuple[dict[str, list[int]], tuple[str, ...], tuple[tuple[i
     kosong kalau katalog atau zstandard belum ada (cek tetap jalan)."""
     try:
         return _ambil_katalog(ROOT, "judul_padat", _urai_judul_padat)
-    except SystemExit:
+    except GalatShamela:
         return {}, (), ()
 
 
@@ -386,7 +415,7 @@ def _judul_pokok_padat() -> dict[str, set[int]]:
     """{judul_pokok `padat`: {nomor kitab}}: «صحيح مسلم» = semua edisinya."""
     try:
         return _ambil_katalog(ROOT, "judul_pokok", _urai_judul_pokok)
-    except SystemExit:
+    except GalatShamela:
         return {}
 
 
@@ -415,7 +444,7 @@ def _pengarang_kata() -> tuple[dict[str, set[str]], tuple[str, ...], tuple[set[s
     """({nama pengarang `norm`: {main_author_id}}, kunci terurut, [{main_author_id}]) dari katalog lokal."""
     try:
         return _ambil_katalog(ROOT, "pengarang", _urai_pengarang)
-    except SystemExit:
+    except GalatShamela:
         return {}, (), ()
 
 
@@ -423,7 +452,7 @@ def _asal() -> dict[int, tuple[str, Any]]:
     """{nomor kitab: (main_author_id, group_id)} dari katalog; group_id menyatukan edisi dan ringkasan satu kitab."""
     try:
         return _ambil_katalog(ROOT, "asal", _urai_asal)
-    except SystemExit:
+    except GalatShamela:
         return {}
 
 
@@ -471,7 +500,7 @@ def punya() -> list[int]:
 def _nomor_kitab(sid: int | str) -> int:
     """Nomor kitab sid sebagai angka; sid yang bukan angka ditolak dengan pesan, bukan disuruh `ambil`."""
     if not str(sid).isdecimal():
-        raise SystemExit(f"«{sid}» bukan nomor kitab. Nomornya dari `kitab` atau connector `shamela`/`qaf`.")
+        raise GalatShamela(f"«{sid}» bukan nomor kitab. Nomornya dari `kitab` atau connector `shamela`/`qaf`.")
     return int(sid)
 
 
@@ -480,15 +509,15 @@ def folder(sid: int | str) -> Path:
     return ROOT / str(_nomor_kitab(sid))
 
 
-def _belum(sid: int | str) -> SystemExit:
+def _belum(sid: int | str) -> GalatShamela:
     """Pesan kitab yang tidak ada di kitab/: nomor yang tidak ada di katalog tidak disuruh `ambil` (`ambil` akan menolaknya)."""
     try:
         dikenal = any(r["shamela_id"] == int(sid) for r in isi_katalog())
-    except SystemExit:  # katalog/zstandard belum ada: tidak bisa dipastikan
+    except GalatShamela:  # katalog/zstandard belum ada: tidak bisa dipastikan
         dikenal = True
     if not dikenal:
-        return SystemExit(f"Kitab {sid} TIDAK ADA di katalog Shamela. Nomornya dari `kitab` atau connector `shamela`/`qaf`.")
-    return SystemExit(f"Kitab {sid} belum diunduh: " + perintah(f"ambil {sid}"))
+        return GalatShamela(f"Kitab {sid} TIDAK ADA di katalog Shamela. Nomornya dari `kitab` atau connector `shamela`/`qaf`.")
+    return GalatShamela(f"Kitab {sid} belum diunduh: " + perintah(f"ambil {sid}"))
 
 
 @cache_kitab()  # `cek` membacanya untuk tiap bukti
@@ -508,7 +537,7 @@ def daftar() -> None:
         return
     try:
         katalog = {r["shamela_id"]: (r["title_ar"], r["main_author_name_ar"]) for r in isi_katalog()}
-    except SystemExit:
+    except GalatShamela:
         katalog = {}
     root_str = str(ROOT)
     baris = []
@@ -548,7 +577,7 @@ def ambil(*sid: int | str) -> list[str]:
     if len(sid) > 1:
         try:  # hangatkan katalog di utas utama sebelum unduhan paralel agar cache katalog bebas balapan
             isi_katalog()
-        except SystemExit:
+        except GalatShamela:
             pass
     return jaringan.unduh_kitab(sid, ambil_satu)
 
@@ -603,6 +632,60 @@ INDEKS_VERSI = 4  # naikkan kalau skema/cara hitung indeks.sqlite berubah
 BLOK_HALAMAN = 32  # jumlah rekaman per blok zlib di tabel `blok` (ukuran ≈ pages.jsonl.gz, akses acak ±1 ms)
 _BLOK_MAKS = 128
 _BLOK_CACHE: dict[tuple[int | str, int], list[bytes]] = {}  # (sid, blok_id) -> daftar baris JSON mentah, urut terakhir dipakai
+class _KeadaanSqlite(threading.local):
+    def __init__(self) -> None:
+        self.dalam: int = 0
+        self.pool: dict[Path, sqlite3.Connection] | None = None
+
+
+_SQLITE_LOKAL = _KeadaanSqlite()
+
+
+def _tutup_sqlite(jalur: Path | None = None) -> None:
+    pool = _SQLITE_LOKAL.pool
+    if not pool:
+        return
+    if jalur is None:
+        semua = list(pool.values())
+        pool.clear()
+    else:
+        con = pool.pop(jalur, None)
+        semua = [con] if con is not None else []
+    for con in semua:
+        try:
+            con.close()
+        except sqlite3.Error:
+            pass
+
+
+@contextmanager
+def sesi_baca() -> Generator[None]:
+    """Aktifkan pakai-ulang koneksi baca `indeks.sqlite` sepanjang satu operasi (`olah.periksa`), lalu tutup semua."""
+    if _SQLITE_LOKAL.dalam == 0:
+        _SQLITE_LOKAL.pool = {}
+    _SQLITE_LOKAL.dalam += 1
+    try:
+        yield
+    finally:
+        _SQLITE_LOKAL.dalam -= 1
+        if _SQLITE_LOKAL.dalam == 0:
+            _tutup_sqlite()
+            _SQLITE_LOKAL.pool = None
+
+
+@contextmanager
+def _pakai_sqlite_baca(f: Path) -> Generator[sqlite3.Connection]:
+    pool = _SQLITE_LOKAL.pool
+    if pool is not None:
+        con = pool.get(f)
+        if con is None:
+            con = sqlite3.connect(f"file:{f.as_posix()}?mode=ro", uri=True)
+            con.execute("PRAGMA query_only=ON")
+            pool[f] = con
+        yield con
+        return
+    with closing(sqlite3.connect(f)) as con:
+        yield con
 
 
 def _isi(sid: int | str) -> bytes:
@@ -642,9 +725,10 @@ def _simpan_blok_cache(sid: int | str, blok_id: int, baris: list[bytes]) -> None
 def _buang_blok_sid(sid: int | str) -> None:
     for k in [k for k in _BLOK_CACHE if k[0] == sid]:
         del _BLOK_CACHE[k]
+    _tutup_sqlite(folder(sid) / INDEKS)
 
 
-def _muat_blok(sid: int | str, blok_ids: Iterable[int]) -> None:
+def muat_blok(sid: int | str, blok_ids: Iterable[int]) -> None:
     """Pastikan semua `blok_id` milik kitab `sid` ada di `_BLOK_CACHE`, dibaca sekaligus dari `indeks.sqlite`."""
     kurang = sorted({b for b in blok_ids if (sid, b) not in _BLOK_CACHE})
     if not kurang:
@@ -653,7 +737,7 @@ def _muat_blok(sid: int | str, blok_ids: Iterable[int]) -> None:
     f = folder(sid) / INDEKS
     for coba in range(2):
         try:
-            with closing(sqlite3.connect(f)) as con:
+            with _pakai_sqlite_baca(f) as con:
                 tanda = ",".join("?" * len(kurang))
                 dapat = dict(con.execute(f"SELECT blok_id, data FROM blok WHERE blok_id IN ({tanda})", kurang).fetchall())
             if len(dapat) != len(kurang):
@@ -678,6 +762,7 @@ def lepas() -> None:
     """Lepas semua yang dibaca dari kitab beserta bentuk turunannya (cache blok, indeks, dan tiap `cache_kitab`
     di modul mana pun): untuk perintah yang membaca kitab satu per satu."""
     _BLOK_CACHE.clear()
+    _tutup_sqlite()
     for f in _CACHE_KITAB:
         f.cache_clear()
 
@@ -686,14 +771,14 @@ def lepas() -> None:
 def rekaman_ke(sid: int | str, i: int) -> dict[str, Any]:
     """Rekaman ke-i kitab sid (urutan berkas), tanpa cache `padat`: dihitung `ruas_halaman` hanya untuk rekaman yang disentuh."""
     bid = i // BLOK_HALAMAN
-    _muat_blok(sid, (bid,))
+    muat_blok(sid, (bid,))
     baris = _BLOK_CACHE[sid, bid]
     try:
         return json.loads(baris[i % BLOK_HALAMAN])
     except (IndexError, ValueError):
         _buang_blok_sid(sid)
         _bangun_indeks(sid)
-        _muat_blok(sid, (bid,))
+        muat_blok(sid, (bid,))
         return json.loads(_BLOK_CACHE[sid, bid][i % BLOK_HALAMAN])
 
 
@@ -730,28 +815,34 @@ def _baca_indeks(sid: int | str, sumber: str | None = None) -> tuple[list[tuple[
     sumber_gz = _sidik(sid) if sumber is None else sumber
     sumber_toc = _sidik_toc(sid)
     try:
-        with closing(sqlite3.connect(f)) as con:
+        with _pakai_sqlite_baca(f) as con:
             meta = dict(con.execute("SELECT k, v FROM meta").fetchall())
             if (meta.get("versi") != str(INDEKS_VERSI)
                     or meta.get("sumber_gz") != sumber_gz
                     or meta.get("sumber_toc") != sumber_toc):
+                _tutup_sqlite(f)
                 return None
             jumlah = int(meta["jumlah"])
             n_blok_harus = (jumlah + BLOK_HALAMAN - 1) // BLOK_HALAMAN
             n_blok = con.execute("SELECT COUNT(*) FROM blok").fetchone()[0]
             if n_blok != n_blok_harus:
+                _tutup_sqlite(f)
                 return None
             baris = con.execute("SELECT juz, hal, akhir, awal FROM indeks ORDER BY idx").fetchall()
         if len(baris) != jumlah:
+            _tutup_sqlite(f)
             return None
         for j, h, z, a in baris:
             if not ((j is None or type(j) is str) and (h is None or type(h) is int)
                     and type(z) is int and (a is None or type(a) is int)):
+                _tutup_sqlite(f)
                 return None
         if meta.get("sidik_isi") != _sidik_indeks(sumber_gz, sumber_toc, jumlah, n_blok, baris):
+            _tutup_sqlite(f)
             return None
         return [(j, h, z) for j, h, z, _ in baris], [a for _, _, _, a in baris]
     except (sqlite3.Error, OSError, ValueError, KeyError, TypeError):
+        _tutup_sqlite(f)
         return None
 
 
@@ -787,6 +878,7 @@ def _bangun_indeks(sid: int | str, sumber: str | None = None) -> tuple[list[tupl
         ("jumlah", str(len(baris_indeks))),
         ("sidik_isi", sidik_isi),
     ]
+    _buang_blok_sid(sid)
     try:
         with sementara(folder(sid) / INDEKS) as part:
             with closing(sqlite3.connect(part)) as con:
@@ -868,7 +960,7 @@ def daftar_isi(sid: int | str) -> tuple[list[dict[str, Any]], dict[int, dict[str
     if (folder(sid) / "pages.jsonl.gz").exists():
         _indeks_awal(sid)
         try:
-            with closing(sqlite3.connect(folder(sid) / INDEKS)) as con:
+            with _pakai_sqlite_baca(folder(sid) / INDEKS) as con:
                 row = con.execute("SELECT data FROM toc WHERE id = 0").fetchone()
             if row is not None:
                 toc = json.loads(zlib.decompress(row[0]))
@@ -942,7 +1034,7 @@ def _rekaman_di(sid: int | str, nomor: Iterable[int]) -> Iterator[dict[str, Any]
     urut = sorted(nomor)
     if not urut:
         return
-    _muat_blok(sid, (i // BLOK_HALAMAN for i in urut))
+    muat_blok(sid, (i // BLOK_HALAMAN for i in urut))
     for i in urut:
         yield rekaman_ke(sid, i)
 

@@ -1,8 +1,8 @@
 # Kitab mu'tamad tiap mazhab
 
-Daftar awal untuk `scope.book_ids` di `shamela_search_phrase`. Nomornya nomor Shamela, sama dengan `ambil`. Judul dan pengarang dicocokkan ke `shamela_get_book` pada 2 November 2026. Daftar ini bukan batas: dosen atau masalahnya bisa menuntut kitab lain, dan kitab yang tidak ada di sini tetap boleh dipakai.
+Daftar awal `scope.book_ids` untuk `shamela_search_phrase` (nomor Shamela sama dengan `ambil`, dicocokkan ke `shamela_get_book` pada 2 November 2026). Daftar ini bukan batas; kitab lain tetap boleh dipakai jika diperlukan.
 
-Menisbatkan pendapat ke mazhab tetap dinilai di langkah 5 `AGENTS.md`: ada di kitab ini belum tentu itu pendapat mu'tamad mazhabnya.
+Penisbatan pendapat ke mazhab tetap dinilai pada langkah 5 `AGENTS.md` karena teks di kitab ini belum tentu menjadi pendapat mu'tamad mazhabnya.
 
 | Mazhab | `scope.book_ids` |
 |---|---|
@@ -41,7 +41,7 @@ Menisbatkan pendapat ke mazhab tetap dinilai di langkah 5 `AGENTS.md`: ada di ki
 
 | Nomor | Kitab | Pengarang |
 |---|---|---|
-| 1655 | الأم، ط الفكر (kartunya memperingatkan banyak kata terdistorsi: cocokkan dengan scan) | الشافعي |
+| 1655 | الأم، ط الفكر (kartunya memperingatkan banyak kata terdistorsi, cocokkan dengan scan) | الشافعي |
 | 2186 | المجموع شرح المهذب، ط المنيرية | النووي |
 | 499 | روضة الطالبين | النووي |
 | 6157 | الحاوي الكبير | الماوردي |

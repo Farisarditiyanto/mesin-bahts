@@ -2,6 +2,7 @@
 """Pemeriksaan yang melihat seluruh naskah, bukan satu catatan kaki: jejak langkah riset (riset.txt), porsi
 kutipan per bagian, الدراسات السابقة, isi المقدمة/الخاتمة, panjang الملخص, dan kata ganti orang pertama di matan."""
 import dataclasses, itertools, os, re
+from typing import Literal
 
 import norma
 from cek_ayat import ayat
@@ -37,23 +38,38 @@ KHILAF_TANDA = re.compile(r"^(?:#S\s+)?[-*\s]*(?:القول|الرأي|المذ�
 class Langkah:
     """Satu langkah riset yang dicatat di riset.txt («<langkah> <objek>»)."""
     objek: str  # bentuk objeknya, untuk pesan baris yang tidak dikenal
-    tercatat: type  # wadah kosong untuk yang tercatat: dict kunci -> baris, set ayat, int jumlah baris, list pola istilah
     jenis: str  # yang wajib dicatat langkah ini, untuk pesan «belum tercatat … untuk N <jenis>»
     cara: str  # yang harus dikerjakan, sesudah «→» di pesan itu; {tercatat} = isi wadahnya
 
 
+@dataclasses.dataclass
+class _TercatatRiset:
+    takhrij8: dict[str, int] = dataclasses.field(default_factory=dict)
+    tafsir: set[tuple[int, int]] = dataclasses.field(default_factory=set)
+    khilaf: int = 0
+    cari: list[re.Pattern[str]] = dataclasses.field(default_factory=list)
+
+
+@dataclasses.dataclass(frozen=True)
+class _EntriBentrok:
+    baris: int
+    istilah: str
+    pola: re.Pattern[str]
+    sumber: set[str]
+
+
 LANGKAH = {
-    "takhrij8": Langkah("kunci {H:}", dict, "hadits",
+    "takhrij8": Langkah("kunci {H:}", "hadits",
                         "jalankan `shamela_search_phrase` dengan `scope.category_ids: [8]`, lalu tambah "
                         "baris «takhrij8 <kunci>» tiap hadits (tidak bisa: «belum takhrij8 <kunci> <alasan>», "
                         "lalu sebut di laporan akhir)"),
-    "tafsir": Langkah("surat:ayat atau surat:ayat-ayat", set, "ayat",
+    "tafsir": Langkah("surat:ayat atau surat:ayat-ayat", "ayat",
                       "baca tafsirnya (connector `tafsir` / `shamela_list_tafsirs_for_aya`, lalu `ambil`/`halaman`), lalu tambah baris «tafsir <surat:ayat>» tiap ayat "
                       "(tidak bisa: «belum tafsir <surat:ayat> <alasan>»)"),
-    "khilaf": Langkah("istilah", int, "masalah khilaf («القول الأول»)",
+    "khilaf": Langkah("istilah", "masalah khilaf («القول الأول»)",
                       f"{RISET} baru punya {{tercatat}} baris khilaf; jalankan `shamela_research_scope` sebelum "
                       "menulis pendapat tiap mazhab, lalu tambah baris «khilaf <istilah>» tiap masalah"),
-    "cari": Langkah("istilah | catatan", list, "مبحث",
+    "cari": Langkah("istilah | catatan", "مبحث",
                     "cari istilah kuncinya di connector `shamela` (`shamela_search_phrase`, juga "
                     "`scope.book_ids` mu'tamad) sebelum menulis, lalu tambah baris «cari <istilah> | <catatan>»; "
                     "istilahnya harus tertulis di judul atau matan bagian itu, termasuk مطلب-nya, tanpa catatan kaki (tidak bisa: «belum cari <istilah> | "
@@ -122,11 +138,11 @@ def _terapkan_terima(isi, perhatian, riset, teks_baris):
     return belum, diterima, kode_
 
 
-def _urai_baris_riset(isi, perhatian):
-    tercatat = {k: v.tercatat() for k, v in LANGKAH.items()}
+def _urai_baris_riset(isi, perhatian) -> tuple[_TercatatRiset, list[_EntriBentrok]]:
+    tercatat = _TercatatRiset()
     bentuk = (f"bentuknya «langkah objek» ({'، '.join(f'{k} <{v.objek}>' for k, v in LANGKAH.items())}), "
               f"«belum langkah objek alasan» untuk langkah yang tidak bisa dijalankan, {BENTROK_BENTUK}, atau {TERIMA_BENTUK}")
-    bentrok = []
+    bentrok: list[_EntriBentrok] = []
     for n, b in enumerate(isi, 1):
         kata_ = b.split()
         if not kata_ or kata_[0].startswith("#") or kata_[0] == TERIMA:
@@ -137,7 +153,7 @@ def _urai_baris_riset(isi, perhatian):
             if not re.search("[ء-ي]", norma.norm(istilah)) or "<" in istilah or len(sumber) < 2 or any(">" in x for x in sumber):
                 perhatian.append(f"{RISET} baris {n}: «{b.strip()[:50]}»: tulis {BENTROK_BENTUK}")
             else:
-                bentrok.append((n, istilah.strip(), _pola_istilah(istilah), sumber))
+                bentrok.append(_EntriBentrok(n, istilah.strip(), _pola_istilah(istilah), sumber))
             continue
         belum = kata_[0] == "belum"
         if belum:
@@ -149,7 +165,7 @@ def _urai_baris_riset(isi, perhatian):
     return tercatat, bentrok
 
 
-def _catat_langkah_riset(n, b, kata_, belum, tercatat, perhatian):
+def _catat_langkah_riset(n, b, kata_, belum, tercatat: _TercatatRiset, perhatian):
     if kata_[0] == "cari":
         istilah, _pisah, catatan = " ".join(kata_[1:]).partition(CARI_PISAH)
         if not norma.norm(istilah):
@@ -159,7 +175,7 @@ def _catat_langkah_riset(n, b, kata_, belum, tercatat, perhatian):
             perhatian.append(f"{RISET} baris {n}: «{b.strip()[:50]}»: tulis alasannya sesudah «{CARI_PISAH}», mis. "
                              f"«belum cari {istilah.strip()} {CARI_PISAH} kuota shamela habis»")
         else:
-            tercatat["cari"].append(_pola_istilah(istilah))
+            tercatat.cari.append(_pola_istilah(istilah))
         return
     if belum and len(kata_) < 3:
         perhatian.append(f"{RISET} baris {n}: «{b.strip()[:50]}»: tulis alasannya sesudah objek, mis. "
@@ -177,48 +193,48 @@ def _catat_langkah_riset(n, b, kata_, belum, tercatat, perhatian):
                              f"atau surat:ayat-ayat, mis. «tafsir 3:92»")
             return
         a, _, z = nomor.partition("-")
-        tercatat["tafsir"] |= {(s, x) for x in range(int(a), int(z or a) + 1)}
+        tercatat.tafsir |= {(s, x) for x in range(int(a), int(z or a) + 1)}
     elif langkah == "takhrij8":
-        tercatat["takhrij8"].setdefault(objek, n)
+        tercatat.takhrij8.setdefault(objek, n)
     else:
-        tercatat["khilaf"] += 1
+        tercatat.khilaf += 1
 
 
-def _cek_bentrok_riset(bentrok, baris, perhatian):
-    for n, istilah, pola, sumber in bentrok:
+def _cek_bentrok_riset(bentrok: list[_EntriBentrok], baris, perhatian):
+    for entri in bentrok:
         terdekat = None
         for nb, b in itertools.takewhile(lambda nb_b: not nb_b[1].startswith("#R"), baris):
-            if b.startswith("@") or not pola.search(norma.norm(BUKTI.sub(" ", b))):
+            if b.startswith("@") or not entri.pola.search(norma.norm(BUKTI.sub(" ", b))):
                 continue
-            kurang = sumber - _sumber_bukti(b)
+            kurang = entri.sumber - _sumber_bukti(b)
             if not kurang:
                 break
             if terdekat is None or len(kurang) < len(terdekat[0]):
                 terdekat = (kurang, nb)
         else:
             if terdekat is None:
-                perhatian.append(f"{RISET} baris {n}: {BENTROK} «{istilah[:40]}»: istilah itu tidak tertulis di naskah → "
+                perhatian.append(f"{RISET} baris {entri.baris}: {BENTROK} «{entri.istilah[:40]}»: istilah itu tidak tertulis di naskah → "
                                  f"{BENTROK_CARA}")
             else:
-                perhatian.append(f"baris {terdekat[1]}: {BENTROK} «{istilah[:40]}» ({RISET} baris {n}): paragraf ini memuat "
+                perhatian.append(f"baris {terdekat[1]}: {BENTROK} «{entri.istilah[:40]}» ({RISET} baris {entri.baris}): paragraf ini memuat "
                                  f"istilahnya tetapi belum merujuk {' '.join(sorted(terdekat[0]))} → {BENTROK_CARA}")
 
 
-def _kumpul_belum_naskah(baris, tercatat):
-    sudah_h, sudah_q, khilaf, bagian, bagian_khilaf, di_r = set(), set(), 0, None, set(), False
+def _kumpul_belum_naskah(baris, tercatat: _TercatatRiset):
+    sudah_h, sudah_q, khilaf, bagian, bagian_khilaf = set(), set(), 0, None, set()
     belum = {k: [] for k in LANGKAH}
     belum["cari"] = [(n, f"«{judul[:40]}»") for n, judul, isi in _bagian_cari(baris)
-                     if not any(pola.search(isi) for pola in tercatat["cari"])]
+                     if not any(pola.search(isi) for pola in tercatat.cari)]
     for n, b in baris:
         if b.startswith("#R"):
-            di_r = True
-        if b.startswith("@") or di_r:
+            break
+        if b.startswith("@"):
             continue
         if judul_baris(b, JUDUL_ISI):
             bagian = n
         b = BUKTI.sub(" ", b)
         for kunci in H_TANDA.findall(b):
-            if kunci not in tercatat["takhrij8"] and kunci not in sudah_h:
+            if kunci not in tercatat.takhrij8 and kunci not in sudah_h:
                 belum["takhrij8"].append((n, kunci))
             sudah_h.add(kunci)
         for spec in Q_TANDA.findall(b):
@@ -228,13 +244,13 @@ def _kumpul_belum_naskah(baris, tercatat):
                 continue
             a, _, z = nomor.partition("-")
             ayat_ = {(s, x) for x in range(int(a), int(z or a) + 1)}
-            if ayat_ - tercatat["tafsir"] - sudah_q:
+            if ayat_ - tercatat.tafsir - sudah_q:
                 belum["tafsir"].append((n, f"{s}:{nomor}"))
             sudah_q |= ayat_
         if bagian not in bagian_khilaf and KHILAF_TANDA.search(norma.HARAKAT.sub("", b)):
             bagian_khilaf.add(bagian)
             khilaf += 1
-            if khilaf > tercatat["khilaf"]:
+            if khilaf > tercatat.khilaf:
                 belum["khilaf"].append((n, f"ke-{khilaf}"))
     return belum, sudah_h
 
@@ -248,8 +264,8 @@ def _periksa_langkah(isi, baris, perhatian):
         sifat = LANGKAH[langkah]
         perhatian.append(f"baris {daftar_baris(n for n, _ in objek)}: {langkah} belum tercatat di {RISET} untuk "
                          f"{len(objek)} {sifat.jenis}: {', '.join(o for _, o in objek)} → "
-                         f"{sifat.cara.format(tercatat=tercatat[langkah])}")
-    for kunci, n in tercatat["takhrij8"].items():
+                         f"{sifat.cara.format(tercatat=getattr(tercatat, langkah))}")
+    for kunci, n in tercatat.takhrij8.items():
         if kunci not in sudah_h:
             perhatian.append(f"{RISET} baris {n}: takhrij8 «{kunci}»: tidak ada {{H:…|{kunci}}} di naskah (salah ketik kunci?)")
 
@@ -279,6 +295,21 @@ def _sumber_bukti(teks):
             for s in (m.split("|") for m in BUKTI.findall(teks))}
 
 
+@dataclasses.dataclass
+class _BagianCari:
+    baris: int
+    judul: str
+    tingkat: Literal["F", "B"]
+    potongan: list[str] = dataclasses.field(default_factory=list)
+
+    def ditutup_oleh(self, baris_teks: str) -> bool:
+        return judul_baris(baris_teks, JUDUL_BAB) or (self.tingkat == "B" and judul_baris(baris_teks, "B"))
+
+    @property
+    def isi(self) -> str:
+        return " ".join(self.potongan)
+
+
 def _bagian_cari(baris):
     """[(baris judul, judul, teks `norm` yang dicocokkan)] tiap مبحث yang wajib dicari di connector. Tingkat مبحث = #B
     kalau ada #F berjudul «(ال)فصل…», ada #B berjudul «(ال)مبحث…», atau tidak ada #F sama sekali; selain itu #F.
@@ -290,23 +321,24 @@ def _bagian_cari(baris):
                  or not any(k == "F" for _, k, _ in judul))
     anak = {n for (n, k, _), (_, k2, _) in zip(judul, judul[1:] + [(0, "K", "")]) if k == "F" and k2 == "B"}
     wajib = {n for n, k, _ in judul if (k == "B" and tingkat_b) or (k == "F" and (not tingkat_b or n not in anak))}
-    hasil, kini = [], None
+    hasil: list[_BagianCari] = []
+    kini: _BagianCari | None = None
     for n, b in baris:
         if b.startswith("#R"):
             break
-        tutup = judul_baris(b, JUDUL_BAB) or (judul_baris(b, "B") and kini is not None and kini[3] == "B")
-        if tutup:
+        if kini is not None and kini.ditutup_oleh(b):
             kini = None
         judul_ = judul_baris(b, JUDUL_ISI)
         teks = norma.norm(tanpa_catatan(b[3:] if judul_ else b))
         if judul_:
             teks = URUTAN_JUDUL.sub("", teks)
         if n in wajib:
-            kini = (n, tanpa_catatan(b[3:]).strip(), [], b[1])
+            tingkat: Literal["F", "B"] = "B" if b[1] == "B" else "F"
+            kini = _BagianCari(n, tanpa_catatan(b[3:]).strip(), tingkat)
             hasil.append(kini)
         if kini is not None:
-            kini[2].append(teks)
-    return [(n, j, " ".join(isi)) for n, j, isi, _ in hasil]
+            kini.potongan.append(teks)
+    return [(bag.baris, bag.judul, bag.isi) for bag in hasil]
 
 
 # Kutipan bertanda petik yang memenuhi isi satu bagian. أبو سليمان (كتابة البحث العلمي، ص121-123) menyebut dua golongan
@@ -380,6 +412,12 @@ def _label_dirasat(teks):
     return ada, terisi
 
 
+@dataclasses.dataclass
+class _KeadaanDirasat:
+    tingkat: int
+    tahun_lalu: tuple[int, str] | None = None
+
+
 def periksa_dirasat(blok, catatan):
     """Perhatian tiap studi di bagian berjudul «الدراسات السابقة» (judul tingkat apa pun, harakat diabaikan) sampai
     judul setingkat atau lebih tinggi. Studi = paragraf yang bercatatan kaki di luar Shamela (<<luar…>>), memuat salah
@@ -388,15 +426,16 @@ def periksa_dirasat(blok, catatan):
     <<luar|berkas.pdf|hal>>), dan tahun terbit yang lebih dulu dari studi sebelumnya. Tahun terbit = tahun terakhir
     sebelum catatan kaki pertama dan label pertama (tahun di judul studi, mis. «رؤية 2030م», ada di depannya).
     Paragraf yang diawali «الإضافة العلمية» bukan studi walau menyebut tahun."""
-    hasil, bagian, tahun_lalu = [], None, None
+    hasil: list[str] = []
+    aktif: _KeadaanDirasat | None = None
     for b in blok:
         if b["k"] in TINGKAT_JUDUL:
-            if bagian is not None and TINGKAT_JUDUL[b["k"]] <= bagian:
-                bagian = None
-            if bagian is None and DIRASAT in norma.HARAKAT.sub("", b.get("judul", "")):
-                bagian, tahun_lalu = TINGKAT_JUDUL[b["k"]], None
+            if aktif is not None and TINGKAT_JUDUL[b["k"]] <= aktif.tingkat:
+                aktif = None
+            if aktif is None and DIRASAT in norma.HARAKAT.sub("", b.get("judul", "")):
+                aktif = _KeadaanDirasat(TINGKAT_JUDUL[b["k"]])
             continue
-        if bagian is None or b["k"] != "P":
+        if aktif is None or b["k"] != "P":
             continue
         fn = [catatan[r["fn"]] for r in b["runs"] if "fn" in r]
         teks = norma.HARAKAT.sub("", "".join(r.get("t", "") for r in b["runs"])).translate(ANGKA_LATIN)
@@ -422,11 +461,11 @@ def periksa_dirasat(blok, catatan):
         if tahun_semua:  # tahun hijriah dibandingkan sebagai masehi (kira-kira; cukup untuk urutan)
             angka, akhiran = tahun_semua[-1]
             tahun = int(angka) if akhiran == "م" else round(int(angka) * 0.970224 + 621.5643)
-            if tahun_lalu and tahun < tahun_lalu[0]:
-                kurang.append(f"tahun {angka}{akhiran} lebih dulu daripada studi sebelumnya ({tahun_lalu[1]}): "
+            if aktif.tahun_lalu and tahun < aktif.tahun_lalu[0]:
+                kurang.append(f"tahun {angka}{akhiran} lebih dulu daripada studi sebelumnya ({aktif.tahun_lalu[1]}): "
                               f"urutkan dari yang terlama")
             else:
-                tahun_lalu = (tahun, angka + akhiran)
+                aktif.tahun_lalu = (tahun, angka + akhiran)
         if kurang:
             hasil.append(f"baris {b['n']}: {DIRASAT}: " + "; ".join(kurang))
     return hasil

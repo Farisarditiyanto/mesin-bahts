@@ -3,7 +3,7 @@
 kutipannya, tiap {Q:} dengan teks ayatnya, dan tiap paragraf isi tanpa catatan kaki."""
 from __future__ import annotations
 
-import os, re
+import enum, os, re
 from collections.abc import Iterable, Iterator, Sequence
 from pathlib import Path
 from typing import Any
@@ -12,11 +12,17 @@ import cocok
 import norma
 import shamela
 import sumber_pdf
-from dasar import ELIPSIS, JUDUL_BAB, KUTIPAN_MIN, LUAR
+from dasar import ELIPSIS, KUTIPAN_MIN, LUAR, galat_pdf
 from kitab_lokal import Bukti, akhir_rekaman, rekaman_urut
 from olah import urai_struktur
 
 SEKITAR = 300  # huruf teks kitab yang dicetak `bukti` sebelum dan sesudah letak kutipan
+
+
+class _ZonaIsi(enum.Enum):
+    LUAR_BAB_TERBUKA = enum.auto()
+    PENGANTAR_ATAU_PENUTUP = enum.auto()
+    DI_ISI = enum.auto()
 
 
 def _ringkas(t: str, maks: int = 200) -> str:
@@ -57,11 +63,11 @@ def _penunjuk_pdf(folder: str | os.PathLike[str], berkas: str, hal: str, kutipan
     warn = f"; PERINGATAN struktur PDF: {'; '.join(cacat)}" if cacat else ""
     try:
         status, teks = sumber_pdf.cuplikan(p, hal, kutipan, SEKITAR)
-    except Exception as e:  # noqa: BLE001 — PDF rusak/bersandi dilaporkan sebagai catatan diagnostik untuk pemeriksa
+    except galat_pdf() as e:
         return f"PDF «{berkas}» hal {hal} tidak terbaca ({type(e).__name__}: {e}){warn}"
-    if status == "scan":
+    if status is sumber_pdf.StatusCuplikan.SCAN:
         return f"{berkas} [PDF hal {hal}{warn}; halaman gambar/scan tanpa teks terbaca: buka PDF-nya langsung]"
-    letak = ("sekitar kutipan" if status == "terbaca" else
+    letak = ("sekitar kutipan" if status is sumber_pdf.StatusCuplikan.TERBACA else
              "kutipan TIDAK ditemukan di teks PDF, awal halaman" if kutipan else "awal halaman")
     return f"{berkas} [PDF hal {hal}{warn}; teks PDF, {letak}; cocokkan sendiri lafaz dan angkanya]: {teks}"
 
@@ -122,16 +128,20 @@ def _tanpa_catatan(blok: Sequence[dict[str, Any]], dikecualikan: Iterable[int] =
     #B/#M di bawahnya, atau #B/#M langsung sesudah #K المقدمة; #K dan المصادر (#R) bukan isi. `cek` tidak bisa
     menilai kalimat tanpa catatan kaki, jadi pemeriksa langkah 5 yang menilai apakah ada penisbatan atau fakta di
     dalamnya yang perlu sumber (mis. «وثمرة الخلاف أن الحنفية…» tanpa catatan kaki)."""
-    di_isi, bab_luar = False, False  # bab_luar: #F terakhir bernama مقدمة/خاتمة
+    zona = _ZonaIsi.LUAR_BAB_TERBUKA
     for b in blok:
-        if b["k"] == "R":
+        k = b["k"]
+        if k == "R":
             return
-        if b["k"] in JUDUL_BAB:
-            bab_luar = b["k"] == "F" and bool(re.search(r"مقدم[ةه]|خاتم[ةه]", norma.HARAKAT.sub("", b.get("judul", ""))))
-            di_isi = b["k"] == "F" and not bab_luar
-        elif b["k"] in ("B", "M"):
-            di_isi = not bab_luar
-        elif di_isi and b["k"] == "P" and b["n"] not in dikecualikan and not any("fn" in r for r in b["runs"]):
+        if k == "K":
+            zona = _ZonaIsi.LUAR_BAB_TERBUKA
+        elif k == "F":
+            luar = bool(re.search(r"مقدم[ةه]|خاتم[ةه]", norma.HARAKAT.sub("", b.get("judul", ""))))
+            zona = _ZonaIsi.PENGANTAR_ATAU_PENUTUP if luar else _ZonaIsi.DI_ISI
+        elif k in ("B", "M"):
+            if zona is not _ZonaIsi.PENGANTAR_ATAU_PENUTUP:
+                zona = _ZonaIsi.DI_ISI
+        elif zona is _ZonaIsi.DI_ISI and k == "P" and b["n"] not in dikecualikan and not any("fn" in r for r in b["runs"]):
             teks = "".join(r.get("t", "") for r in b["runs"]).strip()
             if teks:
                 yield b["n"], teks

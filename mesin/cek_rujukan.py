@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Yang tercetak di catatan kaki dibandingkan dengan buktinya: juz/halaman dan nomor hadits, judul kitab dan
 pengarang (kitab lain = GAGAL), dan judul kitab Shamela yang ditulis sebagai <<luar>>."""
-import functools, re
+import dataclasses, functools, re
 import typing
 
 import norma
@@ -89,7 +89,7 @@ def kitab_lain(isi, sid_bukti):
     # «كتاب الإيمان» (nama bab) yang kebetulan juga judul kitab
     for n in range(len(awal), 0, -1):
         judul = " ".join(awal[:n])
-        nomor = shamela.nomor_judul_pokok(judul) if n == len(awal) or PENGARANG_SESUDAH.match(awal[n]) else []
+        nomor = shamela.nomor_judul_pokok(judul) if n == len(awal) or shamela.PENGARANG_SESUDAH.match(awal[n]) else []
         if nomor:
             # pengarang bukti disebut: judul itu kitab lain kalau ada kitab berjudul itu karya pengarang bukti sendiri
             # («شرح العقيدة الواسطية، ابن عثيمين» untuk bukti رسالة في القضاء والقدر). Judul yang hanya milik pengarang lain
@@ -303,7 +303,6 @@ def cocok_halaman(isi, bukti, perhatian):
 AWALAN_RUJUKAN = re.compile(r"^(?:انظر|ينظر|راجع|كتاب)\s*:?\s*")
 PEMISAH_RUJUKAN = re.compile(r"[،,.():؛«»\"\-–]")
 MAJALAH = "مجلة"  # judul jurnal: terbitannya belum tentu ada di Shamela, jadi kemiripan judul cukup perhatian
-PENGARANG_SESUDAH = shamela.PENGARANG_SESUDAH  # «… للشيخ ابن عثيمين»
 
 
 @shamela.cache_kitab()
@@ -326,7 +325,7 @@ def judul_shamela(isi):
             persis, mirip = shamela.nomor_judul(judul)
             # judul satu kata (السعادة، الخلافة) terlalu umum: buku luar bisa berjudul sama. Di bagian sesudah yang pertama
             # (mis. «ابن عثيمين، رسالة في القضاء والقدر») hanya judul kitab yang sudah diunduh: yang itu pasti bisa dicek
-            utuh = persis and n >= 2 and (n == len(kata) or PENGARANG_SESUDAH.match(kata[n])) and (i == 0 or any(s in _lokal() for s in persis))
+            utuh = persis and n >= 2 and (n == len(kata) or shamela.PENGARANG_SESUDAH.match(kata[n])) and (i == 0 or any(s in _lokal() for s in persis))
             if utuh and not judul.startswith(MAJALAH):
                 return judul, persis, []
             if (persis or mirip) and not mirip_awal[0]:
@@ -346,7 +345,7 @@ def judul_kitab(k, sid_bukti):
         return False
     if not persis:  # awal judul katalog («شرح العقيدة الواسطية»): hanya kalau sisanya pengarang, bukan kalimat lain
         kata = sisa[0].split()
-        if len(judul.split()) < 2 or kata and not PENGARANG_SESUDAH.match(kata[0]) and not (len(kata) <= 4 and set(mirip) & {int(x) for x in sid_bukti if x.isdecimal()}):
+        if len(judul.split()) < 2 or kata and not shamela.PENGARANG_SESUDAH.match(kata[0]) and not (len(kata) <= 4 and set(mirip) & {int(x) for x in sid_bukti if x.isdecimal()}):
             return False
     return len(sisa) < 2 or len(sisa[1].split()) < 4
 
@@ -477,7 +476,7 @@ def _kitab_bukti(kunci):
         return None
     try:
         m = shamela.info(int(kunci))
-    except (LookupError, OSError, ValueError, SystemExit):
+    except (LookupError, OSError, ValueError):
         return None
     nama, bentuk = m["title_ar"], bentuk_judul(m)
     pengarang = [x.strip() for x in (m.get("main_author_name_ar") or "").split("،")]
@@ -494,8 +493,16 @@ def _tanpa_al(kata):
     return [k[2:] if k.startswith("ال") and len(k) > 4 else k for k in kata]
 
 
-def _padanan(penunjuk, pustaka_baris):
-    """(kitab, calon, ciri) tiap kitab berbukti (<<sid|…>>, <<w…|…>>, <<luar|berkas|…>>) di catatan kaki: catatan kaki
+@dataclasses.dataclass(frozen=True)
+class PadananPustaka:
+    """Hasil pemadanan kitab berbukti di catatan kaki terhadap baris المصادر والمراجع (#R)."""
+    kitab: dict[str, dict[str, typing.Any]]
+    calon: dict[str, set[int]]
+    ciri: dict[str, list[list[str]]]
+
+
+def padanan_pustaka(penunjuk, pustaka_baris) -> PadananPustaka:
+    """PadananPustaka(kitab, calon, ciri) tiap kitab berbukti (<<sid|…>>, <<w…|…>>, <<luar|berkas|…>>) di catatan kaki: catatan kaki
     pertamanya, nomor baris #R (`pustaka_baris`: [(nomor, teks)] tanpa القرآن الكريم) yang menyebutnya, dan ciri
     pengarangnya.
     Catatan kaki dipecah di «؛» (beberapa sumber satu hal); tiap bukti dipasangkan dengan bagian yang menyebut judulnya,
@@ -565,13 +572,14 @@ def _padanan(penunjuk, pustaka_baris):
             k["nama"] = f"«{(k['tertulis'] or k['bagian'])[0]}» (<<{kunci}|…>>)"
             calon[kunci] = {n for n, _ in pustaka_baris if judul and _skor_judul_siap(judul, baris[n], awal_baris[n]) > 0
                             or any(termuat(j, baris[n]) for j in bentuk)}
-    return kitab, calon, ciri
+    return PadananPustaka(kitab, calon, ciri)
 
 
-def kitab_tanpa_pustaka(penunjuk, pustaka_baris, padanan=None):
+def kitab_tanpa_pustaka(penunjuk, pustaka_baris, padanan: PadananPustaka | None = None):
     """Perhatian tiap kitab berbukti (<<sid|…>>, <<w…|…>>, <<luar|berkas|…>>) di catatan kaki yang tidak ada di baris #R
-    (`pustaka_baris`: [(nomor, teks)] tanpa القرآن الكريم); padanannya: `_padanan`."""
-    kitab, calon, ciri = padanan or _padanan(penunjuk, pustaka_baris)
+    (`pustaka_baris`: [(nomor, teks)] tanpa القرآن الكريم); padanannya: `padanan_pustaka`."""
+    p = padanan or padanan_pustaka(penunjuk, pustaka_baris)
+    kitab, calon, ciri = p.kitab, p.calon, p.ciri
     pengarang_baris = {n: _tanpa_al(_tanpa_judul(t)) for n, t in pustaka_baris}
     hasil = []
     for kunci, nn in calon.items():
@@ -588,14 +596,14 @@ def kitab_tanpa_pustaka(penunjuk, pustaka_baris, padanan=None):
 MUKHARRIJ_KATA = [kata_rujukan(b) for bb in MUKHARRIJ for b in bb]
 
 
-def pustaka_tak_dirujuk(penunjuk, pustaka_baris, catatan, padanan=None):
+def pustaka_tak_dirujuk(penunjuk, pustaka_baris, catatan, padanan: PadananPustaka | None = None):
     """Perhatian baris #R (`pustaka_baris`) yang tidak dirujuk catatan kaki mana pun (`catatan`: teks tiap catatan kaki):
-    kitab yang «ليست لها صلة بالبحث؛ وإنما توضع لمجرد شهرتها» (أبو سليمان، كتابة البحث العلمي، ص203-204). Dirujuk = dipadankan ke kitab berbukti (`_padanan`),
+    kitab yang «ليست لها صلة بالبحث؛ وإنما توضع لمجرد شهرتها» (أبو سليمان، كتابة البحث العلمي، ص203-204). Dirujuk = dipadankan ke kitab berbukti (`padanan_pustaka`),
     judulnya utuh, dua kata pertamanya (judul ringkas), atau empat kata berurutan darinya ada di sebuah catatan kaki,
     atau judulnya memuat nama
     mukharrij yang disebut catatan kaki takhrij («صحيح البخاري» untuk «أخرجه البخاري»). Satu kalimat untuk semua baris
     (gabung_kembar menjadikannya satu baris «baris n, m: …»)."""
-    _, calon, _ = padanan or _padanan(penunjuk, pustaka_baris)
+    calon = (padanan or padanan_pustaka(penunjuk, pustaka_baris)).calon
     terpakai = set().union(*calon.values())
     kata_fn = [kata_rujukan(re.sub(r"<<[^<>]*>>", " ", t)) for t in catatan]
     takhrij = [k for t, k in zip(catatan, kata_fn) if TAKHRIJ_AWAL.match(norma.HARAKAT.sub("", t))]

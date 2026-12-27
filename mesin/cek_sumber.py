@@ -8,7 +8,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 import norma
-from dasar import HERE, MERUJUK_AWAL, ekor
+from dasar import HERE, MERUJUK_AWAL, TAKHRIJ_AWAL, ekor
 from kitab_lokal import bagian_kitab, kitab_meta
 from petik import luar_petik, seragam
 
@@ -66,7 +66,7 @@ def standar_sumber(penggal: str, isi: str, sid_bukti: Sequence[int]) -> dict[str
     teks = norma.HARAKAT.sub("", penggal)
     isi_polos = norma.HARAKAT.sub("", isi)
     perantara = any(not BUKAN_PERANTARA.match(isi_polos[m.end():]) for m in PERANTARA.finditer(isi_polos))
-    if perantara or isi_polos.startswith(("أخرجه", "رواه", "سورة")) or KONTEMPORER.search(teks):
+    if perantara or bool(TAKHRIJ_AWAL.match(isi_polos)) or isi_polos.startswith("سورة") or KONTEMPORER.search(teks):
         # tidak dinilai (takhrij: nama imam = mukharrij), tetapi bukti kitab mazhabnya tetap dihitung untuk bagian itu
         return {"isi": isi, "disebut": set(), "ada": ada, "ijmak": False, "judul": ""}
     judul = "، ".join(dict.fromkeys(v["judul"] for v in meta.values()))

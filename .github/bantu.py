@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Pembantu bersama tes `.github/uji_*.py`: salinan mesin di TEMP, pintu pemakai (`bahts.py`), CLI dalam proses, dan ada-tidaknya Word."""
-import contextlib, hashlib, io, os, re, runpy, shutil, subprocess, sys, time
+import contextlib, hashlib, io, os, runpy, shutil, subprocess, sys
 from pathlib import Path
 from unittest.mock import patch
 
@@ -26,84 +26,6 @@ def bahts(akar, *argumen, batas=None, env=None):
     lingk = dict(os.environ if env is None else env, PYTHONIOENCODING="utf8")
     return subprocess.run([sys.executable, str(akar / "mesin" / "bahts.py"), *map(str, argumen)], cwd=akar,
                           capture_output=True, encoding="utf8", timeout=batas, env=lingk)
-
-
-def _proses():
-    """{pid: (pid induk, nama kecil)} tiap proses hidup di komputer ini (zombie Linux = sudah mati)."""
-    if os.name == "nt":
-        import ctypes
-        from ctypes import wintypes
-
-        class Entry(ctypes.Structure):
-            _fields_ = [("dwSize", wintypes.DWORD), ("cntUsage", wintypes.DWORD),
-                        ("th32ProcessID", wintypes.DWORD), ("th32DefaultHeapID", ctypes.c_size_t),
-                        ("th32ModuleID", wintypes.DWORD), ("cntThreads", wintypes.DWORD),
-                        ("th32ParentProcessID", wintypes.DWORD), ("pcPriClassBase", ctypes.c_long),
-                        ("dwFlags", wintypes.DWORD), ("szExeFile", wintypes.WCHAR * 260)]
-
-        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
-        k32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
-        k32.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
-        k32.Process32FirstW.argtypes = [wintypes.HANDLE, ctypes.POINTER(Entry)]
-        k32.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(Entry)]
-        k32.CloseHandle.argtypes = [wintypes.HANDLE]
-        snap = k32.CreateToolhelp32Snapshot(0x00000002, 0)
-        if snap == wintypes.HANDLE(-1).value:
-            return {}
-        hasil = {}
-        try:
-            e = Entry(dwSize=ctypes.sizeof(Entry))
-            if k32.Process32FirstW(snap, ctypes.byref(e)):
-                while True:
-                    hasil[int(e.th32ProcessID)] = (int(e.th32ParentProcessID), e.szExeFile.lower())
-                    if not k32.Process32NextW(snap, ctypes.byref(e)):
-                        break
-        finally:
-            k32.CloseHandle(snap)
-        return hasil
-    hasil = {}
-    for stat in Path("/proc").glob("[0-9]*/stat"):
-        try:
-            kepala, ekor = stat.read_text().rsplit(")", 1)
-        except OSError:
-            continue
-        keadaan, induk = ekor.split()[:2]
-        if keadaan != "Z":
-            hasil[int(stat.parent.name)] = (int(induk), kepala.split("(", 1)[1].lower())
-    return hasil
-
-
-def bunuh_saat_browser(akar, *argumen, batas=300):
-    """Jalankan `bahts.py …` di `akar`, tunggu sampai browser turunannya selesai menyala (proses browser sudah punya
-    anak browser: membunuhnya selagi menyala meninggalkan mutex awal Chrome Windows yang membuat Chrome berikutnya
-    gagal sekali «already running»), lalu bunuh paksa bahts.py (Windows
-    TerminateProcess, POSIX SIGKILL: tanpa finally). Kembalikan turunan yang masih hidup 15 detik sesudahnya
-    ({pid: nama}); yang tersisa dibunuh di sini, hanya PID turunan proses ini."""
-    p = subprocess.Popen([sys.executable, str(akar / "mesin" / "bahts.py"), *map(str, argumen)], cwd=akar,
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=dict(os.environ, PYTHONIOENCODING="utf8"))
-    turunan, induk, akhir = {}, {}, time.monotonic() + batas
-    browser = lambda q: re.search(r"chrom|msedge|headless_shell", turunan.get(q, ""))
-    try:
-        while not any(browser(q) and browser(induk[q]) for q in turunan):
-            if p.poll() is not None or time.monotonic() > akhir:
-                raise AssertionError(f"browser turunan `{' '.join(map(str, argumen))}` tidak terlihat (kode {p.returncode})")
-            semua = _proses()
-            baru = {p.pid}
-            while baru:  # turunan bertingkat dari bahts.py
-                baru = {q for q, (induk, _) in semua.items() if induk in baru | turunan.keys() and q not in turunan} - {p.pid}
-                turunan.update({q: semua[q][1] for q in baru})
-                induk.update({q: semua[q][0] for q in baru})
-    finally:
-        p.kill()
-        p.wait()
-    sisa, akhir = turunan, time.monotonic() + 15
-    while sisa and time.monotonic() < akhir:
-        semua = _proses()
-        sisa = {q: n for q, n in turunan.items() if semua.get(q, (0, None))[1] == n}
-    for q in sisa:
-        subprocess.run(["taskkill", "/F", "/PID", str(q)] if os.name == "nt" else ["kill", "-9", str(q)],
-                       capture_output=True)
-    return sisa
 
 
 def alamat_bahan(akar, folder):
