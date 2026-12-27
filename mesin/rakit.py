@@ -3,12 +3,12 @@
 hasil, lalu pemasangan hasil dengan cadangan."""
 from __future__ import annotations
 
-import hashlib, json, os, re, shutil, subprocess, sys, tempfile, time, zipfile
+import hashlib, json, os, re, shutil, struct, subprocess, sys, tempfile, time, zipfile, zlib
 from collections.abc import Generator, Iterable, Sequence
 from contextlib import contextmanager
 from enum import Enum
 from pathlib import Path
-from typing import BinaryIO, ClassVar, NamedTuple
+from typing import BinaryIO, NamedTuple
 
 import dasar, huruf, olah, ooxml, produk, teks_pdf
 from berkas import sementara
@@ -118,13 +118,6 @@ class FolderKerja:
         SEMENTARA = "SEMENTARA"
         SIMPAN = "SIMPAN"
         ASING = "ASING"
-
-    KETERANGAN: ClassVar[dict[Keadaan, str]] = {
-        Keadaan.SEMENTARA: "bahan sementara rakit; dibuang sendiri oleh rakit berikutnya (jangan dihapus selama rakit jalan)",
-        Keadaan.SIMPAN: "hasil baru yang belum terpasang (pemulihan rakit gagal): selamatkan isinya, lalu hapus sendiri",
-        Keadaan.ASING: "tanpa penanda atau berupa tautan folder: mungkin berisi hasil yang sengaja disimpan; "
-                       "periksa isinya, lalu hapus sendiri",
-    }
 
     def __init__(self, path: str | os.PathLike[str]) -> None:
         self.path = Path(path)
@@ -244,15 +237,61 @@ def _buang_cadangan(cadangan: Path) -> None:
         cadangan.parent.rmdir()
 
 
+_RE_PENULIS_DOCX = re.compile(rb"(<(dc:creator|cp:lastModifiedBy)\b[^>/]*>).*?(</\2>)", re.S)
+
+
 def _kosongkan_penulis(docx: Path) -> None:
-    """Buang nama pengguna Word dari data penulis .docx; isi dokumen tidak disentuh."""
+    raw = docx.read_bytes()
+    with zipfile.ZipFile(docx, "r") as zin:
+        infos = zin.infolist()
+        if "docProps/core.xml" not in zin.NameToInfo:
+            return
+        core_lama = zin.read("docProps/core.xml")
+    core_baru = _RE_PENULIS_DOCX.sub(rb"\1\3", core_lama)
+    if core_baru == core_lama:
+        return
+    zip64 = len(raw) >= 0xFFFFFFFF or len(infos) >= 0xFFFF or any(
+        i.file_size >= 0xFFFFFFFF or i.compress_size >= 0xFFFFFFFF or i.header_offset >= 0xFFFFFFFF for i in infos
+    )
     with sementara(docx) as part:  # di Windows docx harus sudah tertutup saat diganti
-        with zipfile.ZipFile(docx) as z, zipfile.ZipFile(part, "w", zipfile.ZIP_DEFLATED) as o:
-            for i in z.infolist():
-                isi = z.read(i.filename)
-                if i.filename == "docProps/core.xml":
-                    isi = re.sub(rb"(<(dc:creator|cp:lastModifiedBy)\b[^>/]*>).*?(</\2>)", rb"\1\3", isi, flags=re.S)
-                o.writestr(i, isi)
+        if zip64:
+            with zipfile.ZipFile(docx) as z, zipfile.ZipFile(part, "w", zipfile.ZIP_DEFLATED) as o:
+                for i in z.infolist():
+                    o.writestr(i, core_baru if i.filename == "docProps/core.xml" else z.read(i.filename))
+            return
+        with open(part, "wb") as out:
+            cd = bytearray()
+            for info in infos:
+                ho = info.header_offset
+                fn_len, ex_len = struct.unpack_from("<HH", raw, ho + 26)
+                fname = raw[ho + 30:ho + 30 + fn_len]
+                dos_time = (info.date_time[3] << 11) | (info.date_time[4] << 5) | (info.date_time[5] // 2)
+                dos_date = (max(0, info.date_time[0] - 1980) << 9) | (info.date_time[1] << 5) | info.date_time[2]
+                flags = info.flag_bits & ~0x08
+                if info.filename == "docProps/core.xml":
+                    comp = zlib.compressobj(6, zlib.DEFLATED, -zlib.MAX_WBITS)
+                    cdata = comp.compress(core_baru) + comp.flush()
+                    crc, csize, fsize, ctype = zlib.crc32(core_baru) & 0xFFFFFFFF, len(cdata), len(core_baru), 8
+                else:
+                    mulai = ho + 30 + fn_len + ex_len
+                    cdata = raw[mulai:mulai + info.compress_size]
+                    crc, csize, fsize, ctype = info.CRC, info.compress_size, info.file_size, info.compress_type
+                lh_off = out.tell()
+                out.write(struct.pack(
+                    "<4sHHHHHIIIHH", b"PK\x03\x04", info.extract_version, flags, ctype,
+                    dos_time, dos_date, crc, csize, fsize, len(fname), 0,
+                ))
+                out.write(fname)
+                out.write(cdata)
+                cd += struct.pack(
+                    "<4sHHHHHHIIIHHHHHII", b"PK\x01\x02", info.create_version, info.extract_version,
+                    flags, ctype, dos_time, dos_date, crc, csize, fsize, len(fname), 0, 0, 0,
+                    info.internal_attr, info.external_attr, lh_off,
+                )
+                cd += fname
+            cd_off = out.tell()
+            out.write(cd)
+            out.write(struct.pack("<4sHHHHIIH", b"PK\x05\x06", 0, 0, len(infos), len(infos), len(cd), cd_off, 0))
 
 
 def _nama_kunci(folder: Path) -> str:
@@ -361,7 +400,7 @@ def _khulasah_pdf(salinan: Path, tujuan: Path, rentang: Sequence[str]) -> bool:
         halaman.update(range(int(a), int(b or a) + 1))
     try:
         teks_pdf.betulkan(salinan)
-    except Exception as e:  # noqa: BLE001 — pembenahan ToUnicode opsional: PDF khulasah tetap terbit dengan peringatan
+    except dasar.galat_pdf() as e:
         print(f"PERINGATAN: PDF khulasah jadi, tetapi teks Arabnya belum dibetulkan: {type(e).__name__}: {e}")
     import pymupdf
     with pymupdf.open(salinan) as doc:
@@ -399,6 +438,18 @@ def _siapkan_bahan_rakit(f: Path, jalur: str, fasl: str | None) -> tuple[olah.Ha
     if not huruf.huruf_ada(huruf_profil):
         sys.exit(f"Huruf {huruf_profil} (dipakai @format naskah ini) belum terpasang di Windows.\n       -> {huruf.HURUF_SARAN}\n"
                  f"Sesudah itu: {perintah('periksa')}, lalu ulangi `rakit`.")
+    huruf_judul = d["cetak"]["format"]["huruf_judul"]
+    if huruf_judul != huruf_profil and not huruf.huruf_ada(huruf_judul):
+        print(f"PERINGATAN: huruf judul {huruf_judul} belum terpasang di Windows: judul dicetak {huruf_profil}.")
+    if not d["cetak"]["buang_sampul"] and d["cetak"]["sampul"] == "qism" and not huruf.huruf_ada("PT Bold Heading"):
+        print("PERINGATAN: huruf sampul PT Bold Heading belum terpasang di Windows: sampul bisa bergeser. Pasang PT Bold Heading di Windows (huruf ini tidak disertakan di mesin).")
+    if (
+        not d["cetak"]["buang_sampul"]
+        and d["cetak"].get("basmalah")
+        and not d["cetak"].get("basmalah_utsmani")
+        and not huruf.huruf_ada("Arabic Typesetting")
+    ):
+        print("PERINGATAN: huruf Arabic Typesetting belum terpasang di Windows: halaman basmalah mungkin tidak tampil. Pasang Arabic Typesetting di Windows, pakai @basmalah: utsmani, atau hapus baris @basmalah.")
     return cek, d, lap, laporan, berkas, belum
 
 
@@ -408,12 +459,12 @@ def _pasca_word_dan_terbit(
 ) -> None:
     try:
         teks_pdf.betulkan(pdf)
-    except Exception as e:  # noqa: BLE001 — pembenahan ToUnicode opsional: PDF utama tetap terbit dengan peringatan
+    except dasar.galat_pdf() as e:
         print(f"PERINGATAN: PDF jadi, tetapi teks Arabnya belum dibetulkan (salin/cari bisa terbalik): {type(e).__name__}: {e}")
     try:
         for p in teks_pdf.periksa(pdf, d):
             print(f"PERINGATAN: {p}")
-    except Exception as e:  # noqa: BLE001 — pemeriksaan pasca-rakit opsional: PDF tetap terbit dengan peringatan
+    except dasar.galat_pdf() as e:
         print(f"PERINGATAN: PDF jadi, tetapi belum diperiksa (sampul, nomor halaman): {type(e).__name__}: {e}")
     with zipfile.ZipFile(docx) as z:
         if z.testzip() or not {"[Content_Types].xml", "word/document.xml"} <= set(z.namelist()):

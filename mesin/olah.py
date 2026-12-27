@@ -5,29 +5,26 @@ from __future__ import annotations
 import hashlib, os
 from pathlib import Path
 
-import norma, produk
-from blok import (GAYA, LATIN, TANDA, TANPA, TAUTAN, awal_halaman, baca_naskah, hindi, kitab_dirujuk, sel_angka,
-                  sumber_tertimpa, ukuran_gambar, urai_baris)
+import norma, produk, shamela
+from blok import LATIN, TANPA, TAUTAN, baca_naskah, hindi, kitab_dirujuk, sumber_tertimpa, urai_baris
 from cek_dokumen import (adalah_mushaf, cek_bahan_sumber, cek_bentuk, cek_jumlah_halaman, cek_jumlah_kitab,
                          cek_kitab_pustaka, cek_minimal_rusak, cek_sampul, cek_sesudah_naskah, cek_tata_letak,
-                         hitung_kata, judul_dua_baris, kunci_urut, kurang_halaman, perkiraan_halaman,
-                         pustaka_judul_dulu, terapkan_model_gaya, urutkan_fihris)
+                         hitung_kata, kunci_urut, kurang_halaman, perkiraan_halaman, terapkan_model_gaya,
+                         urutkan_fihris)
 from cek_rujukan import rujukan_halaman
 from cek_seluruh import KEPALA_PERHATIAN, RISET, periksa_riset
 from dasar import BUKAN_RUJUKAN, HERE, LUAR, perintah
 from laporan import gabung_kembar
 from naskah import Pemeriksaan
-from rencana import (BahanRakit, HasilCek, _jarak_sub, _pangkas_tmp, _sampul_susun, alamat_bahan, angka_cetak,
-                     bagian_akhir, bait_syair, batas_kepala, buat_bahan, pindah_malahiq, potong, profil_aktif,
-                     rencana_cetak, sidik_cetak, tulis_bahan)
+from rencana import (BahanRakit, HasilCek, alamat_bahan, angka_cetak, bait_syair, buat_bahan, pindah_malahiq, potong,
+                     profil_aktif, sidik_cetak, tulis_bahan)
 
 __all__ = [
-    "BahanRakit", "GAYA", "HasilCek", "LATIN", "TANDA", "TANPA", "TAUTAN",
-    "_jarak_sub", "_pangkas_tmp", "_sampul_susun",
-    "adalah_mushaf", "alamat_bahan", "awal_halaman", "bagian_akhir", "batas_kepala", "cetak",
-    "hindi", "judul_dua_baris", "kepala_tanpa_bukti", "kitab_dirujuk", "kunci_urut", "kurang_halaman",
-    "periksa", "potong", "pustaka_judul_dulu", "rencana_cetak", "sel_angka", "sumber_tertimpa",
-    "tulis_bahan", "ukuran_gambar", "urai_struktur",
+    "BahanRakit", "HasilCek", "LATIN", "TANPA", "TAUTAN",
+    "adalah_mushaf", "alamat_bahan", "cetak",
+    "hindi", "kepala_tanpa_bukti", "kitab_dirujuk", "kunci_urut", "kurang_halaman",
+    "periksa", "potong", "sumber_tertimpa",
+    "tulis_bahan", "urai_struktur",
 ]
 
 
@@ -49,34 +46,35 @@ def periksa(folder: str | os.PathLike[str]) -> HasilCek:
     folder = Path(folder)
     naskah, baris = baca_naskah(folder)
     ctx = Pemeriksaan(folder=folder, meta={"berkas": folder.name})
-    urai_baris(ctx, baris)
-    cek_sesudah_naskah(ctx)
-    terapkan_model_gaya(ctx)
-    cek_bentuk(ctx)
-    cek_minimal_rusak(ctx)
-    quran = urutkan_fihris(ctx)
-    cek_jumlah_kitab(ctx, quran)
-    cek_kitab_pustaka(ctx)
-    n_matan, n_fn = hitung_kata(ctx)
-    cek_sampul(ctx)
-    sumber = cek_bahan_sumber(ctx, naskah)
-    cek_tata_letak(ctx)
-    pindah_malahiq(ctx)
-    profil = profil_aktif(ctx)
-    angka_cetak(ctx)
-    sidik_naskah = hashlib.sha256(naskah).hexdigest()
-    d = buat_bahan(ctx, bait_syair(ctx.blok), profil, quran, sumber)
-    cek_jumlah_halaman(ctx, d)
-    ctx.perhatian, ctx.diterima, ctx.kode = periksa_riset(folder, baris, gabung_kembar(ctx.perhatian))
-    sidik_isi = sidik_cetak(d)
-    tanpa_bukti = _tanpa_bukti(ctx)
+    with shamela.sesi_baca():
+        urai_baris(ctx, baris)
+        cek_sesudah_naskah(ctx)
+        terapkan_model_gaya(ctx)
+        cek_bentuk(ctx)
+        cek_minimal_rusak(ctx)
+        quran = urutkan_fihris(ctx)
+        cek_jumlah_kitab(ctx, quran)
+        cek_kitab_pustaka(ctx)
+        n_matan, n_fn = hitung_kata(ctx)
+        cek_sampul(ctx)
+        sumber = cek_bahan_sumber(ctx, naskah)
+        cek_tata_letak(ctx)
+        pindah_malahiq(ctx)
+        profil = profil_aktif(ctx)
+        angka_cetak(ctx)
+        sidik_naskah = hashlib.sha256(naskah).hexdigest()
+        d = buat_bahan(ctx, bait_syair(ctx.blok), profil, quran, sumber)
+        cek_jumlah_halaman(ctx, d)
+        ctx.perhatian, ctx.diterima, ctx.kode = periksa_riset(folder, baris, gabung_kembar(ctx.perhatian))
+        sidik_isi = sidik_cetak(d)
+        tanpa_bukti = _tanpa_bukti(ctx)
     return HasilCek(ctx, d, _laporan(ctx, n_matan, n_fn, tanpa_bukti, sidik_naskah, sidik_isi), sidik_naskah, sidik_isi,
                     tanpa_bukti)
 
 
 def _tanpa_bukti(ctx: Pemeriksaan) -> list[str]:
     """Awal teks tiap catatan kaki tanpa bukti."""
-    fn_teks = [(c, "".join(r.get("t", "") for r in c["runs"])) for c in ctx.catatan if not c.get("matan") and not c.get("farq")]
+    fn_teks = [(c, "".join(r.get("t", "") for r in c["runs"])) for c in ctx.catatan if not c.get("matan")]
     return [norma.HARAKAT.sub("", t)[:60] for c, t in fn_teks if c["bukti"] == 0 and not c["pdf"]
             and not t.startswith(BUKAN_RUJUKAN) and (c["luar"] or not rujukan_halaman(t))]
 

@@ -13,16 +13,22 @@ bukti: teks PDF tidak bisa dipercaya seperti teks Shamela.
 """
 from __future__ import annotations
 
-import functools, hashlib, json, os, re, shutil, statistics, subprocess, tempfile, threading, unicodedata
+import enum, functools, hashlib, os, re, threading, unicodedata
 from collections import Counter
 from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Any
 
-from dasar import ARAH
+from dasar import ARAB, ARAH, REF_PDF, RENTANG_ANGKA, galat_pdf
 from norma import HARAKAT, PEMBENTUK_HARAKAT, padat
 
-ARAB = re.compile(r"[؀-ۿ]")
+
+class StatusCuplikan(enum.StrEnum):
+    SCAN = "scan"
+    TERBACA = "terbaca"
+    TANPA_KUTIPAN = "tanpa kutipan"
+
+
 KATA_ARAB = re.compile(r"[ء-ي]+")
 # Sebagian pembaca PDF membalik teks visual per titik kode, sehingga harakat berpindah ke depan kata.
 HARAKAT_LEPAS = re.compile(r"(?<!\S)[\u064b-\u065f\u0670]+(?=[ء-ي])")
@@ -47,7 +53,6 @@ MAKS_OCR_RENTANG = 10  # batas halaman per rentang yang di-OCR otomatis agar kut
 _TINTA = bytes(1 if i < 180 else 0 for i in range(256))
 AKHIR_EOF = 4096  # bita terakhir berkas PDF yang diperiksa untuk penanda %%EOF dan data susulan
 MAKS_POHON_PDF = 64  # batas kedalaman pohon /Pages untuk mencegah rekursi tak berujung pada PDF cacat
-_REF_PDF = re.compile(r"(\d+)\s+\d+\s+R")
 
 
 def _baca_count_pdf(doc: Any, pages_xref: int) -> int | None:
@@ -56,7 +61,7 @@ def _baca_count_pdf(doc: Any, pages_xref: int) -> int | None:
     if jenis == "int":
         return int(nilai)
     if jenis == "xref":
-        m = _REF_PDF.match(nilai)
+        m = REF_PDF.match(nilai)
         if m:
             raw = doc.xref_object(int(m.group(1))).strip()
             if raw.isdigit():
@@ -73,12 +78,12 @@ def _hitung_daun_halaman(doc: Any, xref: int, dilihat: set[int], dalam: int = 0)
         return 1, False
     jenis, nilai = doc.xref_get_key(xref, "Kids")
     if jenis == "xref":
-        m = _REF_PDF.match(nilai)
+        m = REF_PDF.match(nilai)
         nilai = doc.xref_object(int(m.group(1))) if m else ""
     elif jenis != "array":
         return 0, False
     total = 0
-    for anak in (int(x) for x in _REF_PDF.findall(nilai)):
+    for anak in (int(x) for x in REF_PDF.findall(nilai)):
         n, siklus = _hitung_daun_halaman(doc, anak, dilihat, dalam + 1)
         total += n
         if siklus:
@@ -116,7 +121,7 @@ def _masalah_struktur_cache(berkas: str, mtime_ns: int, ukuran: int) -> tuple[st
                 n_reader = None
             cat = doc.pdf_catalog()
             pk_jenis, pk_val = doc.xref_get_key(cat, "Pages") if cat else ("null", "null")
-            m_pages = _REF_PDF.match(pk_val) if pk_jenis == "xref" else None
+            m_pages = REF_PDF.match(pk_val) if pk_jenis == "xref" else None
             if m_pages:
                 px = int(m_pages.group(1))
                 n_count = _baca_count_pdf(doc, px)
@@ -125,7 +130,7 @@ def _masalah_struktur_cache(berkas: str, mtime_ns: int, ukuran: int) -> tuple[st
                     masalah.append("pohon halaman /Pages melingkar")
                 elif n_reader is None or n_kids != n_reader or (n_count is not None and (n_count != n_reader or n_count != n_kids)):
                     masalah.append(f"jumlah halaman tidak konsisten (/Count={n_count}, /Kids={n_kids}, terbaca={n_reader})")
-    except Exception as e:  # noqa: BLE001 — galat baca struktur PyMuPDF dilaporkan sebagai peringatan preflight
+    except galat_pdf() as e:
         if not peringatan:
             masalah.append(f"gagal membaca struktur PDF ({type(e).__name__}: {e})")
     finally:
@@ -294,6 +299,7 @@ def _sudut_miring(hal: Any) -> float:
 
 
 def _waraqa_png(prog: str, png: bytes) -> tuple[str, float, int]:
+    import json, statistics, subprocess, tempfile
     with tempfile.TemporaryDirectory(prefix="bahts-wq-") as td:
         berkas = Path(td) / "h.png"
         berkas.write_bytes(png)
@@ -316,6 +322,7 @@ def _ocr_halaman(hal: Any) -> str:
     """OCR satu halaman gambar PDF Arab lewat CLI `waraqa` bila terpasang, dengan cache disk dan koreksi miring/180°."""
     if os.environ.get("BAHTS_TANPA_OCR") == "1" or not hal.get_images():
         return ""
+    import shutil, subprocess, tempfile
     prog = shutil.which("waraqa")
     if not prog:
         return ""
@@ -437,7 +444,7 @@ def _buka_pymupdf(berkas: str, mtime_ns: int, ukuran: int) -> Any:
     except RuntimeError:
         cat = doc.pdf_catalog()
         pk_jenis, pk_val = doc.xref_get_key(cat, "Pages") if cat else ("null", "null")
-        m_pages = _REF_PDF.match(pk_val) if pk_jenis == "xref" else None
+        m_pages = REF_PDF.match(pk_val) if pk_jenis == "xref" else None
         if not m_pages:
             doc.close()
             raise
@@ -496,12 +503,15 @@ def _coba_tata_letak(teks: str) -> str:
     return teks
 
 
-def cuplikan(berkas: str | os.PathLike[str], hal: str, kutipan: str | None = None, sekitar: int = 300) -> tuple[str, str]:
+def cuplikan(
+    berkas: str | os.PathLike[str], hal: str, kutipan: str | None = None, sekitar: int = 300
+) -> tuple[StatusCuplikan, str]:
     """Untuk `bukti`: (status, cuplikan teks) halaman PDF `hal` («3» atau «3-4»).
-    status = 'scan' bila lapisan teks kosong, 'terbaca' bila kutipan ditemukan (cuplikan di sekitarnya), atau
-    'tanpa kutipan' (awal halaman: kutipan tidak diberikan atau tidak ditemukan di teks PDF). Dipakai pemeriksa untuk menilai kutipan dan parafrase
-    dari PDF penelitian (<<luar|berkas.pdf|hal>>); tidak dipakai putusan `cek`."""
-    m = re.fullmatch(r"(\d+)(?:-(\d+))?", str(hal).strip())
+    status = `StatusCuplikan.SCAN` bila lapisan teks kosong, `StatusCuplikan.TERBACA` bila kutipan ditemukan
+    (cuplikan di sekitarnya), atau `StatusCuplikan.TANPA_KUTIPAN` (awal halaman: kutipan tidak diberikan atau tidak
+    ditemukan di teks PDF). Dipakai pemeriksa untuk menilai kutipan dan parafrase dari PDF penelitian
+    (<<luar|berkas.pdf|hal>>); tidak dipakai putusan `cek`."""
+    m = RENTANG_ANGKA.fullmatch(str(hal).strip())
     if not m:
         raise ValueError(f"halaman PDF «{hal}» tidak sah")
     a, z = int(m[1]), int(m[2] or m[1])
@@ -511,7 +521,7 @@ def cuplikan(berkas: str | os.PathLike[str], hal: str, kutipan: str | None = Non
     gabung = " ".join(f"⦗{n}⦘ {' '.join(t.split())}" for n, t in daftar if t.strip()).strip()
     bersih = re.sub(r"⦗\d+⦘|\s+", "", gabung)
     if len(bersih) < MIN_TEKS:
-        return "scan", ""
+        return StatusCuplikan.SCAN, ""
     if kutipan:
         import cocok
         q = padat(kutipan)
@@ -526,13 +536,13 @@ def cuplikan(berkas: str | os.PathLike[str], hal: str, kutipan: str | None = Non
                 if qk in p_gabung:
                     i = cocok.letak_asli(gabung, qk)
                     mulai, akhir = max(0, i - sekitar), i + len(kutipan) + sekitar
-                    return "terbaca", f"{'…' * (mulai > 0)}{gabung[mulai:akhir]}{'…' * (akhir < len(gabung))}"
+                    return StatusCuplikan.TERBACA, f"{'…' * (mulai > 0)}{gabung[mulai:akhir]}{'…' * (akhir < len(gabung))}"
         # fallback untuk kutipan Latin (padat hanya menyimpan huruf Arab)
         pot = re.sub(r"\s+", " ", kutipan).strip()
         if pot:
             j = gabung.lower().find(pot[:40].lower())
             if j >= 0:
                 mulai, akhir = max(0, j - sekitar), j + len(pot) + sekitar
-                return "terbaca", f"{'…' * (mulai > 0)}{gabung[mulai:akhir]}{'…' * (akhir < len(gabung))}"
+                return StatusCuplikan.TERBACA, f"{'…' * (mulai > 0)}{gabung[mulai:akhir]}{'…' * (akhir < len(gabung))}"
     potong = gabung[:2 * sekitar]
-    return "tanpa kutipan", potong + ("…" if len(gabung) > 2 * sekitar else "")
+    return StatusCuplikan.TANPA_KUTIPAN, potong + ("…" if len(gabung) > 2 * sekitar else "")

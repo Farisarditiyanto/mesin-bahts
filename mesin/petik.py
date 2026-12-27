@@ -13,17 +13,30 @@ PETIK = str.maketrans("“”„＂‹›﹁﹂「」‚‛❝❞〝〞〟‟⹂
 TUNGGAL = re.compile(rf"(?<![{HURUF_LATIN}])[‘’'](?![{HURUF_LATIN}])([^‘’'\n«»\"]*[ء-ي][^‘’'\n«»\"]*)(?<![{HURUF_LATIN}])[‘’'](?![{HURUF_LATIN}])")
 
 
+_PASANG_PETIK = re.compile(r'«[^«»]*»|"[^"«»]*"')
+_BUKA_PETIK = re.compile(r'[«"]')
+_SUDUT_PETIK = re.compile(r"[«»]")
+_PISAH_KLAUSA = re.compile(r'[.،؛"«»]')
+_BUKAN_QAUL = re.compile(r"كتاب|بحث|رسال|عنوان|مقال|مجل")
+_LAFAZ = re.compile(r"(?:^|\s)[وفب]?قول(?:ه|هم|ها)?(?![ء-ي])|لفظ|كلمة")
+_ADA_ARAB = re.compile(r"[ء-ي]")
+
+
 def seragam(teks: str) -> str:
     """Semua bentuk tanda petik jadi " atau «» (panjang teks tetap)."""
-    return TUNGGAL.sub(lambda m: f"«{m.group(1)}»", teks.translate(PETIK))
+    t = teks.translate(PETIK)
+    return TUNGGAL.sub(lambda m: f"«{m.group(1)}»", t) if ("‘" in t or "’" in t or "'" in t) else t
 
 
 def luar_petik(teks: str) -> str:
     """Teks tanpa kutipan-kutipannya (pasangan «…» dan "…" dibuang, dari yang terdalam); yang tersisa: teks penulis
     dan tanda petik yang tidak berpasangan."""
-    teks, lama = seragam(teks), None
+    teks = seragam(teks)
+    if '"' not in teks and "«" not in teks:
+        return teks
+    lama = None
     while teks != lama:
-        teks, lama = re.sub(r'«[^«»]*»|"[^"«»]*"', " ", teks), teks
+        teks, lama = _PASANG_PETIK.sub(" ", teks), teks
     return teks
 
 
@@ -33,19 +46,25 @@ AKHIR_NUKILAN = re.compile(r'(?<=["»])[\s.،؛]*(?:اهـ|انتهى(?:\s+كل�
 def kutipan_semua(teks: str) -> list[str]:
     """Isi tiap kutipan teratas "..." atau «...» di teks, urut dari depan; kutipan di dalam kutipan ikut induknya.
     Pembuka yang tidak tertutup tidak menghentikan pencarian: dulu satu «« nyasar membuat kutipan sesudahnya tidak dicek."""
-    teks, out, i = seragam(teks), [], 0
-    while i < len(teks):
-        if teks[i] == "«":
-            d, j = 1, i + 1
-            while d and j < len(teks):
-                d += (teks[j] == "«") - (teks[j] == "»"); j += 1
-        elif teks[i] == '"':
-            d, j = 0, teks.find('"', i + 1) + 1
+    teks = seragam(teks)
+    if '"' not in teks and "«" not in teks:
+        return []
+    out, i = [], 0
+    while (m := _BUKA_PETIK.search(teks, i)) is not None:
+        i = m.start()
+        if m.group() == "«":
+            d, pos = 1, i + 1
+            while d and (ms := _SUDUT_PETIK.search(teks, pos)) is not None:
+                d += 1 if ms.group() == "«" else -1
+                pos = ms.end()
+            j = pos
         else:
-            i += 1; continue
+            d, j = 0, teks.find('"', i + 1) + 1
         if d or j <= i:  # pembuka tanpa penutup: lewati tanda itu saja, kutipan sesudahnya tetap dicek
-            i += 1; continue
-        out.append(teks[i + 1:j - 1]); i = j
+            i += 1
+            continue
+        out.append(teks[i + 1:j - 1])
+        i = j
     return out
 
 
@@ -83,8 +102,8 @@ def kutipan_akhir(teks: str) -> str | None:
 def diantar_qaul(sebelum: str) -> bool:
     """Teks sebelum kutipan berakhir dengan pengantar ucapan «قال الشيخ:» / «قال X» (klausa terakhirnya), bukan
     «قال في كتابه/بحثه …» (itu judul). Kutipan yang diantar begini = nukilan, berapa pun panjangnya."""
-    pengantar = re.split(r'[.،؛"«»]', seragam(sebelum))[-1]
-    return bool(QAUL.search(pengantar)) and not re.search(r"كتاب|بحث|رسال|عنوان|مقال|مجل", pengantar)
+    pengantar = _PISAH_KLAUSA.split(seragam(sebelum))[-1]
+    return bool(QAUL.search(pengantar)) and not _BUKAN_QAUL.search(pengantar)
 
 
 def kutipan_pendek_diantar(teks: str, k: str) -> bool:
@@ -93,7 +112,7 @@ def kutipan_pendek_diantar(teks: str, k: str) -> bool:
     t = seragam(teks)
     i = min((j for j in (t.find(f'"{k}"'), t.find(f"«{k}»")) if j >= 0), default=-1)
     sebelum = t[:i].rstrip()
-    lafaz = re.search(r"(?:^|\s)[وفب]?قول(?:ه|هم|ها)?(?![ء-ي])|لفظ|كلمة", re.split(r'[.،؛"«»]', sebelum)[-1])
+    lafaz = _LAFAZ.search(_PISAH_KLAUSA.split(sebelum)[-1])
     return i >= 0 and diantar_qaul(sebelum) and not lafaz
 
 
@@ -110,7 +129,7 @@ def kurung_akhir(polos: str, seg: int, h_pos: int | None) -> str | None:
         if not d:
             break
         i -= 1
-    if i < seg or not re.search(r"[ء-ي]", t[i + 1:-1]):
+    if i < seg or not _ADA_ARAB.search(t[i + 1:-1]):
         return None
     sebelum = polos[seg:i].rstrip()
     sesudah_h = h_pos is not None and seg <= h_pos <= i and not polos[h_pos:i].strip()

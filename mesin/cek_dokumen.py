@@ -9,11 +9,11 @@ from typing import Any
 import norma, produk
 from blok import (DATA, GAYA, HALAMAN_BARU, KATA_PER_HALAMAN_18, MINIMAL, MUQADDIMAH, PUSTAKA_JUDUL_DULU,
                   SAMARAN, SAMPUL, TANPA, TANPA_CETAK, YA_TIDAK, awal_halaman, kata, sumber_tertimpa)
-from cek_rujukan import _padanan, kitab_tanpa_pustaka, pustaka_tak_dirujuk
+from cek_rujukan import kitab_tanpa_pustaka, padanan_pustaka, pustaka_tak_dirujuk
 from cek_seluruh import (kata_ganti_penulis, panjang_mulakhas, periksa_dirasat, periksa_khatimah,
                          periksa_muqaddimah, porsi_kutipan)
 from cek_sumber import standar_baris
-from dasar import ANGKA_LATIN, JUDUL_FIHRIS, JUDUL_ISI, SURAH, TINGKAT_JUDUL, daftar
+from dasar import ANGKA_LATIN, ARAB, JUDUL_FIHRIS, JUDUL_ISI, SURAH, TINGKAT_JUDUL, daftar
 from naskah import Pemeriksaan
 
 
@@ -136,18 +136,18 @@ def terapkan_model_gaya(ctx: Pemeriksaan) -> None:
 
 def cek_bentuk(ctx: Pemeriksaan) -> None:
     """@kepala dengan @templat, @tanpa, daftar #R, dan @berkas."""
-    meta, di_baris, pustaka, galat = ctx.meta, ctx.di_baris, ctx.pustaka, ctx.galat
+    meta, pustaka, galat = ctx.meta, ctx.pustaka, ctx.galat
     assert ctx.folder is not None
     folder, di = ctx.folder, ctx.di
     if meta.get("templat") and meta["kepala"] not in ("-", DATA["kepala"].bawaan):
         galat.append(di("@kepala") + f"@kepala: {meta['kepala']} dan @templat tidak bisa dipakai bersama: @templat sudah membawa kepala halamannya")
     if "pustaka" in daftar(meta, "tanpa"):
-        if "#R" in di_baris:
+        if ctx.baris_pustaka is not None:
             galat.append(di("#R") + "@tanpa: pustaka, tetapi ada #R: hapus #R beserta daftarnya, atau hapus «pustaka» dari @tanpa")
-    elif "#R" not in di_baris:
+    elif ctx.baris_pustaka is None:
         galat.append("tidak ada #R (المصادر والمراجع) di akhir naskah: salin baris #R dari mesin/naskah_baru.txt, "
                      "lalu tulis satu kitab per baris di bawahnya")
-    elif "#R" in di_baris and not pustaka:
+    elif not pustaka:
         galat.append(di("#R") + "المصادر والمراجع masih kosong: tulis satu kitab per baris sesudah #R")
     if meta["pustaka_gaya"] == "judul_tebal" and "pustaka_gaya" in ctx.gaya_ditulis:
         for n, t in ctx.pustaka_baris:
@@ -184,7 +184,7 @@ def kunci_urut(s: str, pengarang: bool = False) -> str:
 
 def pustaka_asing(s: str) -> bool:
     """Baris المصادر tanpa huruf Arab (rujukan asing): dicetak sesudah rujukan Arab, kiri-ke-kanan rata kiri."""
-    return not re.search("[؀-ۿ]", s)
+    return not ARAB.search(s)
 
 
 def urutkan_fihris(ctx: Pemeriksaan) -> list[str]:
@@ -261,7 +261,7 @@ def cek_kitab_pustaka(ctx: Pemeriksaan) -> None:
     if "pustaka" in daftar(ctx.meta, "tanpa") or not ctx.pustaka:
         return
     pustaka = [(n, t) for n, t in ctx.pustaka_baris if not adalah_mushaf(t)]
-    padanan = _padanan(ctx.penunjuk, pustaka)
+    padanan = padanan_pustaka(ctx.penunjuk, pustaka)
     ctx.perhatian += kitab_tanpa_pustaka(ctx.penunjuk, pustaka, padanan)
     ctx.perhatian += pustaka_tak_dirujuk(ctx.penunjuk, pustaka,
                                          ["".join(r.get("t") or "" for r in c["runs"]) for c in ctx.catatan], padanan)
@@ -326,9 +326,6 @@ def hitung_kata(ctx: Pemeriksaan) -> tuple[int, int]:
     n_matan = sum(kata(b["runs"]) for b in blok)
     n_fn = sum(kata(c["runs"]) for c in catatan if not c.get("matan"))
     return n_matan, n_fn
-
-
-PISAH_SUB = re.compile(r"^\s*[-–—]\s+|\s+[-–—]\s*$")
 
 
 def _rapat(s: str) -> str:

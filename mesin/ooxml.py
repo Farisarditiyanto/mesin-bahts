@@ -6,13 +6,13 @@ kotak `#T`, daftar `#-`, bait `#V`, paragraf `#L`, `المصادر`, dan seluruh
 Di Windows, `rakit.ps1` hanya menjalankan post-pass ringkas (pembaruan nomor halaman/catatan kaki dan ekspor PDF)."""
 from __future__ import annotations
 
-import math, re, zipfile
+import dataclasses, enum, math, re, zipfile
 import xml.etree.ElementTree as ET
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from blok import ukuran_gambar
+from berkas import ukuran_gambar
 from ooxml_xml import (
     A4_H, A4_W, HURUF_KEPALA, MESIN, NS, QF, W, XML_SPACE,
     ambil_kepala_kotak, angka_cetak, buat_drawing, buat_field_page, buat_ppr, buat_rpr,
@@ -30,6 +30,10 @@ _CT_HEADER = "application/vnd.openxmlformats-officedocument.wordprocessingml.hea
 _CT_FOOTER = "application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"
 _CT_FOOTNOTES = "application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"
 
+_RE_MD = re.compile(r"(\*\*|__)")
+_RE_TITIK_AWAL = re.compile(r"^❖\s*")
+_NOMOR_AWAL_ULANG = 1
+
 # Jenis kotak #T -> (sisi bergaris, gaya OOXML: single | double)
 _KOTAK_GARIS: dict[str, tuple[tuple[str, ...], str]] = {
     "فائدة": (("top", "left", "bottom", "right"), "single"),
@@ -37,6 +41,61 @@ _KOTAK_GARIS: dict[str, tuple[tuple[str, ...], str]] = {
     "تعريف": (("top", "left", "bottom", "right"), "double"),
     "خلاصة": (("top", "bottom"), "single"),
 }
+
+
+class FormatNomorHalaman(enum.StrEnum):
+    DESIMAL = "decimal"
+    ABJAD = "arabicAbjad"
+
+
+@dataclasses.dataclass
+class _KeadaanBagian:
+    hdr: str
+    ftr: str
+    fmt: FormatNomorHalaman
+    start: int | None = 1
+    jumlah: int = 1
+    isi_sec: int = 2
+
+    def sectpr(self, perakit: _PerakitDocx) -> ET.Element:
+        return perakit.sectpr_isi(self.hdr, self.ftr, pg_fmt=self.fmt.value, pg_start=self.start)
+
+    def tutup_ke(self, elemen: list[ET.Element], perakit: _PerakitDocx) -> None:
+        _tutup_bagian(elemen, self.sectpr(perakit))
+        self.start = None
+        self.jumlah += 1
+
+
+@dataclasses.dataclass
+class _AlirParagraf:
+    spasi: float
+    di_mulakhas: bool = False
+    berjarak_latin: bool = False
+    sebelum_tabel: bool = False
+
+
+@dataclasses.dataclass(frozen=True)
+class _HasilRentang:
+    elemen: list[ET.Element]
+    idx_maudhuat: int | None
+    idx_r: int | None
+
+
+def _tutup_bagian(elemen: list[ET.Element], sect_pr: ET.Element) -> None:
+    """Lampirkan `<w:sectPr>` ke paragraf terakhir `elemen` (atau buat paragraf 1 pt bila elemen terakhir tabel)."""
+    if elemen and elemen[-1].tag == W + "p":
+        p = elemen[-1]
+        ppr = p.find(W + "pPr")
+        if ppr is None:
+            ppr = el("pPr")
+            p.insert(0, ppr)
+        ppr.append(sect_pr)
+    else:
+        p = el("p")
+        ppr = buat_ppr(align="center", line_exact_pt=1, rtl=True, widow=False)
+        ppr.append(sect_pr)
+        p.append(ppr)
+        elemen.append(p)
 
 
 def _gabung_runs_teks(runs: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
@@ -107,7 +166,6 @@ class _PerakitDocx:
         self.next_docpr = 10
         self.next_fn = 1
         self.footnotes: list[ET.Element] = []
-        self.fn_map: list[int] = []  # indeks bahan.catatan tiap footnote (urut 1..M)
         self.rujukan_hal: dict[str, str] = {}  # pgn_N -> target_bm
         self.isian: list[dict[str, Any]] = []  # [{bm: "fi_N", k: [target_bm...]}]
         self.toc: list[dict[str, Any]] = []  # [{t, bm, lvl}]
@@ -115,13 +173,6 @@ class _PerakitDocx:
         self.bm_sesudah_isi: str = ""
         self.n_t = 0
         self.n_pgn = 0
-        self.fihris_pertama = True
-        self.di_mulakhas = False
-        self.spasi_aktif = self.spasi
-        self.berjarak_l = False
-        self.i_r = -1
-        self.n_isi_sec = 2
-        self.sec_count = 1
         self.header_ids: dict[str, str] = {}
         self.footer_ids: dict[str, str] = {}
 
@@ -263,7 +314,7 @@ class _PerakitDocx:
             return self._header_kotak(), self._footer_kosong()
         return self._header_kosong(), self._footer_nomor()
 
-    def _sectpr_isi(
+    def sectpr_isi(
         self, hdr_rid: str, ftr_rid: str, pg_fmt: str | None = None, pg_start: int | None = None
     ) -> ET.Element:
         return buat_sectpr(
@@ -273,28 +324,10 @@ class _PerakitDocx:
             rtl=True, ulang_hal=self.ulang,
         )
 
-    def _tutup_bagian(self, elemen: list[ET.Element], sect_pr: ET.Element) -> None:
-        """Lampirkan `<w:sectPr>` ke paragraf terakhir `elemen` (atau buat paragraf 1 pt bila elemen terakhir tabel)."""
-        if elemen and elemen[-1].tag == W + "p":
-            p = elemen[-1]
-            ppr = p.find(W + "pPr")
-            if ppr is None:
-                ppr = el("pPr")
-                p.insert(0, ppr)
-            ppr.append(sect_pr)
-        else:
-            p = el("p")
-            ppr = buat_ppr(align="center", line_exact_pt=1, rtl=True, widow=False)
-            ppr.append(sect_pr)
-            p.append(ppr)
-            elemen.append(p)
-        self.sec_count += 1
-
     def _tambah_catatan(self, p: ET.Element, idx: int, size_pt: float) -> None:
         fid = self.next_fn
         self.next_fn += 1
-        self.fn_map.append(idx)
-        mark = angka_cetak(fid, self.hindi)
+        mark = angka_cetak(_NOMOR_AWAL_ULANG if self.ulang else fid, self.hindi)
         # Di matan: (١) superskrip RTL
         for ch in ("(", None, ")"):
             r = el("r")
@@ -367,15 +400,16 @@ class _PerakitDocx:
 
     def _tulis_judul(
         self, out: list[ET.Element], teks: str, bm: str | None, pb: bool,
-        k: str = "", kedua: str = "", atas: float = 6, setelah: float = 0,
+        k: str = "", kedua: str = "", atas: float = 6, setelah: float = 0, spasi: float | None = None,
     ) -> None:
         align = "both" if k in self.kanan else "center"
         u = self.u_judul_sub if k in ("B", "M") else self.u_judul
         after1 = 0 if kedua else (self.jarak_j if k in ("K", "F") and self.jarak_j else setelah)
+        spasi_pakai = self.spasi if spasi is None else spasi
         p = el("p")
         p.append(buat_ppr(
             align=align, before_pt=0 if pb else atas, after_pt=after1,
-            line_mult=self.spasi_aktif, keep_next=True, page_break=pb, rtl=True,
+            line_mult=spasi_pakai, keep_next=True, page_break=pb, rtl=True,
         ))
         if bm:
             self._tambah_bm(p, bm)
@@ -384,7 +418,7 @@ class _PerakitDocx:
         if kedua:
             after2 = self.jarak_j if k in ("K", "F") and self.jarak_j else setelah
             p2 = el("p")
-            p2.append(buat_ppr(align=align, before_pt=6, after_pt=after2, line_mult=self.spasi_aktif, keep_next=True, rtl=True))
+            p2.append(buat_ppr(align=align, before_pt=6, after_pt=after2, line_mult=spasi_pakai, keep_next=True, rtl=True))
             tulis_teks_runs(p2, kedua, self.tj, u, bold=True, rtl=True, re_latin=self.re_latin, rasio_latin=self.rasio_latin)
             out.append(p2)
 
@@ -478,7 +512,7 @@ class _PerakitDocx:
 
     def _tulis_gaya_markdown(self, p: ET.Element, teks: str, font: str, size_pt: float, rtl: bool) -> None:
         b = it = False
-        for pot in re.split(r"(\*\*|__)", teks):
+        for pot in _RE_MD.split(teks):
             if pot == "**":
                 b = not b
             elif pot == "__":
@@ -567,7 +601,9 @@ class _PerakitDocx:
             self._tulis_runs(pk, blk["runs"], self.u_catatan, paksa_tebal=True)
             out.append(pk)
 
-    def _tulis_blok_kotak(self, out: list[ET.Element], blk: Mapping[str, Any], sebelum_kotak: bool, pb: bool) -> None:
+    def _tulis_blok_kotak(
+        self, out: list[ET.Element], blk: Mapping[str, Any], sebelum_kotak: bool, pb: bool, alir: _AlirParagraf
+    ) -> None:
         if sebelum_kotak:
             pc = el("p")
             pc.append(buat_ppr(align="center", line_exact_pt=4, rtl=True, widow=False))
@@ -579,7 +615,7 @@ class _PerakitDocx:
             pj = el("p")
             pj.append(buat_ppr(
                 align="center", before_pt=0 if pb else atas, left_twip=100, right_twip=100,
-                line_mult=self.spasi_aktif, keep_next=True, page_break=pb, rtl=True, borders=borders,
+                line_mult=alir.spasi, keep_next=True, page_break=pb, rtl=True, borders=borders,
             ))
             tulis_teks_runs(pj, str(blk["kotak"]["judul"]), self.tj, self.u_matan, bold=True, rtl=True)
             out.append(pj)
@@ -587,12 +623,14 @@ class _PerakitDocx:
         pt = el("p")
         pt.append(buat_ppr(
             align="both", before_pt=0 if pb else atas, after_pt=4, left_twip=100, right_twip=100,
-            line_mult=self.spasi_aktif, page_break=pb, rtl=True, borders=borders,
+            line_mult=alir.spasi, page_break=pb, rtl=True, borders=borders,
         ))
         self._tulis_runs(pt, blk["runs"], self.u_matan)
         out.append(pt)
 
-    def _tulis_blok_daftar(self, out: list[ET.Element], blk: Mapping[str, Any], i: int, pb: bool) -> None:
+    def _tulis_blok_daftar(
+        self, out: list[ET.Element], blk: Mapping[str, Any], i: int, pb: bool, alir: _AlirParagraf
+    ) -> None:
         d = blk["daftar"]
         w = cm_twip(1.0)
         tingkat = int(d["tingkat"])
@@ -603,18 +641,21 @@ class _PerakitDocx:
             sela = cm_twip(0.15)
             p.append(buat_ppr(
                 align="both", before_pt=0, left_twip=teks_twip, hanging_twip=w,
-                line_mult=self.spasi_aktif, keep_next=keep, page_break=pb, rtl=True,
+                line_mult=alir.spasi, keep_next=keep, page_break=pb, rtl=True,
                 tabs=[("right", teks_twip - sela, None), ("left", teks_twip, None)],
             ))
         else:
             p.append(buat_ppr(
                 align="both", before_pt=0, left_twip=w * (tingkat - 1),
-                line_mult=self.spasi_aktif, keep_next=keep, page_break=pb, rtl=True,
+                line_mult=alir.spasi, keep_next=keep, page_break=pb, rtl=True,
             ))
         self._tulis_runs(p, blk["runs"], self.u_matan)
         out.append(p)
 
-    def _tulis_blok_paragraf(self, out: list[ET.Element], blk: Mapping[str, Any], i: int, blok_semua: Sequence[Mapping[str, Any]], pb: bool) -> None:
+    def _tulis_blok_paragraf(
+        self, out: list[ET.Element], blk: Mapping[str, Any], i: int,
+        blok_semua: Sequence[Mapping[str, Any]], pb: bool, alir: _AlirParagraf,
+    ) -> None:
         k = blk["k"]
         if k == "JT":
             p = el("p")
@@ -629,19 +670,19 @@ class _PerakitDocx:
         elif k == "V":
             p = el("p")
             p.append(buat_ppr(
-                align="center", before_pt=0 if pb else 2, line_mult=self.spasi_aktif,
+                align="center", before_pt=0 if pb else 2, line_mult=alir.spasi,
                 keep_next=(i in self.ren["tempel"]), page_break=pb, rtl=True,
             ))
             self._tulis_runs(p, blk["runs"], self.u_matan)
             out.append(p)
         elif k == "L":
             judul_l = bool(blk.get("tengah"))
-            jarak_l = 6 if judul_l else (6 if i > 0 and blok_semua[i - 1]["k"] == "L" and self.berjarak_l else 0)
-            self.berjarak_l = judul_l or jarak_l > 0
+            jarak_l = 6 if judul_l else (6 if i > 0 and blok_semua[i - 1]["k"] == "L" and alir.berjarak_latin else 0)
+            alir.berjarak_latin = judul_l or jarak_l > 0
             p = el("p")
             p.append(buat_ppr(
                 align="center" if judul_l else "both", before_pt=0 if pb else jarak_l,
-                line_mult=self.spasi_aktif, keep_next=judul_l, page_break=pb, rtl=False,
+                line_mult=alir.spasi, keep_next=judul_l, page_break=pb, rtl=False,
             ))
             tulis_teks_runs(
                 p, str(blk["runs"][0]["t"]), "Times New Roman",
@@ -655,14 +696,14 @@ class _PerakitDocx:
                 bm = f"t_{self.n_t}"
                 self.toc.append({"t": blk["judul"], "bm": bm, "lvl": 1})
             p = el("p")
-            p.append(buat_ppr(align="both", before_pt=0 if pb else 6, line_mult=self.spasi_aktif, keep_next=True, page_break=pb, rtl=True))
+            p.append(buat_ppr(align="both", before_pt=0 if pb else 6, line_mult=alir.spasi, keep_next=True, page_break=pb, rtl=True))
             if bm:
                 self._tambah_bm(p, bm)
             tulis_teks_runs(p, str(blk["judul"]), self.tj, self.u_judul_sub, bold=True, rtl=True, re_latin=self.re_latin, rasio_latin=self.rasio_latin)
             out.append(p)
         else:
             keep = i in self.ren["tempel"] or i in self.ren["mufradat"]
-            if self.di_mulakhas:
+            if alir.di_mulakhas:
                 atas = 0 if i > 0 and blok_semua[i - 1]["k"] == "K" else 6
                 first, after = 0, 0.0
             else:
@@ -671,43 +712,41 @@ class _PerakitDocx:
             p = el("p")
             p.append(buat_ppr(
                 align="both", before_pt=0 if pb else atas, after_pt=after, first_twip=first,
-                line_mult=self.spasi_aktif, keep_next=keep, page_break=pb, rtl=True,
+                line_mult=alir.spasi, keep_next=keep, page_break=pb, rtl=True,
             ))
             self._tulis_runs(p, blk["runs"], self.u_matan)
             out.append(p)
 
-    def _tulis_rentang_blok(
-        self, mulai: int, sec_state: dict[str, Any]
-    ) -> tuple[list[ET.Element], int | None]:
-        """Tulis blok isi dari `mulai` sampai `#R` (atau akhir). Kembalikan `(elemen, idx_sisip_maudhuat)`."""
+    def _tulis_rentang_blok(self, mulai: int, sec: _KeadaanBagian) -> _HasilRentang:
         out: list[ET.Element] = []
         blok_semua: list[dict[str, Any]] = self.bahan["blok"]
         hb_set = set(self.ren["halaman_baru"])
-        tadi_tabel = False
+        alir = _AlirParagraf(spasi=self.spasi)
         idx_maudhuat: int | None = None
+        idx_r: int | None = None
         i = mulai
         while i < len(blok_semua):
             blk = blok_semua[i]
             k = blk["k"]
             if k == "R":
-                self.i_r = i
+                idx_r = i
                 break
             if k == "H":
                 i += 1
                 continue
             if i == self.ren.get("maudhuat_awal"):
                 idx_maudhuat = len(out)
-                tadi_tabel = False
+                alir.sebelum_tabel = False
             pb = i in hb_set
             ini_tabel = k == "J"
-            if tadi_tabel and ini_tabel:
+            if alir.sebelum_tabel and ini_tabel:
                 pc = el("p")
                 pc.append(buat_ppr(align="center", line_exact_pt=2, rtl=True, widow=False))
                 out.append(pc)
             if k in ("K", "F", "B", "M"):
-                pb = self._transisi_bagian_judul(out, i, pb, sec_state)
-                self.di_mulakhas = self.mulakhas_jarak and (i in self.ren["mulakhas"]["berjarak"])
-                self.spasi_aktif = self.spasi_mulakhas if (i in self.ren["mulakhas"]["spasi"]) else self.spasi
+                pb = self._transisi_bagian_judul(out, i, pb, sec)
+                alir.di_mulakhas = self.mulakhas_jarak and (i in self.ren["mulakhas"]["berjarak"])
+                alir.spasi = self.spasi_mulakhas if (i in self.ren["mulakhas"]["spasi"]) else self.spasi
                 self.n_t += 1
                 bm = f"t_{self.n_t}"
                 if i == self.ren.get("awal_isi"):
@@ -715,9 +754,9 @@ class _PerakitDocx:
                 dua = self.ren["judul_dua_baris"].get(str(i))
                 atas = float(self.ren["jarak_sub"].get(str(i), 6))
                 if dua:
-                    self._tulis_judul(out, dua[0], bm, pb, k, dua[1], atas)
+                    self._tulis_judul(out, dua[0], bm, pb, k, dua[1], atas, spasi=alir.spasi)
                 else:
-                    self._tulis_judul(out, str(blk["judul"]), bm, pb, k, "", atas)
+                    self._tulis_judul(out, str(blk["judul"]), bm, pb, k, "", atas, spasi=alir.spasi)
                 self.toc.append({"t": blk["judul"], "bm": bm, "lvl": {"K": 0, "F": 0, "B": 1, "M": 2}[k]})
             elif k == "J":
                 baris, i0 = [blk], i
@@ -728,43 +767,31 @@ class _PerakitDocx:
             elif k == "G":
                 self._tulis_blok_gambar(out, blk, pb)
             elif blk.get("kotak"):
-                self._tulis_blok_kotak(out, blk, i > 0 and bool(blok_semua[i - 1].get("kotak")), pb)
+                self._tulis_blok_kotak(out, blk, i > 0 and bool(blok_semua[i - 1].get("kotak")), pb, alir)
             elif blk.get("daftar"):
-                self._tulis_blok_daftar(out, blk, i, pb)
+                self._tulis_blok_daftar(out, blk, i, pb, alir)
             else:
-                self._tulis_blok_paragraf(out, blk, i, blok_semua, pb)
-            tadi_tabel = ini_tabel
+                self._tulis_blok_paragraf(out, blk, i, blok_semua, pb, alir)
+            alir.sebelum_tabel = ini_tabel
             i += 1
-        return out, idx_maudhuat
+        return _HasilRentang(elemen=out, idx_maudhuat=idx_maudhuat, idx_r=idx_r)
 
-    def _transisi_bagian_judul(self, out: list[ET.Element], i: int, pb: bool, sec_state: dict[str, Any]) -> bool:
+    def _transisi_bagian_judul(self, out: list[ET.Element], i: int, pb: bool, sec: _KeadaanBagian) -> bool:
         """Buka section baru bila `i` adalah `nomor_satu`, `kepala_mulai`, atau `judul_berjalan`."""
-        sudah_baru = False
-        if i == self.ren.get("nomor_satu"):
-            self._tutup_bagian(out, self._sectpr_isi(
-                sec_state["hdr"], sec_state["ftr"], pg_fmt=sec_state["fmt"], pg_start=sec_state["start"]
-            ))
-            sec_state["fmt"], sec_state["start"] = "decimal", 1
-            pb, sudah_baru = False, True
-        if i == self.ren.get("kepala_mulai"):
-            if not sudah_baru:
-                self._tutup_bagian(out, self._sectpr_isi(
-                    sec_state["hdr"], sec_state["ftr"], pg_fmt=sec_state["fmt"], pg_start=sec_state["start"]
-                ))
-                sec_state["start"] = None
-            berj = str(self.ren["judul_berjalan"].get(str(i), ""))
-            sec_state["hdr"], sec_state["ftr"] = self._hf_untuk(self.kepala, berj, str(i))
-            self.n_isi_sec = self.sec_count
-            pb, sudah_baru = False, True
-        elif (berj := self.ren["judul_berjalan"].get(str(i))):
-            if not sudah_baru and len(out) > 0:
-                self._tutup_bagian(out, self._sectpr_isi(
-                    sec_state["hdr"], sec_state["ftr"], pg_fmt=sec_state["fmt"], pg_start=sec_state["start"]
-                ))
-                sec_state["start"] = None
-            sec_state["hdr"], sec_state["ftr"] = self._hf_untuk(self.kepala, str(berj), str(i))
-            pb = False
-        return pb
+        ubah_nomor = i == self.ren.get("nomor_satu")
+        ubah_kepala = i == self.ren.get("kepala_mulai")
+        berjalan = str(self.ren["judul_berjalan"].get(str(i)) or "")
+        if ubah_nomor or ubah_kepala or (berjalan and len(out) > 0):
+            sec.tutup_ke(out, self)
+        if ubah_nomor:
+            sec.fmt = FormatNomorHalaman.DESIMAL
+            sec.start = 1
+        if ubah_kepala:
+            sec.hdr, sec.ftr = self._hf_untuk(self.kepala, berjalan, str(i))
+            sec.isi_sec = sec.jumlah
+        elif berjalan:
+            sec.hdr, sec.ftr = self._hf_untuk(self.kepala, berjalan, str(i))
+        return False if (ubah_nomor or ubah_kepala or berjalan) else pb
 
     def _tulis_pustaka(self, out: list[ET.Element]) -> None:
         daftar_p: list[str] = self.bahan["pustaka"]
@@ -960,7 +987,7 @@ class _PerakitDocx:
             self._tulis_judul(out, str(bg["judul"]), "t_maudhuat", pb=pb_awal, setelah=14)
         if self.to_titik:
             for e in self.toc:
-                teks = re.sub(r"^❖\s*", "", str(e["t"]))
+                teks = _RE_TITIK_AWAL.sub("", str(e["t"]))
                 self._baris_titik(out, teks, "", [e["bm"]], tebal=(e["lvl"] == 0), indent_cm=0.6 * e["lvl"], spasi_tab=False)
         else:
             lebar = (13.0, 2.0)
@@ -1119,35 +1146,36 @@ class _PerakitDocx:
         return [p0], sect_sampul, {"judul": [], "celah": []}
 
     def _bangun_belakang(
-        self, isi_el: list[ET.Element], idx_maudhuat: int | None, sec_state: dict[str, Any]
+        self, hasil_isi: _HasilRentang, sec: _KeadaanBagian
     ) -> tuple[list[ET.Element], list[ET.Element]]:
         belakang_el: list[ET.Element] = []
         maudhuat_awal_el: list[ET.Element] = []
+        fihris_pertama = True
         for bg in self.ren["bagian"]:
             if bg.get("belakang"):
-                target_list = belakang_el if belakang_el else isi_el
-                self._tutup_bagian(target_list, self._sectpr_isi(
-                    sec_state["hdr"], sec_state["ftr"], pg_fmt=sec_state["fmt"], pg_start=sec_state["start"]
-                ))
-                sec_state["hdr"], sec_state["ftr"] = self._hf_untuk("-")
-                sec_state["start"] = None
+                target_list = belakang_el if belakang_el else hasil_isi.elemen
+                sec.tutup_ke(target_list, self)
+                sec.hdr, sec.ftr = self._hf_untuk("-")
             jenis = str(bg["jenis"])
             if jenis == "malahiq":
-                mal_el, _ = self._tulis_rentang_blok(self.i_r + 1, sec_state)
-                belakang_el.extend(mal_el)
-                self.fihris_pertama = True
+                if hasil_isi.idx_r is not None:
+                    mal = self._tulis_rentang_blok(hasil_isi.idx_r + 1, sec)
+                    belakang_el.extend(mal.elemen)
+                fihris_pertama = True
                 continue
-            if bool(bg.get("awal")) and idx_maudhuat is not None:
-                self._tulis_maudhuat(maudhuat_awal_el, bg, di_awal=True, pb_awal=idx_maudhuat > 0)
+            if bool(bg.get("awal")) and hasil_isi.idx_maudhuat is not None:
+                self._tulis_maudhuat(maudhuat_awal_el, bg, di_awal=True, pb_awal=hasil_isi.idx_maudhuat > 0)
                 continue
-            self._tulis_bagian_akhir(belakang_el, bg, jenis)
+            self._tulis_bagian_akhir(belakang_el, bg, jenis, fihris_pertama=fihris_pertama)
+            fihris_pertama = False
         return belakang_el, maudhuat_awal_el
 
-    def _tulis_bagian_akhir(self, belakang_el: list[ET.Element], bg: Mapping[str, Any], jenis: str) -> None:
+    def _tulis_bagian_akhir(
+        self, belakang_el: list[ET.Element], bg: Mapping[str, Any], jenis: str, *, fihris_pertama: bool
+    ) -> None:
         self.n_t += 1
         bm = f"t_{self.n_t}"
-        pb = self.fihris_pertama or not self.fihris_sambung
-        self.fihris_pertama = False
+        pb = fihris_pertama or not self.fihris_sambung
         pb_eff = pb and not bool(bg.get("belakang"))
         self._tulis_judul(belakang_el, str(bg["judul"]), bm, pb_eff, atas=0 if pb_eff else 24, setelah=14)
         if not (jenis == "maudhuat" and self.to_titik):
@@ -1167,26 +1195,29 @@ class _PerakitDocx:
         sampul_el, sect_sampul, s_meta = self._siapkan_sampul(sampul)
 
         body_el: list[ET.Element] = []
+        awal_sec = 1 if buang_sampul else 2
         if not buang_sampul:
             body_el.extend(sampul_el)
             if self.ren.get("basmalah"):
                 body_el.extend(self._buat_basmalah(sect_sampul))
-            self._tutup_bagian(body_el, sect_sampul)
-            self.n_isi_sec = 2
-        else:
-            self.n_isi_sec = 1
+            _tutup_bagian(body_el, sect_sampul)
 
         awal_kepala = "-" if (self.ren.get("kepala_mulai") is not None or self.kepala == "templat") else self.kepala
         berj_awal = str(self.ren["judul_berjalan"].get("0", "")) if awal_kepala == "bagian" else ""
         hdr0, ftr0 = self._hf_untuk(awal_kepala, berj_awal, "awal")
-        sec_state: dict[str, Any] = {
-            "hdr": hdr0, "ftr": ftr0,
-            "fmt": "arabicAbjad" if self.abjad else "decimal",
-            "start": 1,
-        }
-        isi_el, idx_maudhuat = self._tulis_rentang_blok(0, sec_state)
+        sec = _KeadaanBagian(
+            hdr=hdr0,
+            ftr=ftr0,
+            fmt=FormatNomorHalaman.ABJAD if self.abjad else FormatNomorHalaman.DESIMAL,
+            start=1,
+            jumlah=awal_sec,
+            isi_sec=awal_sec,
+        )
+        hasil_isi = self._tulis_rentang_blok(0, sec)
         self.bm_sesudah_isi = f"t_{self.n_t + 1}"
-        belakang_el, maudhuat_awal_el = self._bangun_belakang(isi_el, idx_maudhuat, sec_state)
+        belakang_el, maudhuat_awal_el = self._bangun_belakang(hasil_isi, sec)
+        isi_el = hasil_isi.elemen
+        idx_maudhuat = hasil_isi.idx_maudhuat
 
         fihris_awal_ekor = ""
         if maudhuat_awal_el and idx_maudhuat is not None:
@@ -1199,8 +1230,7 @@ class _PerakitDocx:
                 sp_prev = ppr_prev.find(W + "sectPr") if ppr_prev is not None else None
                 if ppr_prev is not None and sp_prev is not None:
                     ppr_prev.remove(sp_prev)
-                    self._tutup_bagian(maudhuat_awal_el, sp_prev)
-                    self.sec_count -= 1  # tidak menambah jumlah section, hanya memindah letak batasnya
+                    _tutup_bagian(maudhuat_awal_el, sp_prev)
                     if maudhuat_awal_el[-1].tag == W + "p":
                         p_sec = maudhuat_awal_el[-1]
                         fihris_awal_ekor = "_fa_ekor"
@@ -1218,9 +1248,7 @@ class _PerakitDocx:
             p_end.append(buat_ppr(align="center", line_exact_pt=1, rtl=True, widow=False))
             body_el.append(p_end)
 
-        body_el.append(self._sectpr_isi(
-            sec_state["hdr"], sec_state["ftr"], pg_fmt=sec_state["fmt"], pg_start=sec_state["start"]
-        ))
+        body_el.append(sec.sectpr(self))
 
         self._tambah_bagian("footnotes.xml", self._bangun_footnotes_xml(), _REL_FOOTNOTES, _CT_FOOTNOTES)
         self._pastikan_gaya_catatan()
@@ -1244,7 +1272,7 @@ class _PerakitDocx:
             "rujukan_hal": self.rujukan_hal,
             "bm_muqaddimah": self.bm_muqaddimah,
             "bm_sesudah_isi": self.bm_sesudah_isi,
-            "n_isi_sec": self.n_isi_sec,
+            "n_isi_sec": sec.isi_sec,
             "ulang": 2 if self.ulang else 0,
             "hindi": self.hindi,
             "abjad": self.abjad,
@@ -1259,7 +1287,7 @@ class _PerakitDocx:
             "lebar_pt": self.lebar_twip / 20.0,
             "ta": self.ta,
             "tj": self.tj,
-            "n_catatan": len(self.fn_map),
+            "n_catatan": len(self.footnotes),
             "sampul_judul": s_meta["judul"] if not buang_sampul else [],
             "sampul_celah": s_meta["celah"] if not buang_sampul else [],
             "fihris_awal_ekor": fihris_awal_ekor,

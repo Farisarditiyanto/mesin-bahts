@@ -2,12 +2,13 @@
 """Akses kitab Shamela yang sudah diunduh: rekaman per juz/halaman, juz dan halaman yang tidak ada, teks
 beberapa halaman yang disambung, bagian kitab (المقدمة، الكتاب…) tempat sebuah kutipan, dan letak bagian-bagian
 kutipan di teks sebuah kitab (dipakai `cek` dan `bukti`)."""
-import bisect, dataclasses, re
+import bisect, dataclasses, enum, re
+from typing import NamedTuple
 
 import cocok
 import norma
 import shamela
-from dasar import AD, ANGKA_LATIN, RENTANG_MAKS, perintah
+from dasar import AD, ANGKA_LATIN, DIGIT, RENTANG_ANGKA, RENTANG_MAKS, perintah
 
 KEPALA_HADITS = re.compile(r"^[ \t\u200e\u200f]*(?:(\d+)[ \t]*[-–][ \t]*\((\d+)\)|\((\d+)\)[ \t]*[-–][ \t]*(?=[^\d\s])"
                            r"|(\d+(?:[ \t]*[،,و–-][ \t]*\d+)*)[ \t]*[-–][ \t]*(?=[^\d\s]))", re.M)
@@ -34,7 +35,7 @@ def kepala_hadits(body):
             continue
         if m[2] or m[3]:
             kurung.append((m.start(), int(m[2] or m[3])))
-        kepala += [(m.start(), int(x)) for x in re.findall(r"\d+", m[0])]
+        kepala += [(m.start(), int(x)) for x in DIGIT.findall(m[0])]
     return baris, kepala, kurung or kepala
 
 
@@ -57,11 +58,46 @@ def _nomor_juz(sid, juz):
     return [i for ii in kitab(sid).values() for i in ii] if juz == "-" else kitab(sid)[juz]
 
 
-def rekaman(sid, juz, p1=0, p2=float("inf")):
-    """Rekaman juz itu (juz "-" = semua) yang menyentuh halaman p1..p2. Hanya rekaman itu yang diurai."""
+class _IndeksJuz(NamedTuple):
+    urut: list[int]
+    kunci: list[int]
+    akhir: list[int]
+    maks_akhir: list[int]
+    pos: dict[int, int] | None
+
+
+@shamela.cache_kitab()
+def _indeks_juz(sid, juz) -> _IndeksJuz:
     ix = shamela.indeks(sid)
     semua = _nomor_juz(sid, juz)
-    return [shamela.rekaman_ke(sid, i) for i in semua if ix[i][2] >= p1 and (ix[i][1] or 0) <= p2]
+    urut = sorted(semua, key=lambda i: ix[i][1] or 0)
+    kunci = [ix[i][1] or 0 for i in urut]
+    akhir = [ix[i][2] for i in urut]
+    maks_akhir = []
+    m = -1
+    for z in akhir:
+        if z > m:
+            m = z
+        maks_akhir.append(m)
+    pos = {i: k for k, i in enumerate(semua)} if juz == "-" else None
+    return _IndeksJuz(urut, kunci, akhir, maks_akhir, pos)
+
+
+def rekaman(sid, juz, p1=0, p2=float("inf")):
+    """Rekaman juz itu (juz "-" = semua) yang menyentuh halaman p1..p2. Hanya rekaman itu yang diurai."""
+    idx = _indeks_juz(sid, juz)
+    hi = len(idx.urut) if p2 == float("inf") else bisect.bisect_right(idx.kunci, p2)
+    kena = []
+    for k in range(hi - 1, -1, -1):
+        if idx.maks_akhir[k] < p1:
+            break
+        if idx.akhir[k] >= p1:
+            kena.append(idx.urut[k])
+    if len(kena) > 1:
+        kena.sort(key=idx.pos.__getitem__ if idx.pos is not None else None)
+    if len(kena) > 1:
+        shamela.muat_blok(sid, (i // shamela.BLOK_HALAMAN for i in kena))
+    return [shamela.rekaman_ke(sid, i) for i in kena]
 
 
 def rekaman_urut(sid, juz, p1=0, p2=float("inf")):
@@ -74,8 +110,13 @@ def urut_juz(j):
     return (not str(j).isdigit(), str(j).zfill(4))
 
 
+@shamela.cache_kitab()
+def _diunduh_di(root, sid):
+    return (root / str(sid) / "pages.jsonl.gz").exists()
+
+
 def diunduh(sid):
-    return (shamela.ROOT / str(sid) / "pages.jsonl.gz").exists()
+    return _diunduh_di(shamela.ROOT, int(sid) if str(sid).isdecimal() else sid)
 
 
 def _salah_juz(sid, juz, hal):
@@ -132,7 +173,7 @@ class Bukti:
     def urai(cls, teks):
         """Dari teks di antara << dan >>; ValueError kalau bentuknya bukan bukti Shamela."""
         f = teks.split("|")
-        if len(f) not in (3, 4) or not re.fullmatch(r"\d+", f[0]) or not re.fullmatch(r"\d+(-\d+)?", f[2]):
+        if len(f) not in (3, 4) or not DIGIT.fullmatch(f[0]) or not RENTANG_ANGKA.fullmatch(f[2]):
             raise ValueError(teks)
         return cls(int(f[0]), f[1], f[2], *rentang_halaman(f[2]), f[3] if len(f) == 4 else None)
 
@@ -179,16 +220,30 @@ def rekaman_dulu(sid, juz, p1, p2):
     return None
 
 
+class LetakTemuan(enum.Enum):
+    """Letak kutipan yang ditemukan di halaman bukti kitab Shamela."""
+    MATAN = "matan"
+    HASYIAH = "hasyiah"
+    HASYIAH_SAMAR = "hasyiah?"
+
+    @property
+    def di_hasyiah(self) -> bool:
+        return self is not LetakTemuan.MATAN
+
+
 # tempat kutipan dicari, berurutan: (bagian rekaman, `catatan` cocok.tempat). Matan = body selain حاشية yang tertulis di
 # body sesudah garis pemisah ___ (`cocok.catatan_body`); حاشية = ruas itu dan footnotes
 SISI = (("body", False), ("body", True), ("footnotes", None))
 
 
-def cari_di(sid, juz, p1, p2, q, utuh, kata=()):
+def cari_di(
+    sid, juz, p1, p2, q, utuh, kata=()
+) -> tuple[LetakTemuan | None, tuple[int | None, int | None, str] | None]:
     """Cari q (sudah `padat`) di juz/halaman p1..p2, matan dan حاشية per halaman.
-    Kembalikan (jenis, None): jenis "matan", "hasyiah", atau "hasyiah?" (حاشية tanpa penanda halaman di rekaman
-    banyak halaman); atau (None, (awal, akhir, tanda)) kalau hanya ada di halaman lain; atau (None, None)."""
-    lain, hasyiah = None, None
+    Kembalikan (jenis, None): jenis `LetakTemuan` (`MATAN`, `HASYIAH`, atau `HASYIAH_SAMAR` untuk حاشية tanpa penanda
+    halaman di rekaman banyak halaman); atau (None, (awal, akhir, tanda)) kalau hanya ada di halaman lain; atau (None, None)."""
+    lain: tuple[int | None, int | None, str] | None = None
+    hasyiah: LetakTemuan | None = None
     rr = rekaman_urut(sid, juz, p1, p2)
     for r in rr:
         for bagian, catatan in SISI:
@@ -198,20 +253,21 @@ def cari_di(sid, juz, p1, p2, q, utuh, kata=()):
             a, z = h[0] or 0, h[1] or 0
             if p1 <= a and z <= p2:
                 if catatan is False:
-                    return "matan", None
-                hasyiah = "hasyiah"
+                    return LetakTemuan.MATAN, None
+                hasyiah = LetakTemuan.HASYIAH
             elif bagian != "body" and a <= p2 and z >= p1 and h[0] != h[1]:
-                hasyiah = hasyiah or "hasyiah?"
+                if hasyiah is None:
+                    hasyiah = LetakTemuan.HASYIAH_SAMAR
             else:
                 lain = lain or (h[0], h[1], "" if catatan is False else " [حاشية]")
             # Matan di halaman lain tidak menutup pencarian حاشية pada rekaman yang sama.
-    if not hasyiah and len(rekaman(sid, juz, p1, p2)) > 1:  # kutipan yang menyambung dari satu rekaman ke berikutnya
+    if hasyiah is None and len(rekaman(sid, juz, p1, p2)) > 1:  # kutipan yang menyambung dari satu rekaman ke berikutnya
         for bagian, catatan in SISI:  # حاشية yang bersambung («… =» lalu «= …» di halaman berikutnya)
             for g in gabung(sid, juz, p1, p2):
                 h = cocok.tempat(g, q, bagian, utuh, kata, (p1, p2), catatan)
                 if h and p1 <= (h[0] or 0) and (h[1] or 0) <= p2:
-                    return ("matan" if catatan is False else "hasyiah"), None
-    return (hasyiah, None) if hasyiah else (None, lain)
+                    return (LetakTemuan.MATAN if catatan is False else LetakTemuan.HASYIAH), None
+    return (hasyiah, None) if hasyiah is not None else (None, lain)
 
 
 def akhir_rekaman(r):
@@ -283,7 +339,7 @@ def bagian_kitab(isi, bukti):
 def kitab_meta(sid):
     try:
         m = shamela.info(sid)
-    except (SystemExit, LookupError, OSError, ValueError):
+    except (LookupError, OSError, ValueError):
         return None
     try:
         wafat = int(m.get("main_author_death_hijri") or 99999)

@@ -5,7 +5,7 @@ from pathlib import Path
 
 AKAR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(AKAR / "mesin"))
-import olah
+import berkas
 from bantu import salin_mesin
 
 if hasattr(sys.stdout, 'reconfigure'): sys.stdout.reconfigure(encoding="utf8")
@@ -49,7 +49,7 @@ def utama():
             for b in baris:
                 p = Path(b.split(": ", 1)[1].strip())
                 dibuat.append(p.parent)
-                assert p.is_file() and olah.ukuran_gambar(p) is not None, p
+                assert p.is_file() and berkas.ukuran_gambar(p) is not None, p
                 assert not p.is_relative_to(f), f"pratinjau mengotori folder bahts: {p}"
 
             # Satu halaman -> gambar tunggal resolusi penuh
@@ -57,7 +57,7 @@ def utama():
             assert r1.returncode == 0 and r1.stdout.startswith("hal 1: "), r1.stdout + r1.stderr
             p1 = Path(r1.stdout.strip().split(": ", 1)[1])
             dibuat.append(p1.parent)
-            assert p1.is_file() and olah.ukuran_gambar(p1) is not None, p1
+            assert p1.is_file() and berkas.ukuran_gambar(p1) is not None, p1
 
             # Rentang halaman
             r2 = jalankan("2-3")

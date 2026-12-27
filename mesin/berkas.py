@@ -152,3 +152,39 @@ def tulis_biner(f: str | os.PathLike[str], kepala: Mapping[str, Any], isi: Seque
         with open(part, "wb") as h:
             h.write(json.dumps(lengkap, separators=(",", ":")).encode() + b"\n")
             h.writelines(isi)
+
+
+PNG_AKHIR = b"\x00\x00\x00\x00IEND\xaeB`\x82"  # potongan IEND: penutup tiap PNG utuh
+
+
+def ukuran_gambar(p: Path) -> tuple[int, int] | None:
+    """(lebar, tinggi) piksel PNG/JPEG dari kepala berkasnya; None kalau bukan gambar yang terbaca, berdimensi nol,
+    atau terpotong (PNG tanpa potongan IEND, JPEG tanpa penanda akhir FFD9 sesudah kepalanya)."""
+    data = p.read_bytes()
+    ukuran: tuple[int, int] | None = None
+    if data[:8] == b"\x89PNG\r\n\x1a\n" and data[12:16] == b"IHDR" and PNG_AKHIR in data[33:]:
+        ukuran = int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+    elif data[:2] == b"\xff\xd8":
+        i = 2
+        while i < len(data) and data[i] == 0xFF:
+            while i < len(data) and data[i] == 0xFF:
+                i += 1
+            if i >= len(data):
+                break
+            tanda = data[i]
+            if tanda in (0x00, 0xD9):
+                break
+            if tanda == 0x01 or 0xD0 <= tanda <= 0xD8:
+                i += 1
+                continue
+            if i + 3 > len(data):
+                break
+            panjang = int.from_bytes(data[i + 1:i + 3], "big")
+            if panjang < 2 or i + 1 + panjang > len(data):
+                break
+            if 0xC0 <= tanda <= 0xCF and tanda not in (0xC4, 0xC8, 0xCC):
+                if panjang >= 7 and data.rfind(b"\xff\xd9") >= i + 1 + panjang:
+                    ukuran = int.from_bytes(data[i + 6:i + 8], "big"), int.from_bytes(data[i + 4:i + 6], "big")
+                break
+            i += 1 + panjang
+    return ukuran if ukuran and all(ukuran) else None

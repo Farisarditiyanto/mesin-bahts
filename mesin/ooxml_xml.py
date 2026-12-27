@@ -2,14 +2,15 @@
 """Pembantu XML OOXML (WordprocessingML) dan pengolah templat sampul/kepala untuk `mesin/ooxml.py`."""
 from __future__ import annotations
 
-import copy, datetime, math, re, zipfile
+import copy, datetime, gzip, math, re, zipfile
 import xml.etree.ElementTree as ET
 from collections.abc import Mapping, Sequence
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from blok import ukuran_gambar
-from dasar import AD
+from berkas import ukuran_gambar
+from dasar import AD, ARAB, MERUJUK_KATA
 
 MESIN = Path(__file__).resolve().parent
 
@@ -48,9 +49,19 @@ QF = "KFGQPC HAFS Uthmanic Script"
 HURUF_KEPALA = "Sakkal Majalla"
 
 
+_RE_XMLNS = re.compile(rb'xmlns:([A-Za-z0-9_-]+)="([^"]+)"')
+_RE_XMLNS_TAG = re.compile(rb"xmlns:([A-Za-z0-9_.-]+)=")
+_RE_MC_IGN_ATTR = re.compile(rb'\s+mc:Ignorable="[^"]*"')
+_RE_SPLIT_RUN = re.compile(r"(\t|\x0b)")
+_RE_ANGKA_LTR = re.compile(r"[0-9]+(?:[-–][0-9]+)*")
+_RE_PRA_LATIN = re.compile(rf"{MERUJUK_KATA}|[\s:؛،]")
+_RE_NAMA_THALIBAH = re.compile(r"اسم\s+الطالبة")
+_RE_HF_XML = re.compile(r"word/(header|footer)\d+\.xml$")
+
+
 def daftarkan_ns(xml_bytes: bytes) -> None:
     """Daftarkan semua deklarasi `xmlns:prefix` dalam dokumen templat agar prefix tidak berubah jadi `ns0:`."""
-    for pfx, uri in re.findall(rb'xmlns:([A-Za-z0-9_-]+)="([^"]+)"', xml_bytes[:8192]):
+    for pfx, uri in _RE_XMLNS.findall(xml_bytes[:8192]):
         ET.register_namespace(pfx.decode("ascii"), uri.decode("utf-8"))
 
 
@@ -225,24 +236,42 @@ def buat_ppr(
     return ppr
 
 
-def _tambah_run_teks(p: ET.Element, teks: str, rpr: ET.Element) -> None:
+def _salin_rpr(rpr: ET.Element) -> ET.Element:
+    salinan = ET.Element(rpr.tag, dict(rpr.attrib))
+    for anak in rpr:
+        salinan.append(ET.Element(anak.tag, dict(anak.attrib)))
+    return salinan
+
+
+@lru_cache(maxsize=16)
+def _pola_latin_gabung(pola_latin: str) -> re.Pattern[str]:
+    return re.compile(f"(?:{pola_latin})|{_RE_ANGKA_LTR.pattern}")
+
+
+def _tambah_run_teks(p: ET.Element, teks: str, rpr: ET.Element, salin: bool = True) -> None:
     """Tambahkan satu `<w:r>` dengan penanganan `\\t`, `\\v`/`\\x0b`, dan `xml:space='preserve'`."""
     if not teks:
         return
     r = el("r")
-    r.append(copy.deepcopy(rpr))
-    for pot in re.split(r"(\t|\x0b)", teks):
-        if not pot:
-            continue
-        if pot == "\t":
-            r.append(el("tab"))
-        elif pot == "\x0b":
-            r.append(el("br"))
-        else:
-            t = el("t", text=pot)
-            if pot[0].isspace() or pot[-1].isspace() or "  " in pot:
-                t.set(XML_SPACE, "preserve")
-            r.append(t)
+    r.append(_salin_rpr(rpr) if salin else rpr)
+    if "\t" not in teks and "\x0b" not in teks:
+        t = el("t", text=teks)
+        if teks[0].isspace() or teks[-1].isspace() or "  " in teks:
+            t.set(XML_SPACE, "preserve")
+        r.append(t)
+    else:
+        for pot in _RE_SPLIT_RUN.split(teks):
+            if not pot:
+                continue
+            if pot == "\t":
+                r.append(el("tab"))
+            elif pot == "\x0b":
+                r.append(el("br"))
+            else:
+                t = el("t", text=pot)
+                if pot[0].isspace() or pot[-1].isspace() or "  " in pot:
+                    t.set(XML_SPACE, "preserve")
+                r.append(t)
     p.append(r)
 
 
@@ -265,30 +294,37 @@ def tulis_teks_runs(
     if not teks:
         return
     if not rtl or (re_latin is None and not ltr_angka):
-        _tambah_run_teks(p, teks, buat_rpr(font, size_pt, bold, italic, sup, rtl, font_cs, color))
+        _tambah_run_teks(p, teks, buat_rpr(font, size_pt, bold, italic, sup, rtl, font_cs, color), salin=False)
+        return
+    pola = _pola_latin_gabung(re_latin.pattern) if (ltr_angka and re_latin) else (_RE_ANGKA_LTR if ltr_angka else re_latin)
+    assert pola is not None
+    m0 = pola.search(teks)
+    if m0 is None:
+        _tambah_run_teks(p, teks, buat_rpr(font, size_pt, bold, italic, sup, True, font_cs, color), salin=False)
         return
     rpr_ar = buat_rpr(font, size_pt, bold, italic, sup, True, font_cs, color)
-    u_lat = math.ceil(size_pt * rasio_latin)
-    rpr_lat = buat_rpr("Times New Roman", u_lat, bold, italic, sup, False, "Times New Roman", color)
-    rpr_ang = buat_rpr(font, size_pt, bold, italic, sup, False, font_cs, color)
-    pola = re_latin
-    if ltr_angka:
-        angk = r"[0-9]+(?:[-–][0-9]+)*"
-        pola = re.compile(f"(?:{re_latin.pattern})|{angk}") if re_latin else re.compile(angk)
-    assert pola is not None
+    rpr_lat: ET.Element | None = None
+    rpr_ang: ET.Element | None = None
     pos = 0
-    for m in pola.finditer(teks):
+    for m in pola.finditer(teks, m0.start()):
         awal, ujung = m.start(), m.end()
         if awal > pos:
             _tambah_run_teks(p, teks[pos:awal], rpr_ar)
         pot = m.group()
         pakai_lat = re_latin is not None and bool(re_latin.fullmatch(pot))
         if pakai_lat and ujung < len(teks) and teks[ujung] == ".":
-            pra = re.sub(r"انظر|ينظر|راجع|[\s:؛،]", "", teks[:awal])
-            if not re.search(r"[\u0600-\u06ff]", pra):
+            pra = _RE_PRA_LATIN.sub("", teks[:awal])
+            if not ARAB.search(pra):
                 ujung += 1
                 pot = teks[awal:ujung]
-        _tambah_run_teks(p, pot, rpr_lat if pakai_lat else rpr_ang)
+        if pakai_lat:
+            if rpr_lat is None:
+                rpr_lat = buat_rpr("Times New Roman", math.ceil(size_pt * rasio_latin), bold, italic, sup, False, "Times New Roman", color)
+            _tambah_run_teks(p, pot, rpr_lat)
+        else:
+            if rpr_ang is None:
+                rpr_ang = buat_rpr(font, size_pt, bold, italic, sup, False, font_cs, color)
+            _tambah_run_teks(p, pot, rpr_ang)
         pos = ujung
     if pos < len(teks):
         _tambah_run_teks(p, teks[pos:], rpr_ar)
@@ -301,7 +337,7 @@ def buat_field_page(
     rpr = buat_rpr(font_ascii, size_pt, bold=bold, rtl=rtl, font_cs=font_cs)
     for jenis, isi in (("begin", None), ("instr", " PAGE "), ("separate", None), ("text", "1"), ("end", None)):
         r = el("r")
-        r.append(copy.deepcopy(rpr))
+        r.append(_salin_rpr(rpr))
         if jenis in ("begin", "separate", "end"):
             r.append(el("fldChar", {"fldCharType": jenis}))
         elif jenis == "instr":
@@ -555,7 +591,7 @@ def isi_sampul_qism(
 def _ganti_baris_mahad(
     e: ET.Element, t: str, meta: Mapping[str, Any], ren: Mapping[str, Any], ta: str
 ) -> list[ET.Element]:
-    if re.match(r"اسم\s+الطالبة", t):
+    if _RE_NAMA_THALIBAH.match(t):
         _ganti_teks_p(e, "اسم الطالبة :" if ren["thalibah"] else "اسم الطالب :")
         _set_font_p(e, ta, 20, True)
         p_nama = copy.deepcopy(e)
@@ -592,7 +628,7 @@ def isi_sampul_mahad(
     with zipfile.ZipFile(MESIN / "sampul.docx") as z:
         entri = {n: z.read(n) for n in z.namelist()}
     for n in list(entri):
-        if re.match(r"word/(header|footer)\d+\.xml$", n):
+        if _RE_HF_XML.match(n):
             del entri[n]
     daftarkan_ns(entri["word/document.xml"])
     doc_bytes = entri["word/document.xml"].replace("الملكة العربية".encode(), "المملكة العربية".encode())
@@ -662,7 +698,7 @@ def buat_sampul_tengah(
         p = el("p")
         p.append(buat_ppr(align="center", before_pt=float(b["atas"])))
         uk_b = float(b["uk"])
-        _tambah_run_teks(p, teks, buat_rpr(ta, uk_b, bold=True, rtl=True))
+        _tambah_run_teks(p, teks, buat_rpr(ta, uk_b, bold=True, rtl=True), salin=False)
         if b.get("jenis") == "judul":
             nm = f"_sj_{len(judul_bm)}"
             _tandai_bm(p, bm_id, nm)
@@ -682,38 +718,51 @@ def buat_sampul_tengah(
 _MC_IGN = f"{{{NS['mc']}}}Ignorable"
 
 
+_EKST_MC = (b"w14", b"w15", b"w16", b"w16cid", b"w16se", b"w16cex", b"wp14", b"a14")
+
+
 def serialisasi_xml(root: ET.Element) -> bytes:
-    """Serialisasi XML dan selaraskan `mc:Ignorable` agar hanya menyebut prefix yang benar-benar dideklarasikan."""
+    """Serialisasi XML satu lintasan dan selaraskan `mc:Ignorable` dengan prefix yang dideklarasikan."""
     raw = ET.tostring(root, encoding="utf-8", xml_declaration=True)
-    mulai = raw.find(b"?>")
-    mulai = mulai + 2 if mulai >= 0 else 0
-    tag_awal = raw[mulai:raw.find(b">", mulai) + 1].decode("utf-8", errors="ignore")
-    deklarasi = set(re.findall(r'xmlns:([A-Za-z0-9_.-]+)=', tag_awal))
+    mulai_dek = raw.find(b"?>")
+    mulai = raw.find(b"<", mulai_dek + 2 if mulai_dek >= 0 else 0)
+    ujung = raw.find(b">", mulai)
+    if mulai < 0 or ujung < 0:
+        return raw
+    tag_awal = raw[mulai:ujung + 1]
+    deklarasi = set(_RE_XMLNS_TAG.findall(tag_awal))
     ign = root.get(_MC_IGN)
     if ign is not None:
-        sisa = [p for p in ign.split() if p in deklarasi]
+        sisa = [p for p in ign.split() if p.encode("ascii", "ignore") in deklarasi]
+        if _RE_MC_IGN_ATTR.search(tag_awal):
+            ganti = b' mc:Ignorable="' + " ".join(sisa).encode("ascii") + b'"' if sisa else b""
+            return raw[:mulai] + _RE_MC_IGN_ATTR.sub(ganti, tag_awal, count=1) + raw[ujung + 1:]
         if sisa:
             root.set(_MC_IGN, " ".join(sisa))
         else:
             root.attrib.pop(_MC_IGN, None)
         return ET.tostring(root, encoding="utf-8", xml_declaration=True)
-    ekst = [p for p in ("w14", "w15", "w16", "w16cid", "w16se", "w16cex", "wp14", "a14") if p in deklarasi]
-    if ekst and root.tag == W + "document":
-        root.set(_MC_IGN, " ".join(ekst))
-        return ET.tostring(root, encoding="utf-8", xml_declaration=True)
+    if root.tag == W + "document":
+        ekst = [p for p in _EKST_MC if p in deklarasi]
+        if ekst:
+            sisip = b""
+            if b"mc" not in deklarasi:
+                sisip += b' xmlns:mc="' + NS["mc"].encode("ascii") + b'"'
+            sisip += b' mc:Ignorable="' + b" ".join(ekst) + b'"'
+            tutup = 2 if tag_awal.endswith(b"/>") else 1
+            return raw[:ujung + 1 - tutup] + sisip + raw[ujung + 1 - tutup:]
     return raw
 
 
 def ambil_kepala_kotak(judul_kepala: str) -> bytes:
-    """Ambil `word/header2.xml` dari `mesin/kepala_kotak.docx`, ganti `عنوان البحث`, dan salin garis bawah gaya `Header`."""
-    with zipfile.ZipFile(MESIN / "kepala_kotak.docx") as z:
-        raw = z.read("word/header2.xml")
+    """Ambil XML kepala halaman dari `mesin/kepala_kotak.xml.gz`, ganti `عنوان البحث`, dan salin garis bawah gaya `Header`."""
+    raw = gzip.decompress((MESIN / "kepala_kotak.xml.gz").read_bytes())
     daftarkan_ns(raw)
     root = ET.fromstring(raw)
     for t in root.iter(W + "t"):
         if t.text and "عنوان البحث" in t.text:
             t.text = t.text.replace("(عنوان البحث)", judul_kepala).replace("عنوان البحث", judul_kepala)
-    # Garis ganda bawah pada kepala_kotak.docx berasal dari gaya paragraf `Header` templatnya: salin langsung ke pPr
+    # Garis ganda bawah pada kepala_kotak.xml.gz berasal dari gaya paragraf `Header` templatnya: salin langsung ke pPr
     for p in root.findall(W + "p"):
         ppr = p.find(W + "pPr")
         ps = ppr.find(W + "pStyle") if ppr is not None else None

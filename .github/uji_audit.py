@@ -207,7 +207,7 @@ def utama():
 
         def pangkas_tmp():
             sys.path.insert(0, str(AKAR / "mesin"))
-            import olah, time
+            import rencana, time
             d_tmp = akar / "_tmp_uji"
             d_tmp.mkdir()
             (d_tmp / "rakit.pekerjaan").write_text("", encoding="utf8")
@@ -222,7 +222,7 @@ def utama():
             usang_txt = d_tmp / "sisa.txt"
             usang_txt.write_text("x", encoding="utf8")
             os.utime(usang_txt, (lama, lama))
-            olah._pangkas_tmp(d_tmp, simpan=10, umur=24 * 3600)
+            rencana.pangkas_tmp(d_tmp, simpan=10, umur=24 * 3600)
             sisa_json = sorted(p.name for p in d_tmp.glob("*.json"))
             assert "segar.json" in sisa_json and len(sisa_json) == 10, sisa_json
             assert not usang_txt.exists(), "berkas .txt usang tidak dihapus"

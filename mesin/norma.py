@@ -49,6 +49,13 @@ PEMBENTUK_HARAKAT = str.maketrans({
     if unicodedata.normalize("NFKC", chr(cp)).startswith((" ", "\u0640"))
 })
 SAMA_TABEL = str.maketrans(dict(SAMA))
+# Gabungkan penghapusan harakat/tatwil dan penggantian ligatur hormat/ﷺ/ﷻ menjadi spasi dalam satu str.translate
+_HAPUS_HARAKAT = str.maketrans({
+    **{cp: None for cp in (*range(0x0610, 0x061B), *range(0x064B, 0x0660), 0x0670, *range(0x06D6, 0x06EE), 0x0640)},
+    **{cp: " " for cp in (*range(0xFD40, 0xFD50), 0xFDFE, 0xFDFF, 0xFDFA, 0xFDFB)},
+})
+# Sinyal cepat sebelum regex 9 cabang HORMAT: tiap cabang memuat salah satu potongan ini (sesudah hapus harakat)
+_HORMAT_ISYARAT = re.compile(r"لله|سلام|تعال|عز|جل|صلعم")
 SYAI = re.compile(r"شئ(?![ء-ي])")
 SYAI_TANPA_HAMZAH = re.compile(r"(?<![ء-ي])([وفبلك]{0,2}(?:ال)?)شي(?![ء-ي])")  # «شي» = «شيء»; «يمشي», «شيئا» tidak
 IBNU = re.compile(r"(?<![ء-ي])ابن(?![ء-ي])")
@@ -58,16 +65,17 @@ BAGIAN = (("body", ""), ("footnotes", " [حاشية]"))  # bagian rekaman kitab,
 PENANDA = re.compile(r"⦗([٠-٩]+)⦘")  # awal halaman cetak berikutnya di dalam satu rekaman
 
 
-def norm(s: str) -> str:
-    """Samakan tulisan Arab: buang harakat/tatwil dan kalimat hormat, satukan bentuk alif/ya/ta marbuthah."""
-    # NFKC paling awal: memecah ﻻ dan bentuk presentasi lain (ﷺ/ﷻ jadi kalimat hormat, yang lalu dibuang HORMAT).
-    # ﷺ dan ﷻ (ada di hampir tiap halaman kitab hadits) langsung dibuang: hasilnya sama, NFKC-nya tidak perlu.
-    s = LIGATUR_HORMAT.sub(" ", s.replace("ﷺ", " ").replace("ﷻ", " "))
+def _inti_norm(s: str) -> str:
+    """Inti penyamaan tulisan Arab sebelum pemangkasan akhir (`norm` vs `padat`)."""
+    if "<" in s:
+        s = TAGS.sub("", s)
     if "﷽" in s:  # ligatur basmalah: dijabarkan, bukan dibuang (NFKC tidak memecahnya)
         s = s.replace("﷽", " بسم الله الرحمن الرحيم ")
-    if PRESENTASI.search(s):
+    if not s.isascii() and PRESENTASI.search(s):
         s = unicodedata.normalize("NFKC", s.translate(PEMBENTUK_HARAKAT))
-    s = HORMAT.sub(" ", HARAKAT.sub("", TAGS.sub("", s)))
+    s = s.translate(_HAPUS_HARAKAT)
+    if _HORMAT_ISYARAT.search(s):
+        s = HORMAT.sub(" ", s)
     if "شئ" in s:  # ejaan lama «شئ» = «شيء»; «شئت» (kehendak) tidak ikut
         s = SYAI.sub("شيء", s)
     if "شي" in s:  # ketikan Shamela tanpa hamzah: «كل شي» = «كل شيء»; «شى» tidak: hampir selalu fi'il «وشى به»
@@ -78,7 +86,12 @@ def norm(s: str) -> str:
             s = s.replace(dari, ke)
     if "ابن" in s:  # «محمد ابن يحيى» = «محمد بن يحيى»: alif «ابن» ditulis atau tidak menurut penyunting
         s = IBNU.sub("بن", s)
-    return BUKAN_HURUF.sub(" ", s).strip()
+    return s
+
+
+def norm(s: str) -> str:
+    """Samakan tulisan Arab: buang harakat/tatwil dan kalimat hormat, satukan bentuk alif/ya/ta marbuthah."""
+    return BUKAN_HURUF.sub(" ", _inti_norm(s)).strip()
 
 
 def per_halaman(p: dict[str, Any], bagian: str = "body") -> list[tuple[int | None, str]]:
@@ -96,7 +109,7 @@ def per_halaman(p: dict[str, Any], bagian: str = "body") -> list[tuple[int | Non
 def padat(s: str) -> str:
     """Huruf Arab saja, tanpa spasi dan angka: bentuk yang dicocokkan `cari`, `teks`, `bab`, dan `cek`.
     Spasi diabaikan supaya «و "الإحياء"» tetap ketemu dengan «والإحياء»."""
-    return BUKAN_ABJAD.sub("", norm(s))
+    return BUKAN_ABJAD.sub("", _inti_norm(s))
 
 
 def ruas_halaman(p: dict[str, Any], bagian: str) -> tuple[str, list[RuasHalaman]]:

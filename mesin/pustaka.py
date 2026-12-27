@@ -5,8 +5,6 @@ kitab yang belum masuk `#R` dan baris `#R` yang tidak terhubung ke bukti catatan
 import re
 from collections import Counter
 
-from rapidfuzz import fuzz
-
 import gelar
 import norma
 import shamela
@@ -277,7 +275,11 @@ def _saling_termuat(kartu, potong, semua):
     ada = lambda k, daftar: any(_bentuk(k) & _bentuk(b) for b in daftar)
     # Potongan itu sendiri memuat kata pertama nama penerbit, bukan hanya kotanya; salah ketik kartu («مصفى البابي
     # الحلبي», kartu 21744) masih dikenali.
-    awal = any(ada(kartu[0], [b]) or fuzz.ratio(kartu[0], b) >= _MIRIP for b in potong)
+    def _mirip(a, b):
+        from rapidfuzz import fuzz
+        return fuzz.ratio(a, b) >= _MIRIP
+
+    awal = any(ada(kartu[0], [b]) or _mirip(kartu[0], b) for b in potong)
     return (awal and sum(ada(k, semua) for k in kartu) >= 0.6 * len(kartu)
             and sum(ada(b, kartu) for b in potong) >= 0.6 * len(potong))
 
@@ -358,7 +360,7 @@ def cetak(folder):
     for sid in sids:
         try:
             m = shamela.info(sid)
-        except (LookupError, OSError, ValueError, SystemExit):
+        except (LookupError, OSError, ValueError):
             catatan[sid] = "kartu lokal belum terbaca"
             continue
         data = _ekstrak_kartu(m)
